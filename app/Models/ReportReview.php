@@ -122,4 +122,154 @@ class ReportReview
     {
         return InternshipReport::getReviews($reportId);
     }
+
+    // =========================================================================
+    // QUYỀN NHẬN XÉT VÀ NHẬN XÉT THEO PHIÊN BẢN MỚI NHẤT
+    // =========================================================================
+
+    /** Trạng thái báo cáo cho phép nhận xét (đang chờ giảng viên xem xét) */
+    public const REVIEWABLE_STATUSES = [
+        InternshipReport::STATUS_SUBMITTED,
+        InternshipReport::STATUS_REVIEWING,
+    ];
+
+    /** Vai trò quản lý được nhận xét thay giảng viên */
+    public const MANAGING_ROLES = ['admin', 'training_dept', 'department_head'];
+
+    public const MAX_COMMENT_LENGTH = 3000;
+    public const MAX_SCORE          = 10;
+
+    /**
+     * Người dùng có quyền nhận xét báo cáo này không:
+     * giảng viên hướng dẫn của phân công, hoặc vai trò quản lý.
+     */
+    public static function canReview(array $report, int $userId, array $roles): bool
+    {
+        if (count(array_intersect(self::MANAGING_ROLES, $roles)) > 0) {
+            return true;
+        }
+
+        return in_array('lecturer', $roles, true) && (int)($report['lecturer_id'] ?? 0) === $userId;
+    }
+
+    /**
+     * Kiểm tra dữ liệu nhận xét.
+     *
+     * @return array ['errors' => string[], 'data' => array dữ liệu đã làm sạch]
+     */
+    public static function validateInput(array $input): array
+    {
+        $errors   = [];
+        $decision = is_string($input['decision'] ?? null) ? trim($input['decision']) : '';
+        $comments = is_string($input['comments'] ?? null) ? trim($input['comments']) : '';
+        $edit     = is_string($input['edit_requirements'] ?? null) ? trim($input['edit_requirements']) : '';
+
+        if (!in_array($decision, self::ALLOWED_DECISIONS, true)) {
+            $errors[] = 'Quyết định đánh giá không hợp lệ.';
+        }
+
+        if ($comments === '') {
+            $errors[] = 'Vui lòng nhập nội dung nhận xét.';
+        } elseif (mb_strlen($comments) > self::MAX_COMMENT_LENGTH) {
+            $errors[] = 'Nội dung nhận xét tối đa ' . self::MAX_COMMENT_LENGTH . ' ký tự.';
+        }
+
+        if ($decision === self::DECISION_RESUBMIT_REQUIRED && $edit === '') {
+            $errors[] = 'Vui lòng nêu rõ yêu cầu chỉnh sửa khi yêu cầu sinh viên nộp lại.';
+        }
+        if (mb_strlen($edit) > self::MAX_COMMENT_LENGTH) {
+            $errors[] = 'Yêu cầu chỉnh sửa tối đa ' . self::MAX_COMMENT_LENGTH . ' ký tự.';
+        }
+
+        $score    = null;
+        $rawScore = $input['score'] ?? '';
+        if (is_string($rawScore)) {
+            $rawScore = trim(str_replace(',', '.', $rawScore));
+        }
+        if ($rawScore !== '' && $rawScore !== null) {
+            if (!is_numeric($rawScore) || (float)$rawScore < 0 || (float)$rawScore > self::MAX_SCORE) {
+                $errors[] = 'Điểm phải là số từ 0 đến ' . self::MAX_SCORE . '.';
+            } else {
+                $score = round((float)$rawScore, 2);
+            }
+        }
+
+        return [
+            'errors' => $errors,
+            'data'   => [
+                'decision'          => $decision,
+                'comments'          => $comments,
+                'edit_requirements' => $edit !== '' ? $edit : null,
+                'score'             => $score,
+            ],
+        ];
+    }
+
+    /**
+     * Nhận xét phiên bản MỚI NHẤT của báo cáo, đồng bộ trạng thái báo cáo trong cùng một transaction.
+     * Khóa báo cáo để hai người không xử lý cùng lúc; chỉ nhận xét được khi báo cáo đang chờ duyệt.
+     * Nhận xét cũ và các phiên bản nộp cũ được giữ nguyên.
+     *
+     * @return int ID nhận xét vừa lưu
+     * @throws InvalidArgumentException khi dữ liệu sai hoặc báo cáo không ở trạng thái chờ duyệt
+     */
+    public static function reviewLatest(int $reportId, int $reviewerId, array $input): int
+    {
+        $check = self::validateInput($input);
+        if ($check['errors']) {
+            throw new InvalidArgumentException(implode(' ', $check['errors']));
+        }
+
+        $pdo            = Database::getConnection();
+        $ownTransaction = !$pdo->inTransaction();
+
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT `id`, `status`, `current_version` FROM `internship_reports` WHERE `id` = :id FOR UPDATE'
+            );
+            $stmt->execute([':id' => $reportId]);
+            $report = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$report) {
+                throw new InvalidArgumentException('Báo cáo không tồn tại.');
+            }
+
+            if (!in_array($report['status'], self::REVIEWABLE_STATUSES, true)) {
+                throw new InvalidArgumentException(
+                    'Báo cáo không ở trạng thái chờ xem xét (đã được xử lý hoặc đang chờ sinh viên nộp lại).'
+                );
+            }
+
+            $stmt = $pdo->prepare(
+                'SELECT `id` FROM `report_submissions` WHERE `report_id` = :report_id AND `version` = :version LIMIT 1'
+            );
+            $stmt->execute([':report_id' => $reportId, ':version' => (int)$report['current_version']]);
+            $submissionId = $stmt->fetchColumn();
+
+            $reviewId = self::create([
+                'report_id'         => $reportId,
+                'submission_id'     => $submissionId !== false ? (int)$submissionId : null,
+                'reviewer_id'       => $reviewerId,
+                'decision'          => $check['data']['decision'],
+                'comments'          => $check['data']['comments'],
+                'edit_requirements' => $check['data']['edit_requirements'],
+                'score'             => $check['data']['score'],
+            ]);
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+
+            return $reviewId;
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
 }

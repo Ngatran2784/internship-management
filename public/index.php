@@ -35,6 +35,8 @@ use App\Controllers\TopicApprovalController;
 use App\Controllers\TopicWishController;
 use App\Controllers\TopicAssignmentController;
 use App\Controllers\MilestoneController;
+use App\Controllers\InternshipLogController;
+use App\Controllers\InternshipReportController;
 
 // 2. KHỞI TẠO ROUTER
 $router = new Router();
@@ -148,6 +150,24 @@ $router->post('/milestones/edit',               [MilestoneController::class, 'up
 $router->post('/milestones/update',             [MilestoneController::class, 'update']);
 $router->post('/milestones/delete',             [MilestoneController::class, 'delete']);
 $router->get('/api/milestones/progress',        [MilestoneController::class, 'progressApi']);
+
+// --- Nhật ký thực tập ---
+$router->get('/logs',         [InternshipLogController::class, 'index']);
+$router->get('/logs/detail',  [InternshipLogController::class, 'show']);
+$router->get('/logs/create',  [InternshipLogController::class, 'create']);
+$router->post('/logs/create', [InternshipLogController::class, 'store']);
+$router->post('/logs',        [InternshipLogController::class, 'store']);
+$router->get('/logs/edit',    [InternshipLogController::class, 'edit']);
+$router->post('/logs/update', [InternshipLogController::class, 'update']);
+$router->post('/logs/edit',   [InternshipLogController::class, 'update']);
+
+// --- Báo cáo thực tập, nhận xét và duyệt ---
+$router->get('/reports',         [InternshipReportController::class, 'index']);
+$router->get('/reports/detail',  [InternshipReportController::class, 'show']);
+$router->get('/reports/history', [InternshipReportController::class, 'show']);
+$router->get('/reports/submit',  [InternshipReportController::class, 'submitForm']);
+$router->post('/reports/submit', [InternshipReportController::class, 'submit']);
+$router->post('/reports/review', [InternshipReportController::class, 'review']);
 
 // Hỗ trợ alias trực tiếp /topics/{id} sang xem chi tiết đề tài
 if (preg_match('#/topics/(\d+)$#', $reqPath, $topicMatches)) {

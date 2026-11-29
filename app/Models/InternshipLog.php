@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Core\Database;
+use DateTimeImmutable;
 use InvalidArgumentException;
 use PDO;
+use PDOException;
 
 /**
  * InternshipLog Model - Quản lý bảng `internship_logs` (Nhật ký thực tập của sinh viên)
@@ -308,5 +310,281 @@ class InternshipLog
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare("DELETE FROM `internship_logs` WHERE `id` = :id");
         return $stmt->execute([':id' => $id]);
+    }
+
+    // =========================================================================
+    // KIỂM TRA DỮ LIỆU, PHẠM VI PHÂN CÔNG VÀ QUYỀN XEM
+    // =========================================================================
+
+    /** Số tuần tối đa của một nhật ký */
+    public const MAX_WEEK_NUMBER = 52;
+
+    /** Độ dài nội dung */
+    public const MIN_WORK_DONE_LENGTH = 10;
+    public const MAX_TEXT_LENGTH      = 5000;
+
+    /** Trạng thái sinh viên được tự chọn khi lưu (không được tự đặt confirmed/rejected) */
+    public const STUDENT_SAVE_STATUSES = [self::STATUS_DRAFT, self::STATUS_SUBMITTED];
+
+    /** Trạng thái cho phép sinh viên chỉnh sửa */
+    public const STUDENT_EDITABLE_STATUSES = [self::STATUS_DRAFT, self::STATUS_REJECTED];
+
+    /** Vai trò quản lý được xem toàn bộ nhật ký */
+    public const MANAGING_ROLES = ['admin', 'training_dept', 'department_head'];
+
+    /**
+     * Thông tin phân công kèm trạng thái và thời gian của đợt (phục vụ kiểm tra phạm vi)
+     */
+    public static function getScopeAssignment(int $assignmentId): ?array
+    {
+        $pdo  = Database::getConnection();
+        $stmt = $pdo->prepare(
+            'SELECT a.`id`, a.`student_id`, a.`period_id`, a.`lecturer_id`, a.`status`,
+                    p.`status` AS period_status, p.`start_date` AS period_start_date,
+                    p.`end_date` AS period_end_date, p.`name` AS period_name
+               FROM `topic_assignments` a
+         INNER JOIN `internship_periods` p ON p.`id` = a.`period_id`
+              WHERE a.`id` = :id
+              LIMIT 1'
+        );
+        $stmt->execute([':id' => $assignmentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    /**
+     * Kiểm tra dữ liệu nhật ký do sinh viên gửi lên.
+     *
+     * @param array|null $existing nhật ký hiện có khi sửa (tuần và phân công được giữ nguyên)
+     * @return array ['errors' => string[], 'data' => array dữ liệu đã làm sạch]
+     */
+    public static function validateInput(int $studentId, array $input, ?array $existing = null): array
+    {
+        $errors = [];
+        $data   = [];
+
+        // --- Phân công (phạm vi) ---
+        if ($existing !== null) {
+            $assignmentId = (int)$existing['assignment_id'];
+        } else {
+            $assignmentId = filter_var($input['assignment_id'] ?? null, FILTER_VALIDATE_INT);
+            $assignmentId = ($assignmentId !== false && $assignmentId > 0) ? $assignmentId : 0;
+        }
+
+        $scope = $assignmentId > 0 ? self::getScopeAssignment($assignmentId) : null;
+
+        if ($assignmentId === 0) {
+            $errors[] = 'Vui lòng chọn phân công thực tập.';
+        } elseif ($scope === null
+            || (int)$scope['student_id'] !== $studentId
+            || $scope['status'] !== 'published') {
+            $errors[] = 'Phân công không hợp lệ hoặc chưa được công bố cho bạn.';
+            $scope = null;
+        } elseif ($scope['period_status'] === 'closed') {
+            $errors[] = 'Đợt thực tập đã kết thúc, không thể thêm hoặc sửa nhật ký.';
+        }
+
+        $data['assignment_id'] = $assignmentId;
+        $data['student_id']    = $studentId;
+        $data['period_id']     = $scope ? (int)$scope['period_id'] : 0;
+
+        // --- Tuần thực tập ---
+        if ($existing !== null) {
+            $data['week_number'] = (int)$existing['week_number'];
+        } else {
+            $week = filter_var($input['week_number'] ?? null, FILTER_VALIDATE_INT);
+            if ($week === false || $week < 1 || $week > self::MAX_WEEK_NUMBER) {
+                $errors[] = 'Tuần thực tập phải là số nguyên từ 1 đến ' . self::MAX_WEEK_NUMBER . '.';
+                $week = 0;
+            }
+            $data['week_number'] = (int)$week;
+        }
+
+        // --- Ngày ghi nhật ký ---
+        $rawDate = is_string($input['log_date'] ?? null) ? trim($input['log_date']) : '';
+        $date    = DateTimeImmutable::createFromFormat('!Y-m-d', $rawDate);
+        $dateErr = DateTimeImmutable::getLastErrors();
+
+        if ($rawDate === '') {
+            $errors[] = 'Vui lòng nhập ngày ghi nhật ký.';
+        } elseif ($date === false || ($dateErr && ($dateErr['warning_count'] > 0 || $dateErr['error_count'] > 0))) {
+            $errors[] = 'Ngày ghi nhật ký không hợp lệ (định dạng YYYY-MM-DD).';
+        } elseif ($scope !== null) {
+            $start = new DateTimeImmutable((string)$scope['period_start_date']);
+            $end   = new DateTimeImmutable((string)$scope['period_end_date']);
+            if ($date < $start || $date > $end) {
+                $errors[] = 'Ngày ghi nhật ký phải nằm trong thời gian của đợt ('
+                    . $start->format('d/m/Y') . ' đến ' . $end->format('d/m/Y') . ').';
+            }
+        }
+        $data['log_date'] = $rawDate;
+
+        // --- Nội dung ---
+        $workDone = is_string($input['work_done'] ?? null) ? trim($input['work_done']) : '';
+        $len      = mb_strlen($workDone);
+        if ($workDone === '') {
+            $errors[] = 'Vui lòng nhập nội dung công việc đã thực hiện.';
+        } elseif ($len < self::MIN_WORK_DONE_LENGTH || $len > self::MAX_TEXT_LENGTH) {
+            $errors[] = 'Nội dung công việc phải từ ' . self::MIN_WORK_DONE_LENGTH . ' đến ' . self::MAX_TEXT_LENGTH . ' ký tự.';
+        }
+        $data['work_done'] = $workDone;
+
+        foreach (['difficulties' => 'Khó khăn, vướng mắc', 'plan_next_week' => 'Kế hoạch tuần tới'] as $field => $label) {
+            $value = is_string($input[$field] ?? null) ? trim($input[$field]) : '';
+            if (mb_strlen($value) > self::MAX_TEXT_LENGTH) {
+                $errors[] = "{$label} tối đa " . self::MAX_TEXT_LENGTH . ' ký tự.';
+            }
+            $data[$field] = $value;
+        }
+
+        // --- Trạng thái ---
+        $status = $input['status'] ?? self::STATUS_DRAFT;
+        if (!is_string($status) || !in_array($status, self::STUDENT_SAVE_STATUSES, true)) {
+            $errors[] = 'Trạng thái nhật ký không hợp lệ.';
+            $status = self::STATUS_DRAFT;
+        }
+        $data['status'] = $status;
+
+        return ['errors' => $errors, 'data' => $data];
+    }
+
+    /**
+     * Thêm nhật ký mới sau khi kiểm tra dữ liệu và phạm vi phân công.
+     *
+     * @throws InvalidArgumentException khi dữ liệu sai hoặc trùng tuần
+     */
+    public static function createValidated(int $studentId, array $input): int
+    {
+        $result = self::validateInput($studentId, $input);
+        if ($result['errors']) {
+            throw new InvalidArgumentException(implode(' ', $result['errors']));
+        }
+
+        try {
+            return self::create($result['data']);
+        } catch (PDOException $e) {
+            if ((string)$e->getCode() === '23000') {
+                throw new InvalidArgumentException(
+                    "Nhật ký tuần thứ {$result['data']['week_number']} đã tồn tại trong phân công này."
+                );
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Cập nhật nhật ký của chính sinh viên (chỉ khi đang là bản nháp hoặc bị yêu cầu viết lại).
+     * Khóa dòng trong transaction để không ghi đè nhật ký vừa được xác nhận.
+     *
+     * @throws InvalidArgumentException khi không hợp lệ hoặc không còn ở trạng thái chỉnh sửa được
+     */
+    public static function updateEditable(int $id, int $studentId, array $input): void
+    {
+        $pdo            = Database::getConnection();
+        $ownTransaction = !$pdo->inTransaction();
+
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $stmt = $pdo->prepare('SELECT * FROM `internship_logs` WHERE `id` = :id FOR UPDATE');
+            $stmt->execute([':id' => $id]);
+            $existing = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$existing) {
+                throw new InvalidArgumentException('Nhật ký không tồn tại.');
+            }
+            if ((int)$existing['student_id'] !== $studentId) {
+                throw new InvalidArgumentException('Bạn không có quyền sửa nhật ký này.');
+            }
+            if (!in_array($existing['status'], self::STUDENT_EDITABLE_STATUSES, true)) {
+                throw new InvalidArgumentException('Chỉ sửa được nhật ký ở trạng thái Bản nháp hoặc Yêu cầu viết lại.');
+            }
+
+            $result = self::validateInput($studentId, $input, $existing);
+            if ($result['errors']) {
+                throw new InvalidArgumentException(implode(' ', $result['errors']));
+            }
+
+            $d    = $result['data'];
+            $stmt = $pdo->prepare(
+                'UPDATE `internship_logs`
+                    SET `work_done` = :work_done, `difficulties` = :difficulties,
+                        `plan_next_week` = :plan_next_week, `log_date` = :log_date,
+                        `status` = :status, `updated_at` = NOW()
+                  WHERE `id` = :id'
+            );
+            $stmt->execute([
+                ':work_done'      => $d['work_done'],
+                ':difficulties'   => $d['difficulties'] !== '' ? $d['difficulties'] : null,
+                ':plan_next_week' => $d['plan_next_week'] !== '' ? $d['plan_next_week'] : null,
+                ':log_date'       => $d['log_date'],
+                ':status'         => $d['status'],
+                ':id'             => $id,
+            ]);
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Người dùng có được xem nhật ký này không:
+     * sinh viên chủ nhật ký, giảng viên hướng dẫn của phân công, hoặc vai trò quản lý.
+     */
+    public static function canView(array $log, int $userId, array $roles): bool
+    {
+        if (count(array_intersect(self::MANAGING_ROLES, $roles)) > 0) {
+            return true;
+        }
+
+        if (in_array('student', $roles, true) && (int)$log['student_id'] === $userId) {
+            return true;
+        }
+
+        if (in_array('lecturer', $roles, true)) {
+            $scope = self::getScopeAssignment((int)$log['assignment_id']);
+            return $scope !== null && (int)$scope['lecturer_id'] === $userId;
+        }
+
+        return false;
+    }
+
+    /**
+     * Danh sách nhật ký của cả đợt (dành cho vai trò quản lý)
+     */
+    public static function getByPeriod(int $periodId, ?string $status = null): array
+    {
+        $pdo = Database::getConnection();
+
+        $sql = 'SELECT l.*, u_s.full_name AS student_name, u_s.username AS student_code,
+                       t.name AS topic_name, u_l.full_name AS lecturer_name
+                  FROM `internship_logs` l
+            INNER JOIN `topic_assignments` a ON a.`id` = l.`assignment_id`
+            INNER JOIN `users` u_s ON u_s.`id` = l.`student_id`
+            INNER JOIN `users` u_l ON u_l.`id` = a.`lecturer_id`
+            INNER JOIN `topics` t ON t.`id` = a.`topic_id`
+                 WHERE l.`period_id` = :period_id';
+        $params = [':period_id' => $periodId];
+
+        if ($status !== null && $status !== '') {
+            $sql .= ' AND l.`status` = :status';
+            $params[':status'] = $status;
+        }
+
+        $sql .= ' ORDER BY l.`week_number` DESC, l.`created_at` DESC';
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }

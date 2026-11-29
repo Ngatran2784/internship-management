@@ -76,15 +76,25 @@ class ReportUploadService
             return $errors;
         }
 
-        // 5. Kiểm tra định dạng MIME thực tế (nếu tệp tạm tồn tại)
+        // 5. Kiểm tra nội dung thực tế của tệp tạm (nếu tồn tại)
         if (!empty($file['tmp_name']) && file_exists($file['tmp_name'])) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $detectedMime = finfo_file($finfo, $file['tmp_name']);
-            finfo_close($finfo);
+            $detectedMime = false;
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo !== false) {
+                $detectedMime = @finfo_file($finfo, $file['tmp_name']);
+                finfo_close($finfo);
+            }
 
-            // Kiểm tra tệp thực thi ngụy trang (vd: file.php đổi tên thành file.pdf)
+            // Kiểm tra tệp thực thi ngụy trang (vd: file.php đổi tên thành file.pdf).
+            // Một số môi trường (như Windows) không nhận diện được MIME của tệp mã nguồn,
+            // nên luôn kiểm tra thêm dấu hiệu trong nội dung tệp.
             $dangerousMimes = ['text/x-php', 'application/x-httpd-php', 'application/x-dosexec', 'application/x-sh'];
-            if (in_array($detectedMime, $dangerousMimes, true)) {
+            $head = @file_get_contents($file['tmp_name'], false, null, 0, 2048);
+
+            if ($head === false) {
+                // Không đọc được nội dung (vd: bị phần mềm diệt virus chặn) thì không thể xác minh, từ chối để an toàn
+                $errors['file'] = 'Không thể đọc nội dung tệp tải lên (tệp có thể bị phần mềm diệt virus chặn).';
+            } elseif (in_array($detectedMime, $dangerousMimes, true) || self::looksExecutable($head)) {
                 $errors['file'] = 'Phát hiện tệp tin chứa mã độc hoặc tập lệnh thực thi nguy hiểm.';
             }
         }
@@ -115,9 +125,11 @@ class ReportUploadService
         // MIME
         $mime = $file['type'] ?? 'application/octet-stream';
         if (!empty($file['tmp_name']) && file_exists($file['tmp_name'])) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $detected = finfo_file($finfo, $file['tmp_name']);
-            finfo_close($finfo);
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            $detected = $finfo !== false ? @finfo_file($finfo, $file['tmp_name']) : false;
+            if ($finfo !== false) {
+                finfo_close($finfo);
+            }
             if ($detected) {
                 $mime = $detected;
             }
@@ -156,5 +168,20 @@ class ReportUploadService
             'file_mime' => $mime,
             'file_ext'  => $ext,
         ];
+    }
+
+    /**
+     * Nội dung đầu tệp có dấu hiệu của mã nguồn hoặc tệp thực thi không (PHP, shebang, .exe, ELF)
+     */
+    private static function looksExecutable(string $head): bool
+    {
+        if ($head === '') {
+            return false;
+        }
+
+        return (bool)preg_match('/<\?(?:php|=)/i', $head)
+            || str_starts_with($head, '#!')
+            || str_starts_with($head, 'MZ')
+            || str_starts_with($head, "\x7FELF");
     }
 }
