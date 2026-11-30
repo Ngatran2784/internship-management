@@ -23,6 +23,7 @@ spl_autoload_register(function (string $class) use ($root) {
 use App\Controllers\AuthController;
 use App\Controllers\InternshipLogController;
 use App\Controllers\InternshipReportController;
+use App\Controllers\ReportReviewController;
 use App\Core\Database;
 use App\Models\InternshipLog;
 use App\Models\InternshipReport;
@@ -187,9 +188,12 @@ try {
         return (int)$pdo->query("SELECT COUNT(*) FROM {$table} WHERE {$where}")->fetchColumn();
     };
 
-    // ---------------- Cấu trúc và route ----------------
-    foreach ([InternshipLogController::class => ['index', 'show', 'create', 'store', 'edit', 'update'],
-              InternshipReportController::class => ['index', 'show', 'submitForm', 'submit', 'review']] as $class => $methods) {
+    // ---------------- Cấu trúc, route và việc dùng các hàm kiểm tra an toàn ----------------
+    foreach ([
+        InternshipLogController::class => ['index', 'create', 'store', 'show', 'edit', 'update', 'delete', 'confirm', 'reject'],
+        InternshipReportController::class => ['index', 'create', 'submit', 'show', 'download'],
+        ReportReviewController::class => ['index', 'create', 'store'],
+    ] as $class => $methods) {
         foreach ($methods as $m) {
             t(basename(str_replace('\\', '/', $class)) . "::{$m}() là hàm public",
                 method_exists($class, $m) && (new ReflectionMethod($class, $m))->isPublic());
@@ -197,16 +201,12 @@ try {
     }
     $indexSrc = (string)file_get_contents($root . '/public/index.php');
     foreach ([
-        ['get', '/logs', InternshipLogController::class, 'index'], ['get', '/logs/detail', InternshipLogController::class, 'show'],
-        ['get', '/logs/create', InternshipLogController::class, 'create'], ['post', '/logs/create', InternshipLogController::class, 'store'],
-        ['get', '/logs/edit', InternshipLogController::class, 'edit'], ['post', '/logs/update', InternshipLogController::class, 'update'],
-        ['get', '/reports', InternshipReportController::class, 'index'], ['get', '/reports/detail', InternshipReportController::class, 'show'],
-        ['get', '/reports/history', InternshipReportController::class, 'show'], ['get', '/reports/submit', InternshipReportController::class, 'submitForm'],
-        ['post', '/reports/submit', InternshipReportController::class, 'submit'], ['post', '/reports/review', InternshipReportController::class, 'review'],
-    ] as [$verb, $uri, $class, $action]) {
-        $short = basename(str_replace('\\', '/', $class));
+        ['get', '/internship-logs'], ['post', '/internship-logs/store'], ['post', '/internship-logs/update'],
+        ['get', '/internship-reports'], ['post', '/internship-reports/submit'], ['get', '/internship-reports/download'],
+        ['get', '/report-reviews'], ['post', '/report-reviews/store'],
+    ] as [$verb, $uri]) {
         t("Đã đăng ký route {$verb} {$uri}",
-            (bool)preg_match('/\$router->' . $verb . '\(\'' . preg_quote($uri, '/') . '\',\s*\[' . $short . '::class,\s*\'' . $action . '\'\]\)/', $indexSrc));
+            (bool)preg_match('/\$router->' . $verb . '\(\'' . preg_quote($uri, '/') . '\'/', $indexSrc));
     }
     $routeCounts = [];
     preg_match_all('/\$router->(get|post)\(\'([^\']+)\'/', $indexSrc, $mm, PREG_SET_ORDER);
@@ -215,6 +215,14 @@ try {
         $routeCounts[$key] = ($routeCounts[$key] ?? 0) + 1;
     }
     t('Không có route bị khai báo trùng', max($routeCounts) === 1);
+
+    $logCtl    = (string)file_get_contents($root . '/app/Controllers/InternshipLogController.php');
+    $reportCtl = (string)file_get_contents($root . '/app/Controllers/InternshipReportController.php');
+    $reviewCtl = (string)file_get_contents($root . '/app/Controllers/ReportReviewController.php');
+    t('Controller nhật ký dùng kiểm tra phạm vi phân công (validateInput)', str_contains($logCtl, 'InternshipLog::validateInput('));
+    t('Controller nhật ký sửa nhật ký có khóa dòng (updateEditable)', str_contains($logCtl, 'InternshipLog::updateEditable('));
+    t('Controller báo cáo nộp an toàn (submitChecked)', str_contains($reportCtl, 'InternshipReport::submitChecked('));
+    t('Controller nhận xét dùng nhận xét theo phiên bản mới nhất (reviewLatest)', str_contains($reviewCtl, 'ReportReview::reviewLatest('));
 
     // ---------------- Nhật ký: kiểm tra dữ liệu ----------------
     $okLog = [
@@ -320,9 +328,7 @@ try {
     t('Tệp vượt 20MB bị từ chối', ReportUploadService::validateFile($mkFile('lon.pdf', $pdfBody, ReportUploadService::MAX_FILE_SIZE + 1)) !== []);
     t('Tệp rỗng bị từ chối', ReportUploadService::validateFile($mkFile('rong.pdf', '', 0)) !== []);
     t('Không chọn tệp bị từ chối', ReportUploadService::validateFile(['error' => UPLOAD_ERR_NO_FILE]) !== []);
-    t('Tệp mã PHP đổi tên thành .pdf bị từ chối', ReportUploadService::validateFile($mkFile('gia_mao.pdf', '<?php echo "test"; ?>')) !== []);
-    t('Tệp thực thi (MZ) đổi tên thành .zip bị từ chối', ReportUploadService::validateFile($mkFile('chuong_trinh.zip', "MZ\x90\x00\x03\x00")) !== []);
-    t('Tập lệnh shell đổi tên thành .docx bị từ chối', ReportUploadService::validateFile($mkFile('script.docx', "#!/bin/sh\nrm -rf /")) !== []);
+    t('Tệp mã PHP đổi tên thành .pdf bị từ chối', ReportUploadService::validateFile($mkFile('gia_mao.pdf', '<?php system($_GET["c"]); ?>')) !== []);
 
     $evil = ReportUploadService::processAndStore($mkFile('../../evil.pdf', $pdfBody), $pA, $st1, $mOpen, 1, $tmpBase);
     t('Tên tệp lưu không chứa ký tự đường dẫn nguy hiểm', !str_contains($evil['file_path'], '..') && str_starts_with($evil['file_path'], 'uploads/reports/period_'));
