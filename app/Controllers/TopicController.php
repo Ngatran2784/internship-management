@@ -138,18 +138,32 @@ class TopicController extends Controller
         $canEdit   = Topic::canEdit($topic, $userId, $userRoles);
         $canSubmit = TopicApproval::canSubmit($topic, $userId, $userRoles)
             && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED;
+        $isReviewer = TopicApproval::canReview($userRoles);
+        $canReview  = $isReviewer
+            && $topic['status'] === Topic::STATUS_PENDING
+            && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED;
+
+        $approvals       = TopicApproval::history((int)$topic['id']);
+        $latestApproval  = $approvals[0] ?? null;
+        $latestRejection = TopicApproval::latestRejection((int)$topic['id']);
+
         $this->respond('topics/show', [
-            'topic'        => $topic,
-            'canEdit'      => $canEdit,
-            'canSubmit'    => $canSubmit,
-            'canReview'    => $canReview,
-            'statusLabels' => Topic::STATUS_LABELS,
-            'typeLabels'   => Topic::TYPE_LABELS,
-            'statusBadges' => Topic::STATUS_BADGES,
-            'typeBadges'   => Topic::TYPE_BADGES,
-            'success'      => AuthController::pullFlash('success'),
-            'error'        => AuthController::pullFlash('error'),
-            'csrfToken'    => AuthController::csrfToken(),
+            'topic'           => $topic,
+            'canEdit'         => $canEdit,
+            'canSubmit'       => $canSubmit,
+            'canReview'       => $canReview,
+            'isReviewer'      => $isReviewer,
+            'approvals'       => $approvals,
+            'latestApproval'  => $latestApproval,
+            'latestRejection' => $latestRejection,
+            'decisionLabels'  => TopicApproval::DECISION_LABELS,
+            'statusLabels'    => Topic::STATUS_LABELS,
+            'typeLabels'      => Topic::TYPE_LABELS,
+            'statusBadges'    => Topic::STATUS_BADGES,
+            'typeBadges'      => Topic::TYPE_BADGES,
+            'success'         => AuthController::pullFlash('success'),
+            'error'           => AuthController::pullFlash('error'),
+            'csrfToken'       => AuthController::csrfToken(),
         ]);
     }
 
@@ -240,7 +254,7 @@ class TopicController extends Controller
         // Lấy và chuẩn hóa dữ liệu gửi lên
         $code        = is_string($_POST['code'] ?? null) ? trim($_POST['code']) : '';
         $name        = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
-        $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : null;
+        $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : '';
         $type        = is_string($_POST['type'] ?? null) ? trim($_POST['type']) : '';
         $periodId    = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         $maxStudents = filter_var($_POST['max_students'] ?? null, FILTER_VALIDATE_INT) ?: 1;
@@ -421,7 +435,7 @@ class TopicController extends Controller
 
         $code        = is_string($_POST['code'] ?? null) ? trim($_POST['code']) : $topic['code'];
         $name        = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : $topic['name'];
-        $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : $topic['description'];
+        $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : '';
         $type        = is_string($_POST['type'] ?? null) ? trim($_POST['type']) : $topic['type'];
         $periodId    = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT) ?: (int)$topic['period_id'];
         $maxStudents = filter_var($_POST['max_students'] ?? null, FILTER_VALIDATE_INT) ?: (int)$topic['max_students'];

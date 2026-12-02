@@ -74,9 +74,13 @@ $router->get('/', function () {
 });
 
 // --- Xác thực & Quản lý phiên làm việc ---
-$router->get('/login',   [AuthController::class, 'showLoginForm']);
-$router->post('/login',  [AuthController::class, 'login']);
-$router->post('/logout', [AuthController::class, 'logout']);
+$router->get('/login',           [AuthController::class, 'showLoginForm']);
+$router->post('/login',          [AuthController::class, 'login']);
+$router->get('/forgot-password', [AuthController::class, 'showForgotPasswordForm']);
+$router->post('/forgot-password',[AuthController::class, 'sendResetLink']);
+$router->get('/reset-password',  [AuthController::class, 'showResetPasswordForm']);
+$router->post('/reset-password', [AuthController::class, 'resetPassword']);
+$router->post('/logout',         [AuthController::class, 'logout']);
 $router->get('/logout', function () {
     AuthController::go('/dashboard');
 });

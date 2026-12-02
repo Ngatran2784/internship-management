@@ -126,8 +126,81 @@ $canManagePeriods = $isAdmin || in_array('training_dept', $currentRoles, true);
             .navbar-vertical.navbar-expand-lg.app-sidebar { width: 16rem; }
             .navbar-vertical.navbar-expand-lg.app-sidebar ~ .app-page-wrapper { margin-left: 16rem; }
         }
+        /* Container ô mật khẩu có nút ẩn/hiện */
+        .input-group.input-password-group,
+        .input-group:has(.toggle-password-btn),
+        .has-password-toggle {
+            position: relative !important;
+        }
+        .input-group.input-password-group > .form-control,
+        .input-group:has(.toggle-password-btn) > .form-control,
+        .has-password-toggle > .form-control,
+        .has-password-toggle-input {
+            border-top-right-radius: var(--tblr-border-radius, 4px) !important;
+            border-bottom-right-radius: var(--tblr-border-radius, 4px) !important;
+            padding-right: 2.75rem !important;
+        }
+        .input-group.input-password-group > .toggle-password-btn,
+        .input-group:has(.toggle-password-btn) > .toggle-password-btn,
+        .has-password-toggle > .toggle-password-btn {
+            position: absolute !important;
+            right: 14px !important;
+            top: 50% !important;
+            transform: translateY(-50%) !important;
+            z-index: 5 !important;
+            width: 24px !important;
+            height: 24px !important;
+        }
+
+        /* Đảm bảo nút ẩn/hiện mật khẩu luôn phẳng, không viền, không nền riêng */
+        .toggle-password-btn,
+        button.toggle-password-btn {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: 0 !important;
+            outline: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            color: #6c7a91 !important;
+            cursor: pointer !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            transition: color 0.15s ease-in-out !important;
+            -webkit-appearance: none !important;
+            appearance: none !important;
+        }
+        .toggle-password-btn:hover,
+        button.toggle-password-btn:hover {
+            color: #002b66 !important;
+            background: transparent !important;
+        }
+        .toggle-password-btn:hover i,
+        button.toggle-password-btn:hover i {
+            color: #002b66 !important;
+        }
+        .toggle-password-btn:focus-visible,
+        button.toggle-password-btn:focus-visible {
+            outline: none !important;
+            box-shadow: 0 0 0 2px rgba(0, 43, 102, 0.25) !important;
+            border-radius: 4px !important;
+            color: #002b66 !important;
+        }
+        .toggle-password-btn i,
+        button.toggle-password-btn i {
+            font-size: 19px !important;
+            width: 19px !important;
+            height: 19px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            stroke-width: 1.5 !important;
+            color: inherit !important;
+            transition: color 0.15s ease-in-out !important;
+        }
     </style>
-    <link href="<?= $escape($baseUrl) ?>/assets/css/vinhuni-theme.css" rel="stylesheet">
+    <link href="<?= $escape($baseUrl) ?>/assets/css/vinhuni-theme.css?v=20261130_v4" rel="stylesheet">
 </head>
 <body>
 <div class="page">

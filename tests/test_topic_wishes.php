@@ -82,7 +82,7 @@ t("Router đăng ký POST /wishes/delete", str_contains($indexSrc, "'/wishes/del
 t("Sinh viên được phép đăng ký nguyện vọng", TopicWish::canRegister(['student']));
 t("Admin KHÔNG được phép đăng ký nguyện vọng thay sinh viên", !TopicWish::canRegister(['admin']));
 t("Giảng viên KHÔNG được phép đăng ký nguyện vọng", !TopicWish::canRegister(['lecturer']));
-t("Doanh nghiệp KHÔNG được phép đăng ký nguyện vọng", !TopicWish::canRegister(['company']));
+t("Doanh nghiệp KHÔNG được phép đăng ký nguyện vọng", !TopicWish::canRegister(['enterprise']));
 t("Phòng đào tạo KHÔNG được phép đăng ký nguyện vọng", !TopicWish::canRegister(['training_dept']));
 t("Người dùng không có vai trò KHÔNG được phép đăng ký", !TopicWish::canRegister([]));
 

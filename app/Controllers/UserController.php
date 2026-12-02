@@ -113,31 +113,51 @@ class UserController extends Controller
             return;
         }
 
+        // Cập nhật vai trò nếu form có gửi phần roles (có hidden field _roles_submitted)
+        $newRoleIds = null;
+        if (!empty($_POST['_roles_submitted'])) {
+            $validRoleIds = array_map(fn($r) => (int)$r['id'], Role::all());
+            $rawRoleIds   = $_POST['role_ids'] ?? [];
+
+            if (!is_array($rawRoleIds) || empty($rawRoleIds)) {
+                http_response_code(422);
+                $this->renderEditForm($user, ['Vui lòng chọn ít nhất một vai trò.'], self::oldInput($_POST));
+                return;
+            }
+
+            $newRoleIds = [];
+            foreach ($rawRoleIds as $raw) {
+                $rid = filter_var($raw, FILTER_VALIDATE_INT);
+                if ($rid === false || !in_array($rid, $validRoleIds, true)) {
+                    http_response_code(422);
+                    $this->renderEditForm($user, ['Có vai trò không hợp lệ hoặc không tồn tại.'], self::oldInput($_POST));
+                    return;
+                }
+                $newRoleIds[] = $rid;
+            }
+
+            $newRoleIds = array_values(array_unique($newRoleIds));
+            if (empty($newRoleIds)) {
+                http_response_code(422);
+                $this->renderEditForm($user, ['Vui lòng chọn ít nhất một vai trò.'], self::oldInput($_POST));
+                return;
+            }
+
+            // Không cho admin tự gỡ quyền admin của chính mình
+            if ($id === (int)($_SESSION['user_id'] ?? 0)) {
+                $adminRole = \App\Models\Role::findByName('admin');
+                if ($adminRole !== null && !in_array((int)$adminRole['id'], $newRoleIds, true)) {
+                    http_response_code(422);
+                    $this->renderEditForm($user, ['Bạn không thể tự gỡ vai trò Quản trị viên của chính mình.'], self::oldInput($_POST));
+                    return;
+                }
+            }
+        }
+
         try {
             User::update($id, $result['data']);
 
-            // Cập nhật vai trò nếu form có gửi phần roles (có hidden field _roles_submitted)
-            if (!empty($_POST['_roles_submitted'])) {
-                $validRoleIds = array_map(fn($r) => (int)$r['id'], Role::all());
-                $rawRoleIds   = is_array($_POST['role_ids'] ?? null) ? $_POST['role_ids'] : [];
-                $newRoleIds   = [];
-
-                foreach ($rawRoleIds as $raw) {
-                    $rid = filter_var($raw, FILTER_VALIDATE_INT);
-                    if ($rid !== false && in_array($rid, $validRoleIds, true)) {
-                        $newRoleIds[] = $rid;
-                    }
-                }
-
-                // Không cho admin tự gỡ quyền admin của chính mình
-                if ($id === (int)($_SESSION['user_id'] ?? 0)) {
-                    $adminRole = \App\Models\Role::findByName('admin');
-                    if ($adminRole !== null && !in_array((int)$adminRole['id'], $newRoleIds, true)) {
-                        $this->renderEditForm($user, ['Bạn không thể tự gỡ vai trò Quản trị viên của chính mình.'], self::oldInput($_POST));
-                        return;
-                    }
-                }
-
+            if ($newRoleIds !== null) {
                 User::assignRoles($id, $newRoleIds);
 
                 // Cập nhật session roles nếu admin tự sửa chính mình
@@ -494,8 +514,8 @@ class UserController extends Controller
         }
 
         $rawRoleIds = $_POST['role_ids'] ?? [];
-        if (!is_array($rawRoleIds)) {
-            AuthController::setFlash('error', 'Dữ liệu vai trò không hợp lệ.');
+        if (!is_array($rawRoleIds) || empty($rawRoleIds)) {
+            AuthController::setFlash('error', 'Vui lòng chọn ít nhất một vai trò.');
             AuthController::go('/users');
         }
 
@@ -504,10 +524,15 @@ class UserController extends Controller
         foreach ($rawRoleIds as $raw) {
             $id = filter_var($raw, FILTER_VALIDATE_INT);
             if ($id === false || !in_array($id, $validIds, true)) {
-                AuthController::setFlash('error', 'Có vai trò không hợp lệ.');
+                AuthController::setFlash('error', 'Có vai trò không hợp lệ hoặc không tồn tại.');
                 AuthController::go('/users');
             }
             $roleIds[] = $id;
+        }
+
+        if (empty($roleIds)) {
+            AuthController::setFlash('error', 'Vui lòng chọn ít nhất một vai trò.');
+            AuthController::go('/users');
         }
 
         // Không cho admin tự gỡ quyền admin của chính mình (tránh khóa mất quyền quản trị)
@@ -569,16 +594,19 @@ class UserController extends Controller
 
         $roleIds  = [];
         $rawRoles = $input['role_ids'] ?? [];
-        if (!is_array($rawRoles)) {
-            $errors[] = 'Dữ liệu vai trò không hợp lệ.';
+        if (!is_array($rawRoles) || empty($rawRoles)) {
+            $errors[] = 'Vui lòng chọn ít nhất một vai trò.';
         } else {
             foreach ($rawRoles as $raw) {
                 $id = filter_var($raw, FILTER_VALIDATE_INT);
                 if ($id === false || !in_array($id, $validRoleIds, true)) {
-                    $errors[] = 'Có vai trò không hợp lệ.';
+                    $errors[] = 'Có vai trò không hợp lệ hoặc không tồn tại.';
                     break;
                 }
                 $roleIds[] = $id;
+            }
+            if (empty($errors) && empty($roleIds)) {
+                $errors[] = 'Vui lòng chọn ít nhất một vai trò.';
             }
         }
 

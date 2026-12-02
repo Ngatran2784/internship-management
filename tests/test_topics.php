@@ -116,7 +116,7 @@ $pdo->beginTransaction();
 try {
     $approvedTopicBaseline = Topic::approvedCountsByType();
 
-    // Chuẩn bị dữ liệu mẫu phục vụ kiểm thử (1 đợt, 2 user)
+    // Chuẩn bị dữ liệu mẫu phục vụ kiểm thử (2 đợt: thực tập và đồ án, 2 user)
     $testPeriodId = InternshipPeriod::create([
         'code'        => 'TEST-PERIOD-TOPIC',
         'name'        => 'Đợt kiểm thử đề tài',
@@ -125,6 +125,16 @@ try {
         'end_date'    => '2026-11-30',
         'status'      => InternshipPeriod::STATUS_ACTIVE,
         'description' => 'Mô tả đợt test',
+    ]);
+
+    $testPeriodIdGrad = InternshipPeriod::create([
+        'code'        => 'TEST-PERIOD-GRAD',
+        'name'        => 'Đợt kiểm thử đồ án tốt nghiệp',
+        'type'        => InternshipPeriod::TYPE_GRADUATION_PROJECT,
+        'start_date'  => '2026-11-01',
+        'end_date'    => '2026-11-30',
+        'status'      => InternshipPeriod::STATUS_ACTIVE,
+        'description' => 'Mô tả đợt test đồ án',
     ]);
 
     $user1Stmt = $pdo->prepare("INSERT INTO `users` (`username`, `email`, `password`, `full_name`, `status`) VALUES ('gv_huong_test', 'huong_test@vinhuni.edu.vn', 'hash123', 'TS. Lê Thu Hương', 1)");
@@ -166,6 +176,7 @@ try {
         Topic::create([
             'code'        => 'TEST-DT-001',
             'name'        => 'Đề tài trùng mã',
+            'description' => 'Mô tả hợp lệ',
             'type'        => Topic::TYPE_INTERNSHIP,
             'period_id'   => $testPeriodId,
             'proposer_id' => $testUserId1,
@@ -181,6 +192,7 @@ try {
         Topic::create([
             'code'        => 'TEST-DT-002',
             'name'        => '',
+            'description' => 'Mô tả hợp lệ',
             'type'        => Topic::TYPE_INTERNSHIP,
             'period_id'   => $testPeriodId,
             'proposer_id' => $testUserId1,
@@ -195,6 +207,7 @@ try {
         Topic::create([
             'code'        => '',
             'name'        => 'Tên đề tài hợp lệ',
+            'description' => 'Mô tả hợp lệ',
             'type'        => Topic::TYPE_INTERNSHIP,
             'period_id'   => $testPeriodId,
             'proposer_id' => $testUserId1,
@@ -210,6 +223,7 @@ try {
         Topic::create([
             'code'        => 'TEST 2026 @#$',
             'name'        => 'Đề tài mã có khoảng trắng',
+            'description' => 'Mô tả hợp lệ',
             'type'        => Topic::TYPE_INTERNSHIP,
             'period_id'   => $testPeriodId,
             'proposer_id' => $testUserId1,
@@ -225,6 +239,7 @@ try {
         Topic::create([
             'code'        => 'TEST-DT-003',
             'name'        => 'Đề tài loại lạ',
+            'description' => 'Mô tả hợp lệ',
             'type'        => 'unknown_type',
             'period_id'   => $testPeriodId,
             'proposer_id' => $testUserId1,
@@ -240,6 +255,7 @@ try {
         Topic::create([
             'code'        => 'TEST-DT-004',
             'name'        => 'Đề tài liên kết đợt ảo',
+            'description' => 'Mô tả hợp lệ',
             'type'        => Topic::TYPE_INTERNSHIP,
             'period_id'   => 9999999,
             'proposer_id' => $testUserId1,
@@ -255,6 +271,7 @@ try {
         Topic::create([
             'code'        => 'TEST-DT-005',
             'name'        => 'Đề tài người đề xuất ảo',
+            'description' => 'Mô tả hợp lệ',
             'type'        => Topic::TYPE_INTERNSHIP,
             'period_id'   => $testPeriodId,
             'proposer_id' => 9999999,
@@ -263,6 +280,38 @@ try {
         $nonExistentProposerThrew = true;
     }
     t('Từ chối khi tài khoản người đề xuất không tồn tại', $nonExistentProposerThrew);
+
+    // G. Mô tả đề tài để trống hoặc chỉ chứa khoảng trắng
+    $emptyDescErrors = Topic::validate([
+        'code'        => 'TEST-DT-DESC-1',
+        'name'        => 'Đề tài thiếu mô tả',
+        'description' => '',
+        'type'        => Topic::TYPE_INTERNSHIP,
+        'period_id'   => $testPeriodId,
+        'proposer_id' => $testUserId1,
+    ]);
+    t('Từ chối khi mô tả đề tài để trống và trả về thông báo chuẩn', ($emptyDescErrors['description'] ?? '') === 'Vui lòng nhập mô tả đề tài.');
+
+    $whitespaceDescErrors = Topic::validate([
+        'code'        => 'TEST-DT-DESC-2',
+        'name'        => 'Đề tài mô tả toàn khoảng trắng',
+        'description' => "   \t \n  ",
+        'type'        => Topic::TYPE_INTERNSHIP,
+        'period_id'   => $testPeriodId,
+        'proposer_id' => $testUserId1,
+    ]);
+    t('Từ chối khi mô tả đề tài chỉ chứa khoảng trắng', ($whitespaceDescErrors['description'] ?? '') === 'Vui lòng nhập mô tả đề tài.');
+
+    // H. Loại đề tài không phù hợp với đợt được chọn
+    $mismatchPeriodErrors = Topic::validate([
+        'code'        => 'TEST-DT-MISMATCH',
+        'name'        => 'Đề tài không khớp loại đợt',
+        'description' => 'Mô tả hợp lệ',
+        'type'        => Topic::TYPE_GRADUATION_PROJECT,
+        'period_id'   => $testPeriodId, // $testPeriodId là đợt internship
+        'proposer_id' => $testUserId1,
+    ]);
+    t('Từ chối khi loại đề tài không phù hợp với loại của đợt được chọn', isset($mismatchPeriodErrors['period_id']) && str_contains($mismatchPeriodErrors['period_id'], 'không phù hợp với loại của đợt được chọn'));
 
     // --- 6. KIỂM THỬ CẬP NHẬT ĐỀ TÀI (UPDATE) ---
     $updateOk = Topic::update($topicId1, [
@@ -275,18 +324,29 @@ try {
     t('Tên đề tài sau khi sửa khớp chính xác', $updatedTopic['name'] === 'Hệ thống Quản lý Thực tập & Đồ án (Đã chỉnh sửa)');
     t('Số lượng sinh viên tối đa được cập nhật thành 3', (int)$updatedTopic['max_students'] === 3);
 
+    // Cập nhật với mô tả rỗng bị từ chối
+    $emptyDescUpdateThrew = false;
+    try {
+        Topic::update($topicId1, [
+            'description' => '   ',
+        ]);
+    } catch (InvalidArgumentException $e) {
+        $emptyDescUpdateThrew = ($e->getMessage() === 'Vui lòng nhập mô tả đề tài.');
+    }
+    t('Từ chối cập nhật đề tài khi mô tả rỗng hoặc toàn khoảng trắng', $emptyDescUpdateThrew);
+
     // Giữ nguyên mã của chính mình khi sửa không bị báo lỗi trùng mã
     $keepCodeUpdateOk = Topic::update($topicId1, ['code' => 'TEST-DT-001']);
     t('Sửa đề tài giữ nguyên mã cũ của chính mình không báo trùng', $keepCodeUpdateOk);
 
     // --- 7. KIỂM THỬ BỘ LỌC VÀ TÌM KIẾM (ALL) ---
-    // Tạo thêm 1 đề tài khác để kiểm thử lọc
+    // Tạo thêm 1 đề tài khác để kiểm thử lọc (dùng đúng đợt đồ án $testPeriodIdGrad)
     $topicId2 = Topic::create([
         'code'         => 'TEST-DA-002',
         'name'         => 'Nghiên cứu ứng dụng Học máy trong Xử lý ảnh Y tế',
         'description'  => 'Nhận dạng tổn thương phổi trên ảnh X-quang',
         'type'         => Topic::TYPE_GRADUATION_PROJECT,
-        'period_id'    => $testPeriodId,
+        'period_id'    => $testPeriodIdGrad,
         'proposer_id'  => $testUserId2,
         'status'       => Topic::STATUS_APPROVED,
     ]);
@@ -311,6 +371,17 @@ try {
         'Từ chối đề tài loại đề tài ra khỏi thống kê approved',
         $approvedTopicCounts[Topic::TYPE_INTERNSHIP] === $approvedTopicBaseline[Topic::TYPE_INTERNSHIP]
     );
+
+    // Tạo thêm 1 đề tài thực tập trong $testPeriodId để kiểm thử phân trang
+    $topicId3 = Topic::create([
+        'code'         => 'TEST-TT-003',
+        'name'         => 'Xây dựng ứng dụng di động hỗ trợ sinh viên',
+        'description'  => 'Mô tả chi tiết đề tài thực tập 3',
+        'type'         => Topic::TYPE_INTERNSHIP,
+        'period_id'    => $testPeriodId,
+        'proposer_id'  => $testUserId1,
+        'status'       => Topic::STATUS_DRAFT,
+    ]);
 
     $allTopics = Topic::all();
     t('Lấy danh sách all() trả về đầy đủ các đề tài vừa tạo', count($allTopics) >= 2);

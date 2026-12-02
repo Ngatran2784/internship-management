@@ -94,14 +94,12 @@ class TopicWishController extends Controller
 
         if ($periodId <= 0) {
             AuthController::setFlash('error', 'Hiện không có đợt thực tập/đồ án nào đang mở tiếp nhận đăng ký.');
-            $this->redirect('/wishes');
-            return;
+            AuthController::go('/wishes');
         }
 
         if (!TopicWish::isPeriodOpenForRegistration($periodId)) {
             AuthController::setFlash('error', 'Đợt này hiện không mở hoặc đã kết thúc thời hạn đăng ký nguyện vọng.');
-            $this->redirect('/wishes');
-            return;
+            AuthController::go('/wishes');
         }
 
         $period = InternshipPeriod::findById($periodId);
@@ -120,6 +118,7 @@ class TopicWishController extends Controller
             'period'         => $period,
             'approvedTopics' => $approvedTopics,
             'currentWishes'  => $currentWishes,
+            'csrfToken'      => AuthController::csrfToken(),
             'csrf_token'     => AuthController::csrfToken(),
             'error'          => AuthController::pullFlash('error'),
             'success'        => AuthController::pullFlash('success'),
@@ -153,8 +152,7 @@ class TopicWishController extends Controller
 
         if ($periodId <= 0) {
             AuthController::setFlash('error', 'Vui lòng chọn đợt thực tập / đồ án hợp lệ.');
-            $this->redirect('/wishes');
-            return;
+            AuthController::go('/wishes');
         }
 
         // Thu thập danh sách nguyện vọng từ form
@@ -193,21 +191,20 @@ class TopicWishController extends Controller
 
         if (empty($wishes)) {
             AuthController::setFlash('error', 'Vui lòng chọn ít nhất 1 nguyện vọng đề tài (Nguyện vọng 1).');
-            $this->redirect('/wishes/create?period_id=' . $periodId);
-            return;
+            AuthController::go('/wishes/create?period_id=' . $periodId);
         }
 
         try {
             TopicWish::saveWishes($studentId, $periodId, $wishes);
             AuthController::setFlash('success', 'Đăng ký và lưu danh sách nguyện vọng thành công!');
-            $this->redirect('/wishes');
+            AuthController::go('/wishes');
         } catch (InvalidArgumentException $e) {
             AuthController::setFlash('error', $e->getMessage());
-            $this->redirect('/wishes/create?period_id=' . $periodId);
+            AuthController::go('/wishes/create?period_id=' . $periodId);
         } catch (Throwable $e) {
             error_log('TopicWishController save error: ' . $e->getMessage());
             AuthController::setFlash('error', 'Không thể lưu nguyện vọng do lỗi hệ thống. Vui lòng thử lại sau.');
-            $this->redirect('/wishes/create?period_id=' . $periodId);
+            AuthController::go('/wishes/create?period_id=' . $periodId);
         }
     }
 
@@ -238,8 +235,7 @@ class TopicWishController extends Controller
 
         if ($periodId <= 0) {
             AuthController::setFlash('error', 'Đợt thực tập / đồ án không hợp lệ.');
-            $this->redirect('/wishes');
-            return;
+            AuthController::go('/wishes');
         }
 
         try {
@@ -252,7 +248,7 @@ class TopicWishController extends Controller
             AuthController::setFlash('error', 'Không thể hủy nguyện vọng do lỗi hệ thống. Vui lòng thử lại sau.');
         }
 
-        $this->redirect('/wishes');
+        AuthController::go('/wishes');
     }
 
     /**
@@ -293,6 +289,6 @@ class TopicWishController extends Controller
             return;
         }
 
-        $this->redirect($redirect);
+        AuthController::go($redirect);
     }
 }

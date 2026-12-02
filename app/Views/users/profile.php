@@ -687,7 +687,7 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                                     <!-- Mật khẩu hiện tại -->
                                     <div class="col-12">
                                         <label class="form-label required" for="current_password">Mật khẩu hiện tại</label>
-                                        <div class="input-group">
+                                        <div class="input-group input-password-group">
                                             <span class="input-group-text">
                                                 <i class="ti ti-key"></i>
                                             </span>
@@ -697,11 +697,12 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                                                    autocomplete="current-password"
                                                    placeholder="Nhập mật khẩu hiện tại"
                                                    required>
-                                            <button class="btn btn-outline-secondary btn-icon"
+                                            <button class="toggle-password-btn border-0 bg-transparent p-0 shadow-none"
                                                     type="button"
+                                                    data-toggle-password="current_password"
                                                     data-toggle-target="current_password"
-                                                    aria-label="Ẩn / Hiện mật khẩu"
-                                                    title="Ẩn / Hiện mật khẩu">
+                                                    aria-label="Hiện mật khẩu"
+                                                    title="Hiện mật khẩu">
                                                 <i class="ti ti-eye"></i>
                                             </button>
                                         </div>
@@ -710,7 +711,7 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                                     <!-- Mật khẩu mới -->
                                     <div class="col-md-6">
                                         <label class="form-label required" for="new_password">Mật khẩu mới</label>
-                                        <div class="input-group">
+                                        <div class="input-group input-password-group">
                                             <span class="input-group-text">
                                                 <i class="ti ti-lock"></i>
                                             </span>
@@ -721,11 +722,12 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                                                    autocomplete="new-password"
                                                    placeholder="Tối thiểu 6 ký tự"
                                                    required>
-                                            <button class="btn btn-outline-secondary btn-icon"
+                                            <button class="toggle-password-btn border-0 bg-transparent p-0 shadow-none"
                                                     type="button"
+                                                    data-toggle-password="new_password"
                                                     data-toggle-target="new_password"
-                                                    aria-label="Ẩn / Hiện mật khẩu"
-                                                    title="Ẩn / Hiện mật khẩu">
+                                                    aria-label="Hiện mật khẩu"
+                                                    title="Hiện mật khẩu">
                                                 <i class="ti ti-eye"></i>
                                             </button>
                                         </div>
@@ -739,7 +741,7 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                                     <!-- Xác nhận mật khẩu mới -->
                                     <div class="col-md-6">
                                         <label class="form-label required" for="new_password_confirm">Xác nhận mật khẩu mới</label>
-                                        <div class="input-group">
+                                        <div class="input-group input-password-group">
                                             <span class="input-group-text">
                                                 <i class="ti ti-lock-check"></i>
                                             </span>
@@ -750,11 +752,12 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                                                    autocomplete="new-password"
                                                    placeholder="Nhập lại mật khẩu mới"
                                                    required>
-                                            <button class="btn btn-outline-secondary btn-icon"
+                                            <button class="toggle-password-btn border-0 bg-transparent p-0 shadow-none"
                                                     type="button"
+                                                    data-toggle-password="new_password_confirm"
                                                     data-toggle-target="new_password_confirm"
-                                                    aria-label="Ẩn / Hiện mật khẩu"
-                                                    title="Ẩn / Hiện mật khẩu">
+                                                    aria-label="Hiện mật khẩu"
+                                                    title="Hiện mật khẩu">
                                                 <i class="ti ti-eye"></i>
                                             </button>
                                         </div>
@@ -784,23 +787,10 @@ $isActive = (int)($user['status'] ?? 1) === 1;
 (function () {
     'use strict';
 
-    /* ── Ẩn / Hiện mật khẩu ──────────────────────────────────── */
-    document.querySelectorAll('[data-toggle-target]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var targetId = this.getAttribute('data-toggle-target');
-            var input    = document.getElementById(targetId);
-            var icon     = this.querySelector('.ti');
-            if (!input) return;
-
-            if (input.type === 'password') {
-                input.type = 'text';
-                if (icon) { icon.classList.remove('ti-eye'); icon.classList.add('ti-eye-off'); }
-            } else {
-                input.type = 'password';
-                if (icon) { icon.classList.remove('ti-eye-off'); icon.classList.add('ti-eye'); }
-            }
-        });
-    });
+    /* ── Ẩn / Hiện mật khẩu được quản lý tập trung bởi password-toggle.js ── */
+    if (typeof window.initPasswordToggles === 'function') {
+        window.initPasswordToggles();
+    }
 
     /* ── Xử lý Live Preview & Drag and Drop Ảnh đại diện ────── */
     var fileInput          = document.getElementById('avatarFileInput');

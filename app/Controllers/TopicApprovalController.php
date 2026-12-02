@@ -166,7 +166,11 @@ class TopicApprovalController extends Controller
         AuthController::startSession();
         AuthController::requireLogin();
 
-        if (!$this->checkPostAndCsrf('/topics/pending')) {
+        $redirectBack = is_string($_POST['redirect_to'] ?? null) && str_starts_with($_POST['redirect_to'], '/topics')
+            ? $_POST['redirect_to']
+            : '/topics/pending';
+
+        if (!$this->checkPostAndCsrf($redirectBack)) {
             return;
         }
 
@@ -175,22 +179,28 @@ class TopicApprovalController extends Controller
             return;
         }
 
-        $topic = $this->findTopicFromPost('/topics/pending');
+        $topic = $this->findTopicFromPost($redirectBack);
         if ($topic === null) {
             return;
         }
 
         $id       = (int)$topic['id'];
-        $comments = is_string($_POST['comments'] ?? null) ? $_POST['comments'] : null;
+        $rawComments = is_string($_POST['comments'] ?? null) ? trim($_POST['comments']) : '';
+        $comments = $rawComments === '' ? null : $rawComments;
+
+        if ($decision === TopicApproval::DECISION_REJECTED && $comments === null) {
+            $this->fail('Vui lòng nhập lý do từ chối.', 422, $redirectBack);
+            return;
+        }
 
         try {
             TopicApproval::review($id, (int)($_SESSION['user_id'] ?? 0), $decision, $comments);
         } catch (InvalidArgumentException $e) {
-            $this->fail($e->getMessage(), 422, '/topics/pending');
+            $this->fail($e->getMessage(), 422, $redirectBack);
             return;
         } catch (Throwable $e) {
             error_log('TopicApprovalController review error: ' . $e->getMessage());
-            $this->fail('Lỗi hệ thống khi xét duyệt đề tài.', 500, '/topics/pending');
+            $this->fail('Lỗi hệ thống khi xét duyệt đề tài.', 500, $redirectBack);
             return;
         }
 
@@ -198,7 +208,7 @@ class TopicApprovalController extends Controller
             ? 'Đã duyệt đề tài.'
             : 'Đã từ chối đề tài.';
 
-        $this->succeed($message, '/topics/pending', [
+        $this->succeed($message, $redirectBack, [
             'id'     => $id,
             'status' => $decision === TopicApproval::DECISION_APPROVED ? Topic::STATUS_APPROVED : Topic::STATUS_REJECTED,
         ]);

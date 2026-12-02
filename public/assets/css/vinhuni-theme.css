@@ -125,81 +125,129 @@ a:hover {
   border-bottom: 1px solid var(--vinhuni-border);
 }
 
-/* Sidebar nhận diện VinhUni (Xanh navy đậm #002B55) */
+/* Sidebar nhận diện VinhUni (Xanh navy chuẩn #102B50) */
 .app-sidebar {
-  background-color: var(--vinhuni-primary-dark) !important; /* #002B55 */
+  background-color: #102B50 !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
 .app-sidebar .navbar-brand {
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  background-color: rgba(0, 0, 0, 0.22);
+  background-color: rgba(0, 0, 0, 0.18);
   padding: 0.85rem 1rem !important;
+  display: flex;
+  align-items: center;
+}
+
+.app-sidebar .navbar-brand .app-brand-title {
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.brand-text-school {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.brand-text-system {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+  letter-spacing: 0.03em;
+  line-height: 1.25;
 }
 
 /* Các liên kết điều hướng trong Sidebar */
 .app-sidebar .nav-link {
-  color: rgba(255, 255, 255, 0.82) !important;
+  color: rgba(255, 255, 255, 0.88) !important;
   background-color: transparent !important;
   box-shadow: none !important;
   border-radius: 4px;
   margin: 1px 0;
+  padding: 0.525rem 0.875rem;
+  display: flex;
+  align-items: center;
   transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
 }
 
-/* Trạng thái HOVER: màu nhẹ hơn active (#1769AA), chỉ áp dụng khi chuột trỏ vào */
+.app-sidebar .nav-link-icon {
+  width: 1.5rem;
+  min-width: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 0.65rem;
+  color: rgba(255, 255, 255, 0.75) !important;
+  transition: color 0.15s ease-in-out;
+}
+
+.app-sidebar .nav-link-icon i {
+  font-size: 1.25rem !important;
+  line-height: 1 !important;
+}
+
+/* Trạng thái HOVER: nổi bật rõ ràng (#174276) */
 .app-sidebar a.nav-link:hover,
-.app-sidebar .sidebar-submenu a.nav-link:hover {
+.app-sidebar .sidebar-submenu a.nav-link:hover,
+.app-sidebar .sidebar-group-toggle:hover {
   color: #ffffff !important;
-  background-color: var(--vinhuni-primary-hover) !important; /* #1769AA */
+  background-color: #174276 !important;
   box-shadow: none !important;
 }
 
-/* Trạng thái ACTIVE: chỉ duy nhất 1 mục điều hướng trang hiện tại */
+.app-sidebar a.nav-link:hover .nav-link-icon,
+.app-sidebar .sidebar-submenu a.nav-link:hover .nav-link-icon,
+.app-sidebar .sidebar-group-toggle:hover .nav-link-icon {
+  color: #ffffff !important;
+}
+
+/* Trạng thái ACTIVE: nền xanh sáng hơn (#1a4f8b) và viền trái (#38bdf8) */
 .app-sidebar a.nav-link.active,
 .app-sidebar .sidebar-submenu a.nav-link.active {
   color: #ffffff !important;
-  background-color: var(--vinhuni-primary) !important; /* #003B71 */
-  box-shadow: inset 4px 0 0 #58a6ff !important;
+  background-color: #1a4f8b !important;
+  border-left: 4px solid #38bdf8 !important;
+  box-shadow: inset 4px 0 0 #38bdf8 !important;
   font-weight: 600 !important;
 }
 
 .app-sidebar a.nav-link.active .nav-link-icon,
 .app-sidebar .sidebar-submenu a.nav-link.active .nav-link-icon {
-  color: #79c0ff !important;
+  color: #38bdf8 !important;
 }
 
 /* Trạng thái FOCUS bằng bàn phím: viền sáng rõ, không tô nền xanh nhầm với active */
 .app-sidebar a.nav-link:focus-visible,
 .app-sidebar button.nav-link:focus-visible {
-  outline: 2px solid #58a6ff !important;
+  outline: 2px solid #38bdf8 !important;
   outline-offset: -2px !important;
   box-shadow: none !important;
 }
 
 /* Nút toggle mở/đóng nhóm menu cha (EXPANDED): không bao giờ mang nền active */
 .app-sidebar .sidebar-group-toggle {
-  color: rgba(255, 255, 255, 0.82) !important;
+  color: rgba(255, 255, 255, 0.88) !important;
   background-color: transparent !important;
   box-shadow: none !important;
   border: 0 !important;
   cursor: pointer;
-
   font-size: 0.875rem !important;
   font-weight: 500 !important;
-
-  padding: 0.5rem 0.875rem !important;
-}
-
-.app-sidebar .sidebar-group-toggle:hover {
-  color: #ffffff !important;
-  background-color: var(--vinhuni-primary-hover) !important;
-  box-shadow: none !important;
+  padding: 0.525rem 0.875rem !important;
+  border-radius: 4px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  margin: 1px 0;
+  transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
 }
 
 .app-sidebar .sidebar-group-toggle[aria-expanded="true"] {
   color: #ffffff !important;
-  background-color: transparent !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
   box-shadow: none !important;
 }
 
@@ -213,9 +261,11 @@ a:hover {
   transform: rotate(180deg);
 }
 
-/* Menu con thụt lề chuẩn */
+/* Menu con thụt lề chuẩn, có vạch dẫn trực quan */
 .app-sidebar .sidebar-submenu {
-  padding-left: 0.5rem;
+  padding-left: 0.75rem;
+  margin-left: 0.75rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .milestone-table {
@@ -228,12 +278,12 @@ a:hover {
 
 .app-sidebar .sidebar-submenu .nav-link {
   font-size: 0.84rem;
-  padding: 0.45rem 0.75rem 0.45rem 1rem;
+  padding: 0.45rem 0.75rem 0.45rem 0.85rem;
 }
 
-/* Trạng thái chưa triển khai: màu sắc cân đối hài hòa, không tương tác */
+/* Trạng thái chưa triển khai: hiển thị đầy đủ, sáng rõ, dễ đọc */
 .app-sidebar .nav-link.disabled {
-  color: rgba(255, 255, 255, 0.58) !important;
+  color: rgba(255, 255, 255, 0.72) !important;
   background-color: transparent !important;
   box-shadow: none !important;
   opacity: 1 !important;
@@ -243,7 +293,75 @@ a:hover {
 }
 
 .app-sidebar .nav-link.disabled .nav-link-icon {
-  color: rgba(255, 255, 255, 0.48) !important;
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+/* Định vị và dàn trang sidebar trên Desktop (>= 992px) */
+@media (min-width: 992px) {
+  .navbar-vertical.navbar-expand-lg.app-sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 16rem !important;
+    z-index: 1030 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    overflow-y: auto !important;
+    padding: 0 !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar > .container-fluid {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    min-height: 100% !important;
+    padding: 0 !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar .navbar-brand {
+    width: 100% !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar .navbar-collapse {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-grow: 1 !important;
+    width: 100% !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar ~ .app-page-wrapper {
+    margin-left: 16rem !important;
+  }
+}
+
+/* Định vị và dàn trang sidebar trên Di động (< 992px) */
+@media (max-width: 991.98px) {
+  .navbar-vertical.navbar-expand-lg.app-sidebar {
+    width: 100% !important;
+    position: static !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar > .container-fluid {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 0.5rem 1rem !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar .navbar-brand {
+    border-bottom: 0 !important;
+    background-color: transparent !important;
+    padding: 0 !important;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar .navbar-toggler {
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+  }
+  .navbar-vertical.navbar-expand-lg.app-sidebar .navbar-collapse {
+    width: 100% !important;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
 }
 
 /* Topbar Header */
@@ -286,17 +404,88 @@ a:hover {
   background-color: rgba(234, 242, 250, 0.4);
 }
 
-/* Logo styling */
+/* ── Logo Styling: Tách biệt hoàn toàn giữa Trang xác thực và Sidebar ── */
+/* Logo trang xác thực (Đăng nhập, Quên mật khẩu, Đặt lại mật khẩu) chuẩn 96x96px */
+.vinhuni-logo-auth,
 .vinhuni-logo-login {
-  max-width: 90px;
-  height: auto;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.08));
+  width: 96px !important;
+  height: 96px !important;
+  max-width: 96px !important;
+  max-height: 96px !important;
+  object-fit: contain !important;
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.08));
 }
 
+/* Logo Sidebar cố định 44x44px, không xung đột kích thước */
 .vinhuni-logo-sidebar {
-  width: 40px;
-  height: 40px;
-  object-fit: contain;
+  width: 44px !important;
+  height: 44px !important;
+  max-width: 44px !important;
+  max-height: 44px !important;
+  object-fit: contain !important;
+}
+
+/* ── Bố cục trang xác thực (Auth Single Page Center - Vừa màn hình laptop 100%) ── */
+.auth-page {
+  min-height: 100vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  background-color: #f8fafc !important;
+}
+
+.auth-page .page.page-center {
+  min-height: 100vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  padding-top: 1rem !important;
+  padding-bottom: 1rem !important;
+}
+
+.auth-brand {
+  margin-bottom: 0.85rem !important;
+}
+
+.auth-brand .auth-school-name {
+  font-size: 1.05rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  color: var(--vinhuni-primary, #002b66) !important;
+  line-height: 1.25 !important;
+}
+
+.auth-brand .auth-system-name {
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+  line-height: 1.25 !important;
+  margin-top: 2px !important;
+}
+
+.auth-brand .auth-sub-title {
+  font-size: 0.78rem !important;
+  color: #64748b !important;
+  margin-top: 2px !important;
+}
+
+.auth-card {
+  border-radius: 8px !important;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+}
+
+.auth-card .card-body {
+  padding: 1.5rem !important;
+}
+
+@media (min-width: 576px) {
+  .auth-card .card-body {
+    padding: 1.75rem 2rem !important;
+  }
 }
 
 /* Bảo toàn màu cảnh báo/nguy hiểm/lỗi theo nghiệp vụ */
@@ -473,4 +662,116 @@ a:hover {
   .assignment-page .assignment-filter-actions .btn {
     width: 100%;
   }
+}
+
+/* ── Show / Hide Password Toggle ────────────────────────────── */
+.input-group.input-password-group,
+.input-group:has(.toggle-password-btn),
+.has-password-toggle {
+  position: relative !important;
+}
+
+/* Đảm bảo ô input có góc bo tròn đẹp mắt và chừa lề phải cho icon */
+.input-group.input-password-group > .form-control,
+.input-group:has(.toggle-password-btn) > .form-control,
+.has-password-toggle > .form-control,
+.has-password-toggle-input {
+  border-top-right-radius: var(--tblr-border-radius, 4px) !important;
+  border-bottom-right-radius: var(--tblr-border-radius, 4px) !important;
+  padding-right: 2.75rem !important; /* Tránh văn bản mật khẩu đè lên biểu tượng */
+}
+
+/* Nút ẩn/hiện mật khẩu dạng phẳng, hiện đại, không viền, không nền, không đổ bóng */
+.toggle-password-btn,
+.toggle-pw {
+  position: absolute !important;
+  right: 14px !important; /* Cách mép phải 14px (chuẩn 12-16px) */
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  z-index: 5 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #6c7a91 !important; /* Đồng bộ màu với biểu tượng ổ khóa bên trái */
+  cursor: pointer !important;
+  line-height: 1 !important;
+  border-radius: 4px !important;
+  transition: color 0.15s ease-in-out, opacity 0.15s ease-in-out !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+}
+
+/* Trường hợp nằm trong .input-icon của Tabler (trang Login) */
+.input-icon {
+  position: relative !important;
+}
+.input-icon > .form-control {
+  padding-right: 2.75rem !important;
+}
+.input-icon .input-icon-addon.cursor-pointer,
+.input-icon .input-icon-addon .toggle-password-btn {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+}
+.input-icon .input-icon-addon:last-child {
+  right: 14px !important;
+  left: auto !important;
+  width: 24px !important;
+  height: 24px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.input-icon .input-icon-addon:last-child .toggle-password-btn {
+  position: static !important;
+  transform: none !important;
+}
+
+/* Biểu tượng Tabler Eye / Eye-off dạng nét mảnh 18-20px */
+.toggle-password-btn i,
+.toggle-password-btn .ti {
+  font-size: 19px !important;
+  width: 19px !important;
+  height: 19px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  stroke-width: 1.5 !important;
+  color: inherit !important;
+  transition: color 0.15s ease-in-out !important;
+}
+
+/* Hiệu ứng khi rê chuột: Chuyển sang màu xanh chủ đạo Đại học Vinh (#002b66) */
+.toggle-password-btn:hover {
+  color: var(--vinhuni-primary, #002b66) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.toggle-password-btn:hover i,
+.toggle-password-btn:hover .ti {
+  color: var(--vinhuni-primary, #002b66) !important;
+}
+
+/* Chỉ báo focus khi điều hướng bàn phím: vòng sáng xanh nhẹ, không viền đen thô */
+.toggle-password-btn:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(0, 43, 102, 0.25) !important;
+  color: var(--vinhuni-primary, #002b66) !important;
+}
+.toggle-password-btn:focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
 }

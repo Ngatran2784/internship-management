@@ -78,13 +78,14 @@ $typeLabels = $typeLabels ?? [];
                                                 data-period-code="<?= $escape($topic['period_code']) ?>">
                                             <i class="ti ti-check me-1"></i>Phê duyệt
                                         </button>
-                                        <form action="<?= $escape($baseUrl) ?>/topics/reject" method="POST"
+                                        <form action="<?= $escape($baseUrl) ?>/topics/reject" method="POST" class="js-reject-form"
                                               onsubmit="return confirm('Xác nhận từ chối đề tài này?');">
                                             <input type="hidden" name="_csrf" value="<?= $escape($csrfToken) ?>">
                                             <input type="hidden" name="id" value="<?= (int)$topic['id'] ?>">
                                             <label class="form-label visually-hidden" for="reason-<?= (int)$topic['id'] ?>">Lý do từ chối</label>
-                                            <textarea class="form-control form-control-sm mb-1" id="reason-<?= (int)$topic['id'] ?>"
+                                            <textarea class="form-control form-control-sm mb-1 js-reject-comments" id="reason-<?= (int)$topic['id'] ?>"
                                                       name="comments" rows="2" maxlength="1000" required placeholder="Lý do từ chối (bắt buộc)"></textarea>
+                                            <div class="invalid-feedback mb-1">Vui lòng nhập lý do từ chối.</div>
                                             <button class="btn btn-sm btn-outline-danger w-100" type="submit"><i class="ti ti-x me-1"></i>Từ chối</button>
                                         </form>
                                     </div>
@@ -170,6 +171,25 @@ $typeLabels = $typeLabels ?? [];
         if (modal) {
             modal.hide();
         }
+    });
+
+    document.querySelectorAll('.js-reject-form').forEach(function (form) {
+        var textarea = form.querySelector('.js-reject-comments');
+        if (textarea) {
+            textarea.addEventListener('input', function () {
+                if (textarea.value.trim()) {
+                    textarea.classList.remove('is-invalid');
+                }
+            });
+        }
+        form.addEventListener('submit', function (e) {
+            if (textarea && !textarea.value.trim()) {
+                e.preventDefault();
+                textarea.classList.add('is-invalid');
+                textarea.focus();
+                return false;
+            }
+        });
     });
 })();
 </script>

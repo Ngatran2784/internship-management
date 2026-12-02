@@ -32,29 +32,79 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
       }
 
     </style>
-    <link href="<?= $baseUrl ?>/assets/css/vinhuni-theme.css" rel="stylesheet"/>
+    <link href="<?= $baseUrl ?>/assets/css/vinhuni-theme.css?v=20261130_v4" rel="stylesheet"/>
+    <style>
+      /* Đảm bảo nút ẩn/hiện mật khẩu luôn phẳng, không viền, không nền riêng */
+      .toggle-password-btn,
+      button.toggle-password-btn {
+        background: transparent !important;
+        background-color: transparent !important;
+        border: 0 !important;
+        outline: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        color: #6c7a91 !important;
+        cursor: pointer !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        transition: color 0.15s ease-in-out !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
+      }
+      .toggle-password-btn:hover,
+      button.toggle-password-btn:hover {
+        color: #002b66 !important;
+        background: transparent !important;
+      }
+      .toggle-password-btn:hover i,
+      button.toggle-password-btn:hover i {
+        color: #002b66 !important;
+      }
+      .toggle-password-btn:focus-visible,
+      button.toggle-password-btn:focus-visible {
+        outline: none !important;
+        box-shadow: 0 0 0 2px rgba(0, 43, 102, 0.25) !important;
+        border-radius: 4px !important;
+        color: #002b66 !important;
+      }
+      .toggle-password-btn i,
+      button.toggle-password-btn i {
+        font-size: 19px !important;
+        width: 19px !important;
+        height: 19px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        stroke-width: 1.5 !important;
+        color: inherit !important;
+        transition: color 0.15s ease-in-out !important;
+      }
+    </style>
   </head>
-  <body class="d-flex flex-column bg-light">
-    <div class="page page-center py-4">
+  <body class="d-flex flex-column bg-light auth-page">
+    <div class="page page-center py-2 py-sm-3">
       <div class="container container-tight">
         <!-- Logo & Nhận diện thương hiệu Trường Đại học Vinh -->
-        <div class="text-center mb-4">
-          <a href="<?= $baseUrl ?>/" class="d-inline-block text-decoration-none text-reset">
+        <div class="auth-brand text-center mb-3">
+          <a href="<?= $baseUrl ?>/" class="d-inline-flex flex-column align-items-center text-decoration-none text-reset">
             <img src="<?= $baseUrl ?>/assets/images/vinhuni-logo.png"
                  alt="Logo Trường Đại học Vinh"
-                 class="vinhuni-logo-login mb-2">
-            <div class="text-uppercase fw-bold text-primary mb-1" style="font-size: 1.15rem; letter-spacing: 0.04em;">
+                 class="vinhuni-logo-auth mb-2"
+                 width="96" height="96">
+            <span class="d-block text-uppercase fw-bold auth-school-name mb-1">
               TRƯỜNG ĐẠI HỌC VINH
-            </div>
-            <h1 class="h4 fw-bold text-dark mb-1">HỆ THỐNG QUẢN LÝ THỰC TẬP VÀ ĐỒ ÁN</h1>
-            <div class="text-secondary small">Cổng thông tin quản lý &amp; theo dõi tiến độ sinh viên</div>
+            </span>
+            <h1 class="auth-system-name fw-bold mb-1">HỆ THỐNG QUẢN LÝ THỰC TẬP VÀ ĐỒ ÁN</h1>
+            <span class="auth-sub-title text-secondary small d-block">Cổng thông tin quản lý &amp; theo dõi tiến độ sinh viên</span>
           </a>
         </div>
 
         <!-- Khung Card Đăng nhập Tabler -->
-        <div class="card card-md shadow-sm border-0">
-          <div class="card-body p-4 p-md-5">
-            <h2 class="h2 text-center mb-4 text-dark fw-bold">Đăng nhập tài khoản</h2>
+        <div class="card card-md shadow-sm border-0 auth-card">
+          <div class="card-body p-3 p-sm-4">
+            <h2 class="h3 text-center mb-3 text-dark fw-bold">Đăng nhập tài khoản</h2>
 
             <!-- Khu vực thông báo lỗi (được escape an toàn chống XSS) -->
             <?php if (!empty($error)): ?>
@@ -79,7 +129,7 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
                 <label class="form-label required" for="username">Tên đăng nhập hoặc Email</label>
                 <div class="input-icon">
                   <span class="input-icon-addon">
-                    <i class="ti ti-user fs-2 text-secondary"></i>
+                    <i class="ti ti-user text-secondary" style="font-size: 19px;"></i>
                   </span>
                   <input type="text" 
                          id="username" 
@@ -96,18 +146,28 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
               <div class="mb-3">
                 <div class="d-flex justify-content-between align-items-center">
                   <label class="form-label required mb-0" for="password">Mật khẩu</label>
-                  <a href="#!" class="small text-secondary" title="Liên hệ Quản trị viên để đặt lại mật khẩu">Quên mật khẩu?</a>
+                  <a href="<?= $baseUrl ?>/forgot-password" class="small text-secondary" title="Liên hệ Quản trị viên hoặc đặt lại mật khẩu">Quên mật khẩu?</a>
                 </div>
                 <div class="input-icon mt-2">
                   <span class="input-icon-addon">
-                    <i class="ti ti-lock fs-2 text-secondary"></i>
+                    <i class="ti ti-lock text-secondary" style="font-size: 19px;"></i>
                   </span>
                   <input type="password" 
                          id="password" 
                          name="password" 
                          class="form-control" 
                          placeholder="Nhập mật khẩu truy cập" 
+                         autocomplete="current-password"
                          required>
+                  <span class="input-icon-addon cursor-pointer" style="pointer-events: auto;">
+                    <button type="button" 
+                            class="toggle-password-btn border-0 bg-transparent p-0 shadow-none" 
+                            data-toggle-password="password" 
+                            title="Hiện mật khẩu" 
+                            aria-label="Hiện mật khẩu">
+                      <i class="ti ti-eye"></i>
+                    </button>
+                  </span>
                 </div>
               </div>
 
@@ -120,7 +180,7 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
               </div>
 
               <!-- Nút Đăng nhập -->
-              <div class="form-footer mt-4">
+              <div class="form-footer mt-3">
                 <button type="submit" class="btn btn-primary w-100 py-2 fs-4 fw-medium">
                   <i class="ti ti-login me-2"></i> Đăng nhập
                 </button>
@@ -130,7 +190,7 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
         </div>
 
         <!-- Chân trang đăng nhập -->
-        <div class="text-center text-secondary mt-4">
+        <div class="text-center text-secondary mt-3">
           <a href="<?= $baseUrl ?>/" class="text-secondary text-decoration-none small">
             <i class="ti ti-arrow-left me-1"></i> Quay về Bảng điều khiển tổng quan
           </a>
@@ -140,5 +200,6 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
 
     <!-- Tabler Bundle JavaScript -->
     <script src="<?= $baseUrl ?>/assets/tabler/js/tabler.min.js"></script>
+    <script src="<?= $baseUrl ?>/assets/js/password-toggle.js"></script>
   </body>
 </html>

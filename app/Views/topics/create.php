@@ -59,12 +59,12 @@ $oldPeriodId = is_scalar($old['period_id'] ?? null) ? (string)$old['period_id'] 
                         <select class="form-select<?= isset($errors['period_id']) ? ' is-invalid' : '' ?>" id="period_id" name="period_id" required>
                             <option value="">Chọn đợt</option>
                             <?php foreach ($periods as $period): ?>
-                                <option value="<?= (int)$period['id'] ?>" <?= $oldPeriodId === (string)$period['id'] ? 'selected' : '' ?>>
+                                <option value="<?= (int)$period['id'] ?>" data-type="<?= $escape($period['type'] ?? '') ?>" <?= $oldPeriodId === (string)$period['id'] ? 'selected' : '' ?>>
                                     <?= $escape($period['code'] . ' — ' . $period['name']) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <?php if (isset($errors['period_id'])): ?><div class="invalid-feedback"><?= $escape($errors['period_id']) ?></div><?php endif; ?>
+                        <div id="period_id-feedback" class="invalid-feedback"><?= isset($errors['period_id']) ? $escape($errors['period_id']) : 'Vui lòng chọn đợt thực tập / đồ án liên kết.' ?></div>
                     </div>
                     <div class="col-12 col-md-4">
                         <label class="form-label required" for="max_students">Số sinh viên tối đa</label>
@@ -74,8 +74,9 @@ $oldPeriodId = is_scalar($old['period_id'] ?? null) ? (string)$old['period_id'] 
                         <?php if (isset($errors['max_students'])): ?><div class="invalid-feedback"><?= $escape($errors['max_students']) ?></div><?php endif; ?>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="description">Mô tả</label>
-                        <textarea class="form-control" id="description" name="description" rows="5"><?= $escape($old['description'] ?? '') ?></textarea>
+                        <label class="form-label required" for="description">Mô tả</label>
+                        <textarea class="form-control<?= isset($errors['description']) ? ' is-invalid' : '' ?>" id="description" name="description" rows="5" required placeholder="Nhập mô tả chi tiết về đề tài..."><?= $escape($old['description'] ?? '') ?></textarea>
+                        <div id="description-feedback" class="invalid-feedback"><?= isset($errors['description']) ? $escape($errors['description']) : 'Vui lòng nhập mô tả đề tài.' ?></div>
                     </div>
                 </div>
                 <div class="d-flex flex-column flex-sm-row justify-content-end gap-2 mt-4 pt-3 border-top">
@@ -87,4 +88,78 @@ $oldPeriodId = is_scalar($old['period_id'] ?? null) ? (string)$old['period_id'] 
         </div>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.querySelector('form[action*="/topics/create"]');
+    if (!form) return;
+
+    var typeSelect = document.getElementById('type');
+    var periodSelect = document.getElementById('period_id');
+    var periodFeedback = document.getElementById('period_id-feedback');
+    var descTextarea = document.getElementById('description');
+    var descFeedback = document.getElementById('description-feedback');
+
+    function checkDescription() {
+        if (!descTextarea) return true;
+        if (!descTextarea.value.trim()) {
+            descTextarea.classList.add('is-invalid');
+            if (descFeedback) descFeedback.textContent = 'Vui lòng nhập mô tả đề tài.';
+            return false;
+        } else {
+            descTextarea.classList.remove('is-invalid');
+            return true;
+        }
+    }
+
+    function checkPeriodType() {
+        if (!typeSelect || !periodSelect) return true;
+        var selectedType = typeSelect.value;
+        var selectedOption = periodSelect.options[periodSelect.selectedIndex];
+        var periodType = selectedOption ? selectedOption.getAttribute('data-type') : null;
+
+        if (selectedType && periodType && selectedType !== periodType) {
+            periodSelect.classList.add('is-invalid');
+            if (periodFeedback) {
+                var typeText = typeSelect.options[typeSelect.selectedIndex] ? typeSelect.options[typeSelect.selectedIndex].text.trim() : selectedType;
+                periodFeedback.textContent = 'Loại đề tài (' + typeText + ') không phù hợp với loại của đợt được chọn.';
+            }
+            return false;
+        } else {
+            if (periodSelect.value) {
+                periodSelect.classList.remove('is-invalid');
+            }
+            return true;
+        }
+    }
+
+    if (descTextarea) {
+        descTextarea.addEventListener('input', function () {
+            if (descTextarea.value.trim()) {
+                descTextarea.classList.remove('is-invalid');
+            }
+        });
+    }
+
+    if (typeSelect) {
+        typeSelect.addEventListener('change', checkPeriodType);
+    }
+    if (periodSelect) {
+        periodSelect.addEventListener('change', checkPeriodType);
+    }
+
+    form.addEventListener('submit', function (e) {
+        var isDescValid = checkDescription();
+        var isPeriodValid = checkPeriodType();
+
+        if (!isDescValid || !isPeriodValid) {
+            e.preventDefault();
+            if (!isDescValid && descTextarea) {
+                descTextarea.focus();
+            } else if (!isPeriodValid && periodSelect) {
+                periodSelect.focus();
+            }
+        }
+    });
+});
+</script>
 <?php require dirname(__DIR__) . '/layouts/footer.php'; ?>

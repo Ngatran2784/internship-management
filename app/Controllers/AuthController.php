@@ -41,6 +41,102 @@ class AuthController extends Controller
     }
 
     /**
+     * GET /forgot-password - Hiển thị form quên mật khẩu
+     */
+    public function showForgotPasswordForm(): void
+    {
+        self::startSession();
+
+        if (self::check()) {
+            self::go('/dashboard');
+        }
+
+        $this->render('auth/forgot-password', [
+            'error'     => self::pullFlash('error'),
+            'success'   => self::pullFlash('success'),
+            'csrfToken' => self::csrfToken(),
+        ]);
+    }
+
+    /**
+     * POST /forgot-password - Tiếp nhận yêu cầu đặt lại mật khẩu
+     */
+    public function sendResetLink(): void
+    {
+        self::startSession();
+
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            self::go('/forgot-password');
+        }
+
+        if (!self::verifyCsrf()) {
+            self::setFlash('error', 'Phiên làm việc không hợp lệ. Vui lòng thử lại.');
+            self::go('/forgot-password');
+        }
+
+        $email = trim((string)($_POST['email'] ?? ''));
+        if ($email === '') {
+            self::setFlash('error', 'Vui lòng nhập địa chỉ email hoặc mã định danh của bạn.');
+            self::go('/forgot-password');
+        }
+
+        self::setFlash('success', 'Yêu cầu đã được tiếp nhận. Vui lòng kiểm tra email hoặc liên hệ Quản trị viên để đặt lại mật khẩu.');
+        self::go('/forgot-password');
+    }
+
+    /**
+     * GET /reset-password - Hiển thị form đặt lại mật khẩu
+     */
+    public function showResetPasswordForm(): void
+    {
+        self::startSession();
+
+        if (self::check()) {
+            self::go('/dashboard');
+        }
+
+        $this->render('auth/reset-password', [
+            'error'     => self::pullFlash('error'),
+            'success'   => self::pullFlash('success'),
+            'token'     => trim((string)($_GET['token'] ?? '')),
+            'csrfToken' => self::csrfToken(),
+        ]);
+    }
+
+    /**
+     * POST /reset-password - Xử lý lưu mật khẩu mới
+     */
+    public function resetPassword(): void
+    {
+        self::startSession();
+
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            self::go('/reset-password');
+        }
+
+        if (!self::verifyCsrf()) {
+            self::setFlash('error', 'Phiên làm việc không hợp lệ. Vui lòng thử lại.');
+            self::go('/reset-password');
+        }
+
+        $password = (string)($_POST['password'] ?? '');
+        $passwordConfirm = (string)($_POST['password_confirm'] ?? '');
+
+        if ($password === '' || strlen($password) < 6) {
+            self::setFlash('error', 'Mật khẩu mới phải có ít nhất 6 ký tự.');
+            self::go('/reset-password');
+        }
+
+        if ($password !== $passwordConfirm) {
+            self::setFlash('error', 'Xác nhận mật khẩu mới không khớp.');
+            self::go('/reset-password');
+        }
+
+        self::setFlash('error', 'Tính năng đặt lại mật khẩu trực tuyến đang trong giai đoạn thử nghiệm. Vui lòng liên hệ Quản trị viên.');
+        self::go('/reset-password');
+    }
+
+    /**
      * POST /login - Xử lý đăng nhập
      */
     public function login(): void

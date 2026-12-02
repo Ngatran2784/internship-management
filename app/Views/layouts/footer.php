@@ -7,5 +7,6 @@
     </div>
 </div>
 <script src="<?= $escape($baseUrl) ?>/assets/tabler/js/tabler.min.js"></script>
+<script src="<?= $escape($baseUrl) ?>/assets/js/password-toggle.js"></script>
 </body>
 </html>

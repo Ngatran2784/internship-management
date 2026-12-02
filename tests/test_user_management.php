@@ -206,11 +206,11 @@ try {
     $r = UserController::validateNewUser(array_merge($good, ['status' => '7']), $validRoleIds);
     t('Trạng thái ngoài 0/1 bị từ chối', hasError($r, 'Trạng thái'));
     $r = UserController::validateNewUser(array_merge($good, ['role_ids' => []]), $validRoleIds);
-    t('Không chọn vai trò nào vẫn hợp lệ (vai trò là tùy chọn)', $r['errors'] === []);
+    t('Không chọn vai trò nào bị từ chối', hasError($r, 'Vui lòng chọn ít nhất một vai trò'));
     $noRoleKey = $good;
     unset($noRoleKey['role_ids']);
     $r = UserController::validateNewUser($noRoleKey, $validRoleIds);
-    t('Form không gửi role_ids vẫn hợp lệ', $r['errors'] === [] && $r['data']['role_ids'] === []);
+    t('Form không gửi role_ids bị từ chối', hasError($r, 'Vui lòng chọn ít nhất một vai trò'));
     $r = UserController::validateNewUser(array_merge($good, ['role_ids' => ['999999999']]), $validRoleIds);
     t('Vai trò không tồn tại bị từ chối', hasError($r, 'vai trò không hợp lệ'));
     $r = UserController::validateNewUser(array_merge($good, ['role_ids' => 'khong-phai-mang']), $validRoleIds);

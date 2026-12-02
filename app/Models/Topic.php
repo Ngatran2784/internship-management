@@ -344,6 +344,12 @@ class Topic
             $errors['type'] = 'Loại đề tài không hợp lệ. Chỉ chấp nhận Thực tập tốt nghiệp hoặc Đồ án tốt nghiệp.';
         }
 
+        // Mô tả đề tài (description)
+        $description = isset($data['description']) ? trim((string)$data['description']) : '';
+        if ($description === '') {
+            $errors['description'] = 'Vui lòng nhập mô tả đề tài.';
+        }
+
         // 4. Đợt thực tập / đồ án liên kết (period_id)
         $periodId = isset($data['period_id']) ? filter_var($data['period_id'], FILTER_VALIDATE_INT) : false;
         if ($periodId === false || $periodId <= 0) {
@@ -356,6 +362,12 @@ class Topic
 
             if (!$period) {
                 $errors['period_id'] = 'Đợt thực tập / đồ án được chọn không tồn tại trong hệ thống.';
+            } elseif (!empty($type) && in_array($type, self::ALLOWED_TYPES, true)) {
+                if (!empty($period['type']) && $period['type'] !== $type) {
+                    $periodTypeLabel = self::TYPE_LABELS[$period['type']] ?? $period['type'];
+                    $topicTypeLabel  = self::TYPE_LABELS[$type] ?? $type;
+                    $errors['period_id'] = "Loại đề tài ({$topicTypeLabel}) không phù hợp với loại của đợt được chọn ({$periodTypeLabel}).";
+                }
             }
         }
 

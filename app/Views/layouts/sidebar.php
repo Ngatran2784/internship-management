@@ -93,14 +93,15 @@ if (!function_exists('renderDemoItem')) {
 <aside class="navbar navbar-vertical navbar-expand-lg app-sidebar" data-bs-theme="dark">
     <div class="container-fluid">
         <!-- Logo và Tên trường Đại học Vinh -->
-        <div class="navbar-brand navbar-brand-autodark px-3 py-3 text-start w-100">
+        <div class="navbar-brand navbar-brand-autodark px-3 py-3 text-start">
             <a href="<?= $escape($baseUrl) ?>/dashboard" class="d-flex align-items-center text-decoration-none text-reset">
                 <img src="<?= $escape($baseUrl) ?>/assets/images/vinhuni-logo.png"
                      alt="Logo Trường Đại học Vinh"
-                     class="vinhuni-logo-sidebar me-2 flex-shrink-0">
+                     class="vinhuni-logo-sidebar me-2 flex-shrink-0"
+                     width="44" height="44">
                 <span class="app-brand-title text-white text-truncate">
-                    <span class="d-block fw-bold text-uppercase" style="font-size: 0.88rem; letter-spacing: 0.02em;">TRƯỜNG ĐẠI HỌC VINH</span>
-                    <small class="text-white-50 fw-semibold d-block" style="font-size: 0.72rem;">QUẢN LÝ THỰC TẬP &amp; ĐỒ ÁN</small>
+                    <span class="d-block fw-bold text-uppercase brand-text-school">TRƯỜNG ĐẠI HỌC VINH</span>
+                    <small class="brand-text-system d-block text-uppercase">QUẢN LÝ THỰC TẬP &amp; ĐỒ ÁN</small>
                 </span>
             </a>
         </div>

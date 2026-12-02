@@ -27,13 +27,23 @@ class Controller
     }
 
     /**
-     * Chuyển hướng người dùng sang URL mới
+     * Chuyển hướng người dùng sang URL mới (tự động ghép BASE_URL cho đường dẫn nội bộ)
      * 
      * @param string $url URL hoặc đường dẫn cần chuyển hướng
      */
     protected function redirect(string $url): void
     {
-        header("Location: {$url}");
+        if (preg_match('#^https?://#i', $url)) {
+            header("Location: {$url}");
+            exit;
+        }
+
+        if (class_exists(\App\Controllers\AuthController::class)) {
+            \App\Controllers\AuthController::go($url);
+        }
+
+        $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+        header('Location: ' . $base . '/' . ltrim($url, '/'));
         exit;
     }
 

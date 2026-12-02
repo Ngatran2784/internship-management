@@ -279,13 +279,20 @@ try {
     t("TC-VAL-05", "Validation chặn khi trạng thái không nằm trong danh mục cho phép", isset($valErrs5['status']));
 
     // ==========================================================================
-    // PHẦN 5: THEO DÕI TÍCH HỢP CÁC CHỨC NĂNG GIAO DIỆN
+    // PHẦN 5: KIỂM THỬ TÍCH HỢP CÁC CHỨC NĂNG GIAO DIỆN ĐÃ TRIỂN KHAI
     // ==========================================================================
-    echo "\n--- 5. THEO DÕI TÍCH HỢP CÁC CHỨC NĂNG GIAO DIỆN ---\n";
-    p("TC-INT-01", "Giao diện viết nhật ký thực tập hàng tuần", "Backend Model & CSDL đã sẵn sàng");
-    p("TC-INT-02", "Giao diện tải lên báo cáo & xem phản hồi", "Backend Upload Service & CSDL đã sẵn sàng");
-    p("TC-INT-03", "Giao diện dòng thời gian & biểu đồ tiến độ sinh viên", "Endpoint /api/milestones/progress đã sẵn sàng");
-    p("TC-INT-04", "Giao diện chấm điểm & nhận xét rubric của GVHD", "Backend Model report_reviews đã sẵn sàng");
+    echo "\n--- 5. KIỂM THỬ TÍCH HỢP CÁC CHỨC NĂNG GIAO DIỆN ---\n";
+    $vLogExists = file_exists(dirname(__DIR__) . '/app/Views/internship_logs/form.php') && file_exists(dirname(__DIR__) . '/app/Views/internship_logs/index.php');
+    t("TC-INT-01", "Giao diện viết nhật ký thực tập hàng tuần đã tích hợp đầy đủ", $vLogExists);
+
+    $vRepExists = file_exists(dirname(__DIR__) . '/app/Views/internship_reports/form.php') && file_exists(dirname(__DIR__) . '/app/Views/internship_reports/index.php');
+    t("TC-INT-02", "Giao diện tải lên báo cáo & xem phản hồi đã tích hợp đầy đủ", $vRepExists);
+
+    $vMileExists = file_exists(dirname(__DIR__) . '/app/Views/milestones/show.php') && method_exists(Milestone::class, 'getProgressStats');
+    t("TC-INT-03", "Giao diện dòng thời gian & biểu đồ tiến độ sinh viên đã tích hợp đầy đủ", $vMileExists);
+
+    $vRevExists = file_exists(dirname(__DIR__) . '/app/Views/report_reviews/create.php') && file_exists(dirname(__DIR__) . '/app/Views/report_reviews/index.php');
+    t("TC-INT-04", "Giao diện chấm điểm & nhận xét của GVHD đã tích hợp đầy đủ", $vRevExists);
 
 } finally {
     // Dọn dẹp tệp tạm

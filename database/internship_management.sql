@@ -217,8 +217,8 @@ SELECT 'student', 'Sinh viên', 'Đăng ký nguyện vọng đề tài, nộp b�
 WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'student');
 
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
-SELECT 'company', 'Doanh nghiệp', 'Đề xuất chỉ tiêu tiếp nhận thực tập và đánh giá tại doanh nghiệp', NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'company');
+SELECT 'enterprise', 'Doanh nghiệp', 'Cán bộ hướng dẫn và tiếp nhận thực tập tại doanh nghiệp', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'enterprise');
 
 -- 2. NẠP 2 TÀI KHOẢN MẪU
 -- Mật khẩu tài khoản admin: Admin@123

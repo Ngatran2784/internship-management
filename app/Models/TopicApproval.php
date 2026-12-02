@@ -195,6 +195,51 @@ class TopicApproval
     }
 
     /**
+     * Lấy bản ghi xét duyệt gần nhất của một đề tài
+     */
+    public static function latest(int $topicId): ?array
+    {
+        $pdo  = Database::getConnection();
+        $stmt = $pdo->prepare(
+            'SELECT a.`id`, a.`topic_id`, a.`reviewer_id`, a.`decision`, a.`comments`, a.`created_at`,
+                    u.`full_name` AS reviewer_name, u.`username` AS reviewer_username
+               FROM `topic_approvals` a
+         INNER JOIN `users` u ON u.`id` = a.`reviewer_id`
+              WHERE a.`topic_id` = :topic_id
+           ORDER BY a.`created_at` DESC, a.`id` DESC
+              LIMIT 1'
+        );
+        $stmt->execute(['topic_id' => $topicId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Lấy bản ghi từ chối gần nhất của một đề tài
+     */
+    public static function latestRejection(int $topicId): ?array
+    {
+        $pdo  = Database::getConnection();
+        $stmt = $pdo->prepare(
+            'SELECT a.`id`, a.`topic_id`, a.`reviewer_id`, a.`decision`, a.`comments`, a.`created_at`,
+                    u.`full_name` AS reviewer_name, u.`username` AS reviewer_username
+               FROM `topic_approvals` a
+         INNER JOIN `users` u ON u.`id` = a.`reviewer_id`
+              WHERE a.`topic_id` = :topic_id AND a.`decision` = :decision
+           ORDER BY a.`created_at` DESC, a.`id` DESC
+              LIMIT 1'
+        );
+        $stmt->execute([
+            'topic_id' => $topicId,
+            'decision' => self::DECISION_REJECTED,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    /**
      * Đề tài đã có lịch sử xét duyệt chưa (dùng để từ chối xóa cứng đề tài có liên kết nghiệp vụ)
      */
     public static function hasHistory(int $topicId): bool
