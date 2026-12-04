@@ -336,12 +336,18 @@ class InternshipLogController extends Controller
     private function canView(array $log): bool
     {
         return (AuthController::hasRole('student') && (int)$log['student_id'] === (int)AuthController::id())
+            || (AuthController::hasRole('lecturer') && ($log['assignment_status'] ?? null) === 'published' && $log['status'] !== InternshipLog::STATUS_DRAFT
+                && (int)($log['assignment_reviewer_id'] ?? 0) === (int)AuthController::id())
             || $this->canReview($log);
     }
 
     private function canReview(array $log): bool
     {
         $userId = (int)AuthController::id();
+        if (($log['assignment_status'] ?? null) !== 'published' || $log['status'] === InternshipLog::STATUS_DRAFT) {
+            return false;
+        }
+
         return (AuthController::hasRole('lecturer') && (int)($log['lecturer_id'] ?? 0) === $userId)
             || (AuthController::hasRole('enterprise') && (int)($log['enterprise_id'] ?? 0) === $userId);
     }
@@ -411,6 +417,12 @@ class InternshipLogController extends Controller
     private function fail(string $message, string $redirect, int $status = 422): void
     {
         http_response_code($status);
+        if (in_array($status, [403, 404], true)) {
+            http_response_code($status);
+            echo self::escape($message);
+            return;
+        }
+
         AuthController::setFlash('error', $message);
         AuthController::go($redirect);
     }

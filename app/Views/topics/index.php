@@ -30,9 +30,9 @@ $statusBadges = $statusBadges ?? [];
 $typeBadges = $typeBadges ?? [];
 $currentUserRoles = $currentUserRoles ?? [];
 $currentUserId = (int)($currentUserId ?? 0);
-$canCreate = (bool)array_intersect(['admin', 'training_dept', 'department_head', 'lecturer', 'enterprise', 'student'], $currentUserRoles);
+$canCreate = (bool)array_intersect(['lecturer', 'enterprise'], $currentUserRoles);
 $canSeeStatusFilter = in_array('admin', $currentUserRoles, true)
-    || in_array('training_dept', $currentUserRoles, true)
+
     || (bool)array_intersect(['department_head', 'lecturer', 'enterprise'], $currentUserRoles);
 $queryFilters = array_filter([
     'period_id' => $filters['period_id'] ?? null,
@@ -128,11 +128,7 @@ $queryFilters = array_filter([
                     <?php else: ?>
                         <?php foreach ($topics as $topic): ?>
                             <?php
-                            $isManager = (bool)array_intersect(['admin', 'training_dept'], $currentUserRoles);
-                            $canEditTopic = $isManager || (
-                                (int)$topic['proposer_id'] === $currentUserId
-                                && in_array($topic['status'], ['draft', 'rejected'], true)
-                            );
+                            $canEditTopic = \App\Models\Topic::canEdit($topic, $currentUserId, $currentUserRoles);
                             ?>
                             <tr>
                                 <td class="text-nowrap fw-semibold"><?= $escape($topic['code']) ?></td>

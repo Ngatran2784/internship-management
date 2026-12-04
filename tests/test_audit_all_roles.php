@@ -13,7 +13,6 @@ function renderSidebarForRoles(array $roles, string $requestUri, string $activeP
 
 $testAccounts = [
     'admin'     => ['roles' => ['admin'], 'label' => 'Quản trị viên thuần'],
-    'pdt001'    => ['roles' => ['training_dept'], 'label' => 'Phòng Đào tạo thuần'],
     'tbm001'    => ['roles' => ['department_head'], 'label' => 'Trưởng bộ môn thuần'],
     'gv001'     => ['roles' => ['lecturer'], 'label' => 'Giảng viên thuần'],
     'sv001'     => ['roles' => ['student'], 'label' => 'Sinh viên thuần'],

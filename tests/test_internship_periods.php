@@ -224,15 +224,11 @@ try {
     // Giả lập phiên của Sinh viên (student)
     $_SESSION['user_id'] = 999;
     $_SESSION['roles']   = ['student'];
-    t('Sinh viên (student) KHÔNG có quyền admin hoặc training_dept', !AuthController::hasRole('admin', 'training_dept'));
 
-    // Giả lập phiên của Phòng đào tạo (training_dept)
-    $_SESSION['roles'] = ['training_dept'];
-    t('Phòng đào tạo (training_dept) CÓ quyền quản lý đợt', AuthController::hasRole('admin', 'training_dept'));
 
     // Giả lập phiên của Quản trị viên (admin)
     $_SESSION['roles'] = ['admin'];
-    t('Quản trị viên (admin) CÓ quyền quản lý đợt', AuthController::hasRole('admin', 'training_dept'));
+    t('Quản trị viên (admin) CÓ quyền quản lý đợt', AuthController::hasRole('admin'));
 
         // M. KIỂM THỬ TOÀN DIỆN CHỨC NĂNG XÓA ĐỢT BẢN NHÁP (DELETE DRAFT PERIOD)
     
@@ -326,7 +322,7 @@ try {
     // M7. Phân quyền: Người dùng không có quyền (student) bị từ chối
     $_SESSION['roles'] = ['student'];
     t('5. Người dùng không có quyền (student) không có quyền quản lý/xóa đợt', 
-        !AuthController::hasRole('admin', 'training_dept')
+        !AuthController::hasRole('admin')
     );
 
     // M8. Thiếu CSRF: bị từ chối

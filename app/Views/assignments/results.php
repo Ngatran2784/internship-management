@@ -28,6 +28,7 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                         <th>Nguyện vọng được đáp ứng</th>
                         <th>Đề tài được phân công</th>
                         <th>Giảng viên hướng dẫn</th>
+                        <th>Giảng viên phản biện</th>
                         <th>Phương thức</th>
                         <th>Trạng thái</th>
                         <th class="text-end">Thao tác</th>
@@ -71,6 +72,24 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                             </td>
                             <td><?= $escape($assignment['lecturer_name'] ?? '') ?></td>
                             <td>
+                                <?= $escape($assignment['reviewer_name'] ?? 'Chưa chỉ định') ?>
+                                <?php if ($status === 'draft'): ?>
+                                    <form method="post" action="<?= $escape($baseUrl) ?>/assignments/reviewer" class="d-flex gap-1">
+                                        <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">
+                                        <input type="hidden" name="assignment_id" value="<?= (int)$assignment['id'] ?>">
+                                        <input type="hidden" name="period_id" value="<?= (int)$assignment['period_id'] ?>">
+                                        <select class="form-select form-select-sm" name="reviewer_id" required aria-label="Giảng viên phản biện">
+                                            <option value="">Chọn giảng viên</option>
+                                            <?php foreach ($lecturers ?? [] as $lecturer): ?>
+                                                <?php if ((int)$lecturer['id'] === (int)$assignment['lecturer_id']) continue; ?>
+                                                <option value="<?= (int)$lecturer['id'] ?>" <?= (int)($assignment['reviewer_id'] ?? 0) === (int)$lecturer['id'] ? 'selected' : '' ?>><?= $escape($lecturer['full_name']) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <button class="btn btn-sm btn-outline-primary">Lưu</button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
+                            <td>
                                 <span class="<?= $escape($methodBadges[$method] ?? 'badge bg-secondary-lt text-secondary') ?>">
                                     <?= $escape($methodLabels[$method] ?? $method) ?>
                                 </span>
@@ -81,9 +100,12 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                                 </span>
                             </td>
                             <td class="text-end">
+                                <?php if ($status === 'published' && !empty($assignment['student_id'])): ?>
+                                    <a class="btn btn-sm btn-outline-primary" href="<?= $escape($baseUrl) ?>/assignments/progress?period_id=<?= (int)$assignment['period_id'] ?>&amp;student_id=<?= (int)$assignment['student_id'] ?>">Tiến độ</a>
+                                <?php endif; ?>
                                 <?php if ($status !== 'cancelled'): ?>
                                     <form method="post" action="<?= $escape($baseUrl) ?>/assignments/cancel" class="d-inline"
-                                          onsubmit="return confirm('Bạn có chắc chắn muốn hủy phân công của sinh viên <?= $escape($assignment['student_name'] ?? '') ?>?');">
+                                          onsubmit="return confirm('Bạn có chắc chắn muốn hủy phân công này?');">
                                         <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">
                                         <input type="hidden" name="assignment_id" value="<?= (int)($assignment['id'] ?? 0) ?>">
                                         <input type="hidden" name="period_id" value="<?= (int)($assignment['period_id'] ?? 0) ?>">
@@ -98,7 +120,7 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                         </tr>
                     <?php endforeach; ?>
                     <tr id="assignment-empty-filter" <?= $assignments ? 'hidden' : '' ?>>
-                        <td colspan="9" class="text-center text-secondary py-4">
+                        <td colspan="10" class="text-center text-secondary py-4">
                             <?= $assignments ? 'Không có kết quả phù hợp bộ lọc.' : 'Đợt này chưa có sinh viên được phân công.' ?>
                         </td>
                     </tr>

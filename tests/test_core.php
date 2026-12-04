@@ -77,9 +77,7 @@ assertTest("Schema chứa bảng roles, users, user_roles với InnoDB",
     strpos($schemaSql, 'ENGINE=InnoDB') !== false
 );
 
-// 8. Kiểm tra an toàn cho dự án Laravel cũ
-assertTest("Dự án Laravel cũ tại C:\\xampp\\htdocs\\internship-management nguyên vẹn", file_exists('C:\xampp\htdocs\internship-management'));
-
 echo "\n------------------------------------------------------\n";
 echo "KẾT QUẢ: {$passCount} KIỂM TRA ĐẠT (PASS), {$failCount} THẤT BẠI (FAIL).\n";
 echo "======================================================\n\n";
+exit($failCount ? 1 : 0);

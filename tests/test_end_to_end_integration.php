@@ -4,11 +4,11 @@
  * Chạy: php tests/test_end_to_end_integration.php
  *
  * Kiểm tra đầy đủ 5 phân hệ cốt lõi:
- * 1. Luồng Phòng Đào tạo (Quản lý đợt thực tập, draft -> active -> closed)
- * 2. Luồng Đề xuất và Xét duyệt đề tài (Giảng viên, Doanh nghiệp, Trưởng bộ môn, PĐT, lịch sử topic_approvals)
+ * 1. Luồng Trưởng bộ môn (Quản lý đợt thực tập, draft -> active -> closed)
+ * 2. Luồng Đề xuất và Xét duyệt đề tài (Giảng viên, Doanh nghiệp, Trưởng bộ môn, lịch sử topic_approvals)
  * 3. Luồng Sinh viên Đăng ký nguyện vọng (Hạn đăng ký, tối đa 3 NV, kiểm tra đề tài approved)
  * 4. Luồng Phân công tự động và thủ công (TopicMatchingService, max_students, chống phân công trùng, concurrency)
- * 5. Luồng Kiểm soát dữ liệu giữa 6 vai trò (Bảo mật draft vs published, scoping cá nhân, đợt)
+ * 5. Luồng Kiểm soát dữ liệu giữa 5 vai trò (Bảo mật draft vs published, scoping cá nhân, đợt)
  *
  * TOÀN BỘ KIỂM THỬ CHẠY TRONG TRANSACTION VÀ ROLLBACK Ở CUỐI -> KHÔNG ẢNH HƯỞNG CSDL THẬT.
  */
@@ -60,9 +60,9 @@ try {
     $suffix = time() . '_' . mt_rand(1000, 9999);
 
     // =========================================================================
-    // PHÂN HỆ 1: PHÒNG ĐÀO TẠO - TẠO VÀ QUẢN LÝ ĐỢT THỰC TẬP / ĐỒ ÁN
+    // PHÂN HỆ 1: QUẢN TRỊ VIÊN - TẠO VÀ QUẢN LÝ ĐỢT THỰC TẬP / ĐỒ ÁN
     // =========================================================================
-    echo "--- 1. Kiểm tra luồng Phòng Đào tạo (Quản lý đợt) ---\n";
+    echo "--- 1. Kiểm tra luồng Quản trị viên (Quản lý đợt) ---\n";
 
     // 1.1. Tạo đợt ở trạng thái DRAFT
     $periodCode = "E2E-HK1-{$suffix}";
@@ -76,14 +76,14 @@ try {
         'description' => "Đợt kiểm thử tích hợp toàn quy trình",
     ]);
 
-    t("PĐT tạo đợt thực tập mới thành công", $periodId > 0);
+    t("Quản trị viên tạo đợt thực tập mới thành công", $periodId > 0);
     $pDraft = InternshipPeriod::findById($periodId);
     t("Đợt mới tạo có đúng trạng thái DRAFT", $pDraft['status'] === InternshipPeriod::STATUS_DRAFT);
     t("Đợt DRAFT chưa mở tiếp nhận đăng ký nguyện vọng", !TopicWish::isPeriodOpenForRegistration($periodId));
 
     // 1.2. Kích hoạt đợt sang ACTIVE
     $updatedActive = InternshipPeriod::updateStatus($periodId, InternshipPeriod::STATUS_ACTIVE);
-    t("PĐT kích hoạt đợt sang trạng thái ACTIVE", $updatedActive);
+    t("Quản trị viên kích hoạt đợt sang trạng thái ACTIVE", $updatedActive);
     $pActive = InternshipPeriod::findById($periodId);
     t("Đợt ACTIVE trong thời hạn hợp lệ cho phép đăng ký nguyện vọng", TopicWish::isPeriodOpenForRegistration($periodId));
 
@@ -102,7 +102,7 @@ try {
 
 
     // =========================================================================
-    // PHÂN HỆ 2: ĐỀ XUẤT VÀ XÉT DUYỆT ĐỀ TÀI (GIẢNG VIÊN, DOANH NGHIỆP, TBM, PĐT)
+    // PHÂN HỆ 2: ĐỀ XUẤT VÀ XÉT DUYỆT ĐỀ TÀI (GIẢNG VIÊN, DOANH NGHIỆP, TBM)
     // =========================================================================
     echo "\n--- 2. Kiểm tra luồng Đề xuất và Xét duyệt đề tài ---\n";
 
@@ -110,13 +110,13 @@ try {
     $roleLecturer = Role::findByName('lecturer');
     $roleEnterprise = Role::findByName('enterprise');
     $roleDeptHead = Role::findByName('department_head');
-    $roleTraining = Role::findByName('training_dept');
+    $roleTraining = Role::findByName('department_head');
     $roleStudent = Role::findByName('student');
 
     $gv1Id = User::createWithRoles(['username' => "e2e_gv1_{$suffix}", 'email' => "gv1_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'ThS. Nguyễn Văn GV1'], [(int)$roleLecturer['id']]);
     $dn1Id = User::createWithRoles(['username' => "e2e_dn1_{$suffix}", 'email' => "dn1_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Công ty Phần mềm F-Test'], [(int)$roleEnterprise['id']]);
     $tbmId = User::createWithRoles(['username' => "e2e_tbm_{$suffix}", 'email' => "tbm_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'TS. Trưởng Bộ Môn CNPM'], [(int)$roleDeptHead['id'], (int)$roleLecturer['id']]);
-    $pdtId = User::createWithRoles(['username' => "e2e_pdt_{$suffix}", 'email' => "pdt_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Cán bộ Phòng Đào tạo'], [(int)$roleTraining['id']]);
+    $pdtId = User::createWithRoles(['username' => "e2e_pdt_{$suffix}", 'email' => "pdt_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Cán bộ Trưởng bộ môn'], [(int)$roleTraining['id']]);
 
     // 2.1. Giảng viên đề xuất đề tài 1
     $topic1Id = Topic::create([
@@ -165,10 +165,10 @@ try {
     t("Lịch sử xét duyệt Đề tài 1 ghi nhận đúng người duyệt (TBM)", count($hist1) === 1 && (int)$hist1[0]['reviewer_id'] === $tbmId);
     t("Lịch sử xét duyệt ghi nhận đúng nhận xét", str_contains($hist1[0]['comments'], "đạt chuẩn khối lượng"));
 
-    // 2.5. Phòng Đào tạo xét duyệt Đề tài 2
+    // 2.5. Trưởng bộ môn xét duyệt Đề tài 2
     TopicApproval::review($topic2Id, $pdtId, TopicApproval::DECISION_APPROVED, "Đơn vị thực tập uy tín, chấp thuận chỉ tiêu");
     $t2Approved = Topic::findById($topic2Id);
-    t("Phòng Đào tạo phê duyệt Đề tài 2: Trạng thái chuyển thành APPROVED", $t2Approved['status'] === Topic::STATUS_APPROVED);
+    t("Trưởng bộ môn phê duyệt Đề tài 2: Trạng thái chuyển thành APPROVED", $t2Approved['status'] === Topic::STATUS_APPROVED);
 
     // 2.6. Thử duyệt lại đề tài đã duyệt -> Phải bị chặn ngoại lệ
     $reReviewBlocked = false;
@@ -303,7 +303,7 @@ try {
     // =========================================================================
     // PHÂN HỆ 5: BẢO MẬT VÀ PHÂN QUYỀN DỮ LIỆU GIỮA CÁC VAI TRÒ
     // =========================================================================
-    echo "\n--- 5. Kiểm tra kết quả và phân quyền giữa 6 vai trò ---\n";
+    echo "\n--- 5. Kiểm tra kết quả và phân quyền giữa 5 vai trò ---\n";
 
     // 5.1. Khi kết quả còn là DRAFT: Sinh viên KHÔNG được xem
     $sv1DraftView = TopicAssignment::getByStudent($sv1Id, $periodId, true);
@@ -333,9 +333,9 @@ try {
         }
     }
 
-    // 5.5. Phòng Đào tạo công bố kết quả phân công (publish)
+    // 5.5. Trưởng bộ môn công bố kết quả phân công (publish)
     $publishSuccess = TopicAssignment::publishPeriodAssignments($periodId);
-    t("Phòng Đào tạo công bố kết quả phân công thành công", $publishSuccess);
+    t("Trưởng bộ môn công bố kết quả phân công thành công", $publishSuccess);
     t("Xác nhận đợt đã có kết quả công bố chính thức", TopicAssignment::hasPublishedAssignments($periodId));
 
     // 5.6. Sau khi công bố: Sinh viên xem được kết quả chính thức của mình

@@ -64,6 +64,19 @@ if (!is_dir($tmpDir)) {
 }
 
 try {
+    $periodId = (int)$pdo->query("SELECT id FROM internship_periods WHERE code = 'HK1-2026-TT'")->fetchColumn();
+    $studentId = (int)$pdo->query("SELECT id FROM users WHERE username = 'sv001'")->fetchColumn();
+    $adminId = (int)$pdo->query("SELECT id FROM users WHERE username = 'admin'")->fetchColumn();
+    $lecturerId = (int)$pdo->query("SELECT id FROM users WHERE username = 'gv001'")->fetchColumn();
+    $fixture = $pdo->query("SELECT id FROM milestones WHERE period_id = {$periodId} ORDER BY order_index")->fetchAll(PDO::FETCH_COLUMN);
+    if (count($fixture) !== 4) {
+        throw new RuntimeException('Nạp dữ liệu mẫu mốc tiến độ trước khi chạy kiểm thử.');
+    }
+    [$firstId, $secondId, $lateId, $earlyId] = array_map('intval', $fixture);
+    $assignmentId = (int)$pdo->query("SELECT id FROM topic_assignments WHERE period_id = {$periodId} AND student_id = {$studentId}")->fetchColumn();
+    $pdo->exec("UPDATE milestones SET due_date = NOW() - INTERVAL 1 DAY, status = 'active' WHERE id = {$lateId}");
+    $pdo->exec("UPDATE milestones SET due_date = NOW() + INTERVAL 1 DAY WHERE id = {$earlyId}");
+
     // ==========================================================================
     // PHẦN 1: KIỂM THỬ TẢI LÊN BÁO CÁO (UPLOAD TESTING)
     // ==========================================================================
@@ -140,13 +153,13 @@ try {
         'tmp_name' => $fakeTestReport,
         'error'    => UPLOAD_ERR_OK,
         'size'     => filesize($fakeTestReport),
-    ], 11, 6, 2, 1, $tmpDir);
+    ], $periodId, $studentId, $secondId, 1, $tmpDir);
 
     $subResult1 = InternshipReport::submit([
-        'milestone_id'  => 2,
-        'assignment_id' => 154,
-        'student_id'    => 6,
-        'period_id'     => 11,
+        'milestone_id'  => $secondId,
+        'assignment_id' => $assignmentId,
+        'student_id'    => $studentId,
+        'period_id'     => $periodId,
         'title'         => 'Báo cáo giữa kỳ sv001',
         'student_note'  => 'Nộp lần đầu v1',
     ], $storedV1);
@@ -162,13 +175,13 @@ try {
         'tmp_name' => $fakeTestReportV2,
         'error'    => UPLOAD_ERR_OK,
         'size'     => filesize($fakeTestReportV2),
-    ], 11, 6, 2, 2, $tmpDir);
+    ], $periodId, $studentId, $secondId, 2, $tmpDir);
 
     $subResult2 = InternshipReport::submit([
-        'milestone_id'  => 2,
-        'assignment_id' => 154,
-        'student_id'    => 6,
-        'period_id'     => 11,
+        'milestone_id'  => $secondId,
+        'assignment_id' => $assignmentId,
+        'student_id'    => $studentId,
+        'period_id'     => $periodId,
         'title'         => 'Báo cáo giữa kỳ sv001 - v2',
         'student_note'  => 'Nộp lại sau chỉnh sửa v2',
     ], $storedV2);
@@ -189,11 +202,11 @@ try {
     // TC-SEC-01: Admin có toàn quyền quản lý mốc
     t("TC-SEC-01", "Quản trị viên (admin) có quyền quản lý milestone", in_array('admin', MilestoneController::MANAGING_ROLES, true));
 
-    // TC-SEC-02: Phòng đào tạo có quyền quản lý mốc
-    t("TC-SEC-02", "Phòng Đào tạo (training_dept) có quyền quản lý milestone", in_array('training_dept', MilestoneController::MANAGING_ROLES, true));
+    // TC-SEC-02: Quyền quản lý mốc
+    t("TC-SEC-02", "Quản trị viên quản lý mốc", MilestoneController::MANAGING_ROLES === ["admin"]);
 
     // TC-SEC-03: Trưởng bộ môn có quyền quản lý mốc
-    t("TC-SEC-03", "Trưởng bộ môn (department_head) có quyền quản lý milestone", in_array('department_head', MilestoneController::MANAGING_ROLES, true));
+    t("TC-SEC-03", "Trưởng bộ môn theo dõi mốc, quyền chỉnh sửa thuộc quản trị viên", !in_array('department_head', MilestoneController::MANAGING_ROLES, true));
 
     // TC-SEC-04: Giảng viên thông thường không có quyền quản lý mốc chung
     t("TC-SEC-04", "Giảng viên (lecturer) không thuộc nhóm quản lý mốc chung", !in_array('lecturer', MilestoneController::MANAGING_ROLES, true));
@@ -202,8 +215,7 @@ try {
     t("TC-SEC-05", "Sinh viên (student) bị chặn quyền quản lý mốc tiến độ (chỉ đọc)", !in_array('student', MilestoneController::MANAGING_ROLES, true));
 
     // TC-SEC-06: Sinh viên chỉ xem được mốc thuộc đợt được phân công
-    $studentId = 6; // sv001
-    $assignedPeriodId = 11;
+    $assignedPeriodId = $periodId;
     $studentMilestones = Milestone::getStudentMilestones($studentId, $assignedPeriodId);
     $allMsPeriod11 = Milestone::all($assignedPeriodId);
     t("TC-SEC-06", "Sinh viên chỉ nhận dữ liệu mốc thuộc đợt được phân công", count($studentMilestones) === count($allMsPeriod11));
@@ -215,34 +227,34 @@ try {
 
     // TC-DL-01: Nộp trước hạn chót -> is_late = 0
     $subEarly = InternshipReport::submit([
-        'milestone_id'  => 4, // due_date = 2026-12-15 (tương lai)
-        'assignment_id' => 154,
-        'student_id'    => 6,
-        'period_id'     => 11,
+        'milestone_id'  => $earlyId, // due_date = 2026-12-15 (tương lai)
+        'assignment_id' => $assignmentId,
+        'student_id'    => $studentId,
+        'period_id'     => $periodId,
         'title'         => 'Báo cáo nộp sớm',
     ], $storedV1);
     t("TC-DL-01", "Nộp trước hạn chót (now < due_date): Ghi nhận is_late = 0", $subEarly['is_late'] === 0);
 
     // TC-DL-02: Nộp sau hạn chót -> is_late = 1
     $subLate = InternshipReport::submit([
-        'milestone_id'  => 3, // due_date = 2026-11-20 (quá khứ)
-        'assignment_id' => 154,
-        'student_id'    => 6,
-        'period_id'     => 11,
+        'milestone_id'  => $lateId, // due_date = 2026-11-20 (quá khứ)
+        'assignment_id' => $assignmentId,
+        'student_id'    => $studentId,
+        'period_id'     => $periodId,
         'title'         => 'Báo cáo nộp muộn',
     ], $storedV1);
     t("TC-DL-02", "Nộp sau hạn chót (now > due_date): Tự động gắn cờ is_late = 1", $subLate['is_late'] === 1);
 
     // TC-DL-03: Tự động cập nhật mốc quá hạn sang trạng thái 'overdue'
-    $synced = Milestone::syncOverdueStatus(11);
-    $ms3 = Milestone::findById(3);
+    $synced = Milestone::syncOverdueStatus($periodId);
+    $ms3 = Milestone::findById($lateId);
     t("TC-DL-03", "Tự động phát hiện và chuyển mốc quá hạn sang trạng thái 'overdue'", $ms3['status'] === 'overdue');
 
     // TC-DL-04: Lưu nhận xét và yêu cầu nộp lại
     $reviewId = ReportReview::create([
         'report_id'         => $subResult1['report_id'],
         'submission_id'     => $subResult2['submission_id'],
-        'reviewer_id'       => 1000126, // gv001
+        'reviewer_id'       => $lecturerId, // gv001
         'decision'          => 'resubmit_required',
         'comments'          => 'Báo cáo cần bổ sung kết quả phân tích số liệu thực tế.',
         'edit_requirements' => '1. Bổ sung biểu đồ phân tích\n2. Cập nhật kết luận',
@@ -259,23 +271,23 @@ try {
     echo "\n--- 4. KIỂM THỬ DỮ LIỆU ĐẦU VÀO (INPUT VALIDATION) ---\n";
 
     // TC-VAL-01: Bỏ trống tiêu đề mốc
-    $valErrs1 = Milestone::validate(['title' => '', 'period_id' => 11, 'start_date' => '2026-11-01', 'due_date' => '2026-11-30']);
+    $valErrs1 = Milestone::validate(['title' => '', 'period_id' => $periodId, 'start_date' => '2026-11-01', 'due_date' => '2026-11-30']);
     t("TC-VAL-01", "Validation chặn khi bỏ trống tiêu đề mốc", isset($valErrs1['title']));
 
     // TC-VAL-02: Tiêu đề vượt quá 255 ký tự
-    $valErrs2 = Milestone::validate(['title' => str_repeat('A', 256), 'period_id' => 11, 'start_date' => '2026-11-01', 'due_date' => '2026-11-30']);
+    $valErrs2 = Milestone::validate(['title' => str_repeat('A', 256), 'period_id' => $periodId, 'start_date' => '2026-11-01', 'due_date' => '2026-11-30']);
     t("TC-VAL-02", "Validation chặn khi tiêu đề vượt quá 255 ký tự", isset($valErrs2['title']));
 
     // TC-VAL-03: Ngày tháng không hợp lệ
-    $valErrs3 = Milestone::validate(['title' => 'Mốc test', 'period_id' => 11, 'start_date' => 'ngay-khong-hop-le', 'due_date' => '2026-11-30']);
+    $valErrs3 = Milestone::validate(['title' => 'Mốc test', 'period_id' => $periodId, 'start_date' => 'ngay-khong-hop-le', 'due_date' => '2026-11-30']);
     t("TC-VAL-03", "Validation chặn khi ngày bắt đầu sai định dạng", isset($valErrs3['start_date']));
 
     // TC-VAL-04: start_date > due_date
-    $valErrs4 = Milestone::validate(['title' => 'Mốc test', 'period_id' => 11, 'start_date' => '2026-12-01', 'due_date' => '2026-11-01']);
+    $valErrs4 = Milestone::validate(['title' => 'Mốc test', 'period_id' => $periodId, 'start_date' => '2026-12-01', 'due_date' => '2026-11-01']);
     t("TC-VAL-04", "Validation chặn khi ngày bắt đầu lớn hơn hạn nộp (start_date > due_date)", isset($valErrs4['due_date']));
 
     // TC-VAL-05: Trạng thái không hợp lệ
-    $valErrs5 = Milestone::validate(['title' => 'Mốc test', 'period_id' => 11, 'start_date' => '2026-11-01', 'due_date' => '2026-11-30', 'status' => 'trang_thai_la']);
+    $valErrs5 = Milestone::validate(['title' => 'Mốc test', 'period_id' => $periodId, 'start_date' => '2026-11-01', 'due_date' => '2026-11-30', 'status' => 'trang_thai_la']);
     t("TC-VAL-05", "Validation chặn khi trạng thái không nằm trong danh mục cho phép", isset($valErrs5['status']));
 
     // ==========================================================================

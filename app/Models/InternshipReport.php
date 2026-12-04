@@ -72,12 +72,15 @@ class InternshipReport
                    p.name AS period_name,
                    t.name AS topic_name,
                    a.lecturer_id,
-                   t.proposer_id AS enterprise_id
+                   ar.lecturer_id AS assignment_reviewer_id,
+                   a.status AS assignment_status,
+                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
             FROM `internship_reports` r
             INNER JOIN `milestones` m ON r.milestone_id = m.id
             INNER JOIN `users` u_s ON r.student_id = u_s.id
             INNER JOIN `internship_periods` p ON r.period_id = p.id
             INNER JOIN `topic_assignments` a ON r.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
             INNER JOIN `topics` t ON a.topic_id = t.id
             WHERE r.id = :id
             LIMIT 1
@@ -152,8 +155,8 @@ class InternshipReport
         }
 
         $ownerCondition = $role === 'lecturer'
-            ? 'a.lecturer_id = :reviewer_id'
-            : 't.proposer_id = :reviewer_id';
+            ? ':reviewer_id IN (a.lecturer_id, ar.lecturer_id)'
+            : "t.proposer_id = :reviewer_id AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published'";
 
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare("
@@ -174,7 +177,9 @@ class InternshipReport
                    u.username AS student_code,
                    t.name AS topic_name,
                    a.lecturer_id,
-                   t.proposer_id AS enterprise_id,
+                   ar.lecturer_id AS assignment_reviewer_id,
+                   a.status AS assignment_status,
+                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id,
                    sub.id AS latest_submission_id,
                    sub.file_name AS latest_file_name,
                    sub.submitted_at AS latest_submission_at
@@ -182,12 +187,13 @@ class InternshipReport
             INNER JOIN `milestones` m ON r.milestone_id = m.id
             INNER JOIN `internship_periods` p ON r.period_id = p.id
             INNER JOIN `topic_assignments` a ON r.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
             INNER JOIN `topics` t ON a.topic_id = t.id
             INNER JOIN `users` u ON r.student_id = u.id
             LEFT JOIN `report_submissions` sub
                 ON sub.report_id = r.id AND sub.version = r.current_version
             WHERE {$ownerCondition}
-              AND a.status <> 'cancelled'
+              AND a.status = 'published'
             ORDER BY r.submitted_at DESC, r.id DESC
         ");
         $stmt->execute([':reviewer_id' => $reviewerId]);
@@ -206,11 +212,15 @@ class InternshipReport
                    r.period_id,
                    r.title AS report_title,
                    a.lecturer_id,
-                   t.proposer_id AS enterprise_id
+                   ar.lecturer_id AS assignment_reviewer_id,
+                   a.status AS assignment_status,
+                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
             FROM `report_submissions` sub
             INNER JOIN `internship_reports` r ON sub.report_id = r.id
             INNER JOIN `topic_assignments` a ON r.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
             INNER JOIN `topics` t ON a.topic_id = t.id
+            INNER JOIN internship_periods p ON p.id = a.period_id
             WHERE sub.id = :submission_id
             LIMIT 1
         ");

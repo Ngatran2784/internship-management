@@ -4,6 +4,7 @@ Options -Indexes
 # Bật Apache Rewrite Engine
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteRule ^uploads/reports(?:/|$) - [F,NC,L]
 
     # Nếu file hoặc thư mục tồn tại thực tế trên đĩa thì phục vụ trực tiếp (CSS, JS, Images, ...)
     RewriteCond %{REQUEST_FILENAME} !-f

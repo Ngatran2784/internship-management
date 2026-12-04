@@ -11,7 +11,7 @@ use Throwable;
  * InternshipPeriodController - Quản lý các đợt thực tập và đồ án tốt nghiệp
  *
  * Quyền hạn truy cập:
- * - Xem danh sách, chi tiết, tạo mới, chỉnh sửa, đổi trạng thái: admin, training_dept
+ * - Xem danh sách, chi tiết, tạo mới, chỉnh sửa, đổi trạng thái: admin
  * - Sinh viên và các vai trò khác không có quyền quản lý đợt (bị từ chối HTTP 403)
  */
 class InternshipPeriodController extends Controller
@@ -21,7 +21,7 @@ class InternshipPeriodController extends Controller
      */
     public function index(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         $filters = [
             'type'    => is_string($_GET['type'] ?? null) ? trim($_GET['type']) : '',
@@ -53,7 +53,7 @@ class InternshipPeriodController extends Controller
      */
     public function show(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id === null || $id <= 0) {
@@ -82,7 +82,7 @@ class InternshipPeriodController extends Controller
      */
     public function create(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         AuthController::startSession();
         $old = $_SESSION['period_old'] ?? [];
@@ -103,7 +103,7 @@ class InternshipPeriodController extends Controller
      */
     public function store(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             AuthController::go('/periods/create');
@@ -175,7 +175,7 @@ class InternshipPeriodController extends Controller
      */
     public function edit(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id === null || $id <= 0) {
@@ -209,7 +209,7 @@ class InternshipPeriodController extends Controller
      */
     public function update(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             AuthController::go('/periods');
@@ -294,7 +294,7 @@ class InternshipPeriodController extends Controller
      */
     public function updateStatus(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             AuthController::go('/periods');
@@ -368,7 +368,7 @@ class InternshipPeriodController extends Controller
      */
     public function destroy(): void
     {
-        AuthController::requireRole('admin', 'training_dept');
+        AuthController::requireRole('admin');
 
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             AuthController::go('/periods');

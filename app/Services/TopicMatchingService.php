@@ -121,13 +121,15 @@ class TopicMatchingService
             }
         }
 
-        // Đếm trước các phân công thủ công hiện có (để không vượt chỉ tiêu khi gán tự động)
+        // Giữ chỗ cho phân công thủ công hoặc phân công đã có tiến độ.
         $existingManual = $this->pdo->prepare("
-            SELECT student_id, topic_id, lecturer_id 
-            FROM topic_assignments 
-            WHERE period_id = :period_id 
-              AND assignment_method = 'manual' 
+            SELECT student_id, topic_id, lecturer_id
+            FROM topic_assignments a
+            WHERE period_id = :period_id
               AND status != 'cancelled'
+              AND (assignment_method = 'manual'
+                OR EXISTS (SELECT 1 FROM internship_logs l WHERE l.assignment_id = a.id)
+                OR EXISTS (SELECT 1 FROM internship_reports r WHERE r.assignment_id = a.id))
         ");
         $existingManual->execute([':period_id' => $periodId]);
         $manualRows = $existingManual->fetchAll(PDO::FETCH_ASSOC);
@@ -165,6 +167,13 @@ class TopicMatchingService
             JOIN users u ON w.student_id = u.id
             LEFT JOIN topics t ON w.topic_id = t.id
             WHERE w.period_id = :period_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM topic_assignments a
+                  WHERE a.period_id = w.period_id AND a.student_id = w.student_id
+                    AND (a.status = 'cancelled'
+                      OR EXISTS (SELECT 1 FROM internship_logs l WHERE l.assignment_id = a.id)
+                      OR EXISTS (SELECT 1 FROM internship_reports r WHERE r.assignment_id = a.id))
+              )
             ORDER BY w.priority ASC, w.created_at ASC, u.username ASC
         ");
         $stmt->execute([':period_id' => $periodId]);

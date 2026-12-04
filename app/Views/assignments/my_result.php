@@ -155,7 +155,7 @@ $topicTypeLabel = match ($assignment['topic_type'] ?? '') {
                         </div>
                         <h3 class="card-title text-dark mb-2">Đợt chưa công bố kết quả phân công chính thức</h3>
                         <p class="text-secondary mb-3">
-                            Hội đồng đối sánh và Ban chủ nhiệm Khoa đang trong quá trình xét duyệt, rà soát đối sánh nguyện vọng và phê duyệt danh sách phân công. Kết quả chính thức sẽ được niêm yết tại đây ngay sau khi Phòng Đào tạo ban hành quyết định công bố.
+                            Hội đồng đối sánh và Ban chủ nhiệm Khoa đang trong quá trình xét duyệt, rà soát đối sánh nguyện vọng và phê duyệt danh sách phân công. Kết quả chính thức sẽ được niêm yết tại đây ngay sau khi Trưởng bộ môn ban hành quyết định công bố.
                         </p>
                         <div class="alert alert-info d-flex align-items-center mb-0" role="status">
                             <i class="ti ti-info-circle fs-2 me-2 flex-shrink-0"></i>
@@ -359,7 +359,7 @@ $topicTypeLabel = match ($assignment['topic_type'] ?? '') {
                         </div>
                         <h2 class="card-title text-success mb-1">Chúc mừng! Bạn đã được phân công đề tài chính thức</h2>
                         <p class="text-secondary mb-0">
-                            Kết quả phân công đề tài và giảng viên hướng dẫn đã được Phòng Đào tạo ban hành chính thức cho đợt <strong><?= $escape($selectedPeriod['name'] ?? '') ?></strong>.
+                            Kết quả phân công đề tài và giảng viên hướng dẫn đã được Trưởng bộ môn ban hành chính thức cho đợt <strong><?= $escape($selectedPeriod['name'] ?? '') ?></strong>.
                         </p>
                     </div>
                 </div>
@@ -446,6 +446,7 @@ $topicTypeLabel = match ($assignment['topic_type'] ?? '') {
                             </div>
                             <div>
                                 <h3 class="card-title text-dark mb-0"><?= $escape($assignment['lecturer_name'] ?? 'N/A') ?></h3>
+                                <div>Giảng viên phản biện: <?= $escape($assignment['reviewer_name'] ?? 'Chưa chỉ định') ?></div>
                                 <span class="badge bg-azure-lt text-azure">Cán bộ hướng dẫn</span>
                             </div>
                         </div>

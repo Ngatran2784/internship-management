@@ -18,7 +18,7 @@ use Throwable;
  * - Kiến trúc View-agnostic: nếu View tương ứng chưa được Frontend tạo xong,
  *   tự động phản hồi JSON UTF-8 đầy đủ dữ liệu để phục vụ kiểm thử Backend độc lập.
  *
- * Lưu ý: Nghiệp vụ phê duyệt đề tài (Hội đồng/Trưởng bộ môn/PĐT duyệt hoặc từ chối)
+ * Lưu ý: Nghiệp vụ phê duyệt đề tài (Trưởng bộ môn duyệt hoặc từ chối)
  * sẽ do phân hệ Phê duyệt đề tài phụ trách triển khai.
  */
 class TopicController extends Controller
@@ -49,14 +49,21 @@ class TopicController extends Controller
         }
 
         // Phân quyền dữ liệu theo vai trò
-        $isAdminOrTraining = in_array('admin', $userRoles, true) || in_array('training_dept', $userRoles, true);
-        $isStudent         = in_array('student', $userRoles, true) && !$isAdminOrTraining;
-        $isProposerRole     = (bool)array_intersect(['department_head', 'lecturer', 'enterprise'], $userRoles);
+        $isAdmin = in_array('admin', $userRoles, true);
+        $isStudent         = in_array('student', $userRoles, true) && !$isAdmin;
+        $isProposerRole = (bool)array_intersect(['lecturer', 'enterprise'], $userRoles);
+        $isReviewer = in_array('department_head', $userRoles, true);
+        $enterpriseOnly = in_array('enterprise', $userRoles, true)
+            && !array_intersect(['admin', 'department_head', 'lecturer', 'student'], $userRoles);
+        if ($enterpriseOnly) {
+            $filters['type'] = Topic::TYPE_INTERNSHIP;
+            $filters['proposer_id'] = $userId;
+        }
 
-        if ($isStudent && !$isProposerRole) {
+        if ($isStudent && !$isProposerRole && !$isReviewer) {
             $filters['status'] = Topic::STATUS_APPROVED;
             $filters['student_visible'] = true;
-        } elseif (!$isAdminOrTraining) {
+        } elseif (!$isAdmin && !$isReviewer) {
             if ($isProposerRole) {
                 $filters['visible_to'] = $userId;
             } else {
@@ -68,7 +75,7 @@ class TopicController extends Controller
             $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
             $pagination = Topic::paginate($filters, $page && $page > 0 ? $page : 1);
             $topics = $pagination['items'];
-            $periods = $isStudent && !$isProposerRole
+            $periods = $isStudent && !$isProposerRole && !$isReviewer
                 ? InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE])
                 : InternshipPeriod::all();
         } catch (Throwable $e) {
@@ -88,7 +95,7 @@ class TopicController extends Controller
             'typeLabels'         => Topic::TYPE_LABELS,
             'statusBadges'       => Topic::STATUS_BADGES,
             'typeBadges'         => Topic::TYPE_BADGES,
-            'isAdminOrTraining'  => $isAdminOrTraining,
+            'isAdmin'  => $isAdmin,
             'currentUserId'      => $userId,
             'currentUserRoles'   => $userRoles,
             'success'            => AuthController::pullFlash('success'),
@@ -112,7 +119,8 @@ class TopicController extends Controller
                 $this->sendJson(['ok' => false, 'error' => 'Mã định danh đề tài không hợp lệ.'], 400);
                 return;
             }
-            AuthController::go('/topics');
+            http_response_code(404);
+            return;
         }
 
         $topic = Topic::findById($id);
@@ -122,7 +130,8 @@ class TopicController extends Controller
                 $this->sendJson(['ok' => false, 'error' => 'Đề tài không tồn tại trong hệ thống.'], 404);
                 return;
             }
-            AuthController::go('/topics');
+            http_response_code(404);
+            return;
         }
 
         $userId    = (int)($_SESSION['user_id'] ?? 0);
@@ -133,7 +142,9 @@ class TopicController extends Controller
                 $this->sendJson(['ok' => false, 'error' => 'Bạn không có quyền xem đề tài này.'], 403);
                 return;
             }
-            AuthController::go('/topics');
+            http_response_code(403);
+            echo self::escape('Bạn không có quyền xem đề tài này.');
+            return;
         }
         $canEdit   = Topic::canEdit($topic, $userId, $userRoles);
         $canSubmit = TopicApproval::canSubmit($topic, $userId, $userRoles)
@@ -175,15 +186,7 @@ class TopicController extends Controller
         AuthController::startSession();
         AuthController::requireLogin();
 
-        // Kiểm tra quyền: admin, phòng đào tạo, trưởng bộ môn, giảng viên, doanh nghiệp, sinh viên
-        if (!AuthController::hasRole('admin', 'training_dept', 'department_head', 'lecturer', 'enterprise', 'student')) {
-            AuthController::setFlash('error', 'Bạn không có quyền tạo hoặc đề xuất đề tài.');
-            if ($this->wantsJson()) {
-                $this->sendJson(['ok' => false, 'error' => 'Bạn không có quyền tạo hoặc đề xuất đề tài.'], 403);
-                return;
-            }
-            AuthController::go('/topics');
-        }
+        AuthController::requireRole('lecturer', 'enterprise');
 
         $old    = $_SESSION['topic_old'] ?? [];
         $errors = $_SESSION['topic_errors'] ?? [];
@@ -191,10 +194,10 @@ class TopicController extends Controller
 
         // Lấy danh sách các đợt đang mở (active) hoặc bản nháp (nếu admin)
         $userRoles = AuthController::roles();
-        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('admin', $userRoles, true) && !in_array('training_dept', $userRoles, true);
+        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('lecturer', $userRoles, true);
 
         $periods = InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE]);
-        if (AuthController::hasRole('admin', 'training_dept')) {
+        if (AuthController::hasRole('admin')) {
             $periods = InternshipPeriod::all();
         }
         if ($isEnterpriseOnly) {
@@ -234,10 +237,7 @@ class TopicController extends Controller
             AuthController::go('/topics/create');
         }
 
-        if (!AuthController::hasRole('admin', 'training_dept', 'department_head', 'lecturer', 'enterprise', 'student')) {
-            AuthController::setFlash('error', 'Bạn không có quyền tạo hoặc đề xuất đề tài.');
-            AuthController::go('/topics');
-        }
+        AuthController::requireRole('lecturer', 'enterprise');
 
         if (!AuthController::verifyCsrf()) {
             AuthController::setFlash('error', 'Phiên làm việc hết hạn hoặc token CSRF không hợp lệ. Vui lòng thử lại.');
@@ -259,19 +259,14 @@ class TopicController extends Controller
         $periodId    = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         $maxStudents = filter_var($_POST['max_students'] ?? null, FILTER_VALIDATE_INT) ?: 1;
 
-        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('admin', $userRoles, true) && !in_array('training_dept', $userRoles, true);
+        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('lecturer', $userRoles, true);
         if ($isEnterpriseOnly) {
             $type = Topic::TYPE_INTERNSHIP;
         }
 
         // Người đề xuất mặc định là tài khoản đang đăng nhập
         $proposerId = $userId;
-        if (in_array('admin', $userRoles, true) && !empty($_POST['proposer_id'])) {
-            $customProposer = filter_var($_POST['proposer_id'], FILTER_VALIDATE_INT);
-            if ($customProposer && $customProposer > 0) {
-                $proposerId = $customProposer;
-            }
-        }
+
 
         $data = [
             'code'         => $code,
@@ -430,13 +425,17 @@ class TopicController extends Controller
                 $this->sendJson(['ok' => false, 'error' => 'Bạn không có quyền chỉnh sửa đề tài này.'], 403);
                 return;
             }
-            AuthController::go('/topics');
+            http_response_code(403);
+            return;
         }
 
         $code        = is_string($_POST['code'] ?? null) ? trim($_POST['code']) : $topic['code'];
         $name        = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : $topic['name'];
         $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : '';
-        $type        = is_string($_POST['type'] ?? null) ? trim($_POST['type']) : $topic['type'];
+        $type = is_string($_POST['type'] ?? null) ? trim($_POST['type']) : $topic['type'];
+        if (!in_array('lecturer', $userRoles, true)) {
+            $type = Topic::TYPE_INTERNSHIP;
+        }
         $periodId    = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT) ?: (int)$topic['period_id'];
         $maxStudents = filter_var($_POST['max_students'] ?? null, FILTER_VALIDATE_INT) ?: (int)$topic['max_students'];
         

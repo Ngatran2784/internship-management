@@ -32,7 +32,10 @@ class Database
 
             $host     = $config['host'] ?? '127.0.0.1';
             $port     = $config['port'] ?? 3306;
-            $dbname   = $config['dbname'] ?? '';
+            $dbname   = getenv('INTERNSHIP_TEST_DB') ?: ($config['dbname'] ?? '');
+            if (getenv('INTERNSHIP_TEST_DB') && !preg_match('/^internship_roles_[a-z0-9_]+$/D', $dbname)) {
+                throw new RuntimeException('Tên cơ sở dữ liệu kiểm thử không hợp lệ.');
+            }
             $charset  = $config['charset'] ?? 'utf8mb4';
             $username = $config['username'] ?? 'root';
             $password = $config['password'] ?? '';

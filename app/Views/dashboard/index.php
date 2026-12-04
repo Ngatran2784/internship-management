@@ -23,11 +23,10 @@ $approvedTopicCounts = $approvedTopicCounts ?? [];
 // Nhãn vai trò đại diện trên banner
 $portalLabels = [
     'admin'           => 'Bảng điều khiển Quản trị viên',
-    'training_dept'   => 'Cổng thông tin Phòng Đào tạo',
     'department_head' => 'Cổng thông tin Trưởng bộ môn',
     'lecturer'        => 'Cổng thông tin Giảng viên',
     'student'         => 'Cổng thông tin Sinh viên',
-    'enterprise'      => 'Cổng thông tin Doanh nghiệp',
+    'enterprise'      => 'Cổng thông tin Đại diện doanh nghiệp',
 ];
 $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng thông tin người dùng') : 'Tài khoản chưa phân quyền';
 ?>
@@ -111,7 +110,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                 <div>
                     <h4 class="alert-title mb-1">Tài khoản chưa được phân quyền sử dụng</h4>
                     <div class="text-secondary">
-                        Tài khoản của bạn đã đăng nhập thành công nhưng chưa được gán vai trò hợp lệ trong hệ thống. Vui lòng liên hệ Phòng Đào tạo hoặc Quản trị viên để được cấp quyền truy cập các phân hệ.
+                        Tài khoản của bạn đã đăng nhập thành công nhưng chưa được gán vai trò hợp lệ trong hệ thống. Vui lòng liên hệ Quản trị viên để được cấp quyền truy cập các phân hệ.
                     </div>
                 </div>
             </div>
@@ -180,7 +179,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                         <div class="d-flex align-items-center">
                             <span class="bg-orange text-white avatar me-3"><i class="ti ti-building fs-2"></i></span>
                             <div>
-                                <div class="text-secondary small">Doanh nghiệp</div>
+                                <div class="text-secondary small">Đại diện doanh nghiệp</div>
                                 <div class="h2 m-0"><?= number_format($adm['count_enterprises']) ?></div>
                             </div>
                         </div>
@@ -191,63 +190,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
     <?php endif; ?>
 
     <!-- ================================================================= -->
-    <!-- 5. KHỐI WIDGET CHO PHÒNG ĐÀO TẠO (TRAINING_DEPT)                   -->
-    <!-- ================================================================= -->
-    <?php if (in_array('training_dept', $userRoles, true) && isset($roleData['training_dept'])): ?>
-        <?php 
-            $pdt = $roleData['training_dept']; 
-            $pdtStat = $pdt['statistics'] ?? [];
-        ?>
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <h3 class="m-0 text-dark fw-bold"><i class="ti ti-building-bank text-primary me-2"></i>Nghiệp vụ Phòng Đào tạo</h3>
-            <div class="btn-list">
-                <a href="<?= $escape($baseUrl) ?>/topics/pending" class="btn btn-sm btn-outline-warning">
-                    <i class="ti ti-checklist me-1"></i>Duyệt đề tài (<?= (int)$pdt['pending_pdt_count'] ?>)
-                </a>
-                <a href="<?= $escape($baseUrl) ?>/assignments<?= $selectedPeriodId ? '?period_id=' . (int)$selectedPeriodId : '' ?>" class="btn btn-sm btn-primary">
-                    <i class="ti ti-arrows-shuffle me-1"></i>Quản lý phân công
-                </a>
-            </div>
-        </div>
-        <div class="row row-deck row-cards mb-4">
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Sinh viên nộp NV</div>
-                        <div class="h2 my-1 text-primary"><?= number_format((int)($pdtStat['total_registered'] ?? 0)) ?></div>
-                        <div class="text-secondary small">Hồ sơ đã ghi nhận trong đợt</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Đã phân công</div>
-                        <div class="h2 my-1 text-success"><?= number_format((int)($pdtStat['active_assignments'] ?? 0)) ?></div>
-                        <div class="text-secondary small">Đang hiệu lực (Draft + Published)</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Đã công bố</div>
-                        <div class="h2 my-1 text-azure"><?= number_format((int)($pdtStat['published_count'] ?? 0)) ?></div>
-                        <div class="text-secondary small"><?= (int)($pdtStat['draft_count'] ?? 0) ?> bản ghi còn ở trạng thái nháp</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Chưa được phân công</div>
-                        <div class="h2 my-1 text-danger"><?= number_format((int)($pdtStat['unassigned_count'] ?? 0)) ?></div>
-                        <div class="text-secondary small">SV nộp NV nhưng chưa trúng tuyển</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    <?php endif; ?>
+
 
     <!-- ================================================================= -->
     <!-- 6. KHỐI WIDGET CHO TRƯỞNG BỘ MÔN (DEPARTMENT_HEAD)                -->
@@ -271,7 +214,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                     <div class="card-body">
                         <div class="subheader text-secondary">Đề tài chờ Bộ môn duyệt</div>
                         <div class="h2 my-1 text-warning"><?= number_format((int)$dept['pending_cbn_count']) ?></div>
-                        <div class="text-secondary small">Cần phê duyệt để PĐT thẩm định</div>
+                        <div class="text-secondary small">Đang chờ Trưởng bộ môn thẩm định</div>
                     </div>
                 </div>
             </div>
@@ -289,8 +232,8 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                     <div class="card-body">
                         <div class="subheader text-secondary">Tác vụ nhanh</div>
                         <div class="mt-2">
-                            <a href="<?= $escape($baseUrl) ?>/topics/create" class="btn btn-sm btn-outline-primary w-100">
-                                <i class="ti ti-plus me-1"></i>Đề xuất đề tài của Bộ môn
+                            <a href="<?= $escape($baseUrl) ?>/topics" class="btn btn-sm btn-outline-primary w-100">
+                                <i class="ti ti-list me-1"></i>Xem danh sách đề tài
                             </a>
                         </div>
                     </div>
@@ -311,7 +254,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                     <i class="ti ti-folder me-1"></i>Đề tài của tôi (<?= (int)$lec['total_topics'] ?>)
                 </a>
                 <a href="<?= $escape($baseUrl) ?>/topics/create<?= $selectedPeriodId ? '?period_id=' . (int)$selectedPeriodId : '' ?>" class="btn btn-sm btn-primary">
-                    <i class="ti ti-plus me-1"></i>Đề xuất đề tài mới
+                    <i class="ti ti-plus me-1"></i>Xem danh sách đề tài
                 </a>
             </div>
         </div>
@@ -563,7 +506,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                     <div class="card-body">
                         <div class="subheader text-secondary">Đang thẩm định</div>
                         <div class="h2 my-1 text-warning"><?= number_format((int)$ent['pending_count']) ?></div>
-                        <div class="text-secondary small">Chờ Khoa / PĐT duyệt</div>
+                        <div class="text-secondary small">Chờ Trưởng bộ môn duyệt</div>
                     </div>
                 </div>
             </div>

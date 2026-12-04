@@ -104,7 +104,13 @@ $statusBadges = [
                         ?>
                         <tr>
                             <td class="text-nowrap fw-semibold"><?= $escape($student['student_code'] ?? '') ?></td>
-                            <td><?= $escape($student['student_name'] ?? '') ?></td>
+                            <td>
+                                <?php if (($student['status'] ?? '') === 'published'): ?>
+                                    <a href="<?= $escape($baseUrl) ?>/assignments/progress?period_id=<?= (int)$student['period_id'] ?>&amp;student_id=<?= (int)$student['student_id'] ?>"><?= $escape($student['student_name'] ?? '') ?></a>
+                                <?php else: ?>
+                                    <?= $escape($student['student_name'] ?? '') ?>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <div><i class="ti ti-mail me-1 text-muted"></i><?= $escape($student['student_email'] ?? 'N/A') ?></div>
                                 <?php if (!empty($student['student_phone'])): ?>

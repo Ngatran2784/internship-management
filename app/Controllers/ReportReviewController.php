@@ -21,7 +21,7 @@ class ReportReviewController extends Controller
                     continue;
                 }
                 foreach (InternshipReport::getByReviewer((int)AuthController::id(), $role) as $report) {
-                    if (in_array($report['status'], [InternshipReport::STATUS_SUBMITTED, InternshipReport::STATUS_REVIEWING], true)) {
+                    if ($this->canReview($report) && in_array($report['status'], [InternshipReport::STATUS_SUBMITTED, InternshipReport::STATUS_REVIEWING], true)) {
                         $reportsById[(int)$report['id']] = $report;
                     }
                 }
@@ -182,6 +182,9 @@ class ReportReviewController extends Controller
     private function canReview(array $report): bool
     {
         $userId = (int)AuthController::id();
+        if (($report['assignment_status'] ?? null) !== 'published') {
+            return false;
+        }
         return (AuthController::hasRole('lecturer') && (int)($report['lecturer_id'] ?? 0) === $userId)
             || (AuthController::hasRole('enterprise') && (int)($report['enterprise_id'] ?? 0) === $userId);
     }
@@ -200,6 +203,10 @@ class ReportReviewController extends Controller
     private function fail(string $message, string $redirect, int $status = 422): void
     {
         http_response_code($status);
+        if (in_array($status, [403, 404], true)) {
+            echo self::escape($message);
+            return;
+        }
         AuthController::setFlash('error', $message);
         AuthController::go($redirect);
     }

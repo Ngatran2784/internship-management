@@ -1,13 +1,13 @@
 <?php
-require_once __DIR__ . '/../app/Core/Database.php';
+declare(strict_types=1);
 
-$pdo = App\Core\Database::getConnection();
+use App\Models\User;
 
-$stmt = $pdo->query("SELECT u.id, u.username, u.email, u.full_name, r.name as role_name 
-                     FROM users u 
-                     LEFT JOIN user_roles ur ON u.id = ur.user_id 
-                     LEFT JOIN roles r ON ur.role_id = r.id 
-                     WHERE u.username LIKE '%nga%' OR r.name = 'student'");
-$rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-print_r($rows);
+if (PHP_SAPI !== 'cli' || !getenv('INTERNSHIP_TEST_DB')) {
+    exit(1);
+}
+require dirname(__DIR__) . '/public/index.php';
+$student = User::findByUsernameOrEmail('sv001');
+$ok = $student && in_array('student', User::getRoles((int)$student['id']), true);
+echo $ok ? "PASS vai trò tài khoản sinh viên mẫu\n" : "FAIL vai trò tài khoản sinh viên mẫu\n";
+exit($ok ? 0 : 1);

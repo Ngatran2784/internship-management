@@ -12,7 +12,7 @@ use Throwable;
 
 /**
  * DashboardController - Bảng điều khiển trung tâm đa vai trò
- * Hỗ trợ 6 vai trò: Admin, Phòng Đào tạo, Trưởng bộ môn, Giảng viên, Sinh viên, Doanh nghiệp
+ * Hỗ trợ 5 vai trò chuẩn
  */
 class DashboardController extends Controller
 {
@@ -60,14 +60,14 @@ class DashboardController extends Controller
         }
 
         // Sinh viên không được xem nội dung đợt nháp (draft)
-        $isStudentOnly = in_array('student', $userRoles, true) && !in_array('admin', $userRoles, true) && !in_array('training_dept', $userRoles, true);
+        $isStudentOnly = $userRoles === ['student'];
         if ($isStudentOnly && $selectedPeriod !== null && ($selectedPeriod['status'] ?? '') === InternshipPeriod::STATUS_DRAFT) {
             $selectedPeriod = null;
             $periodId = null;
         }
 
         // Doanh nghiệp chỉ tham gia các đợt thực tập doanh nghiệp (type = internship)
-        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('admin', $userRoles, true) && !in_array('training_dept', $userRoles, true);
+        $isEnterpriseOnly = $userRoles === ['enterprise'];
 
         // Nếu chưa chọn hoặc không hợp lệ, giải quyết theo quy tắc mặc định:
         if ($periodId === null || ($isEnterpriseOnly && ($selectedPeriod['type'] ?? '') !== InternshipPeriod::TYPE_INTERNSHIP)) {
@@ -102,30 +102,11 @@ class DashboardController extends Controller
                     'count_lecturers'   => User::countByRole('lecturer'),
                     'count_enterprises' => User::countByRole('enterprise'),
                     'count_dept_heads'  => User::countByRole('department_head'),
-                    'count_training'    => User::countByRole('training_dept'),
                     'approved_topics'   => Topic::approvedCountsByType(),
                 ];
             } catch (Throwable $e) {
                 error_log('DashboardController admin stats error: ' . $e->getMessage());
                 $roleData['admin'] = [];
-            }
-        }
-
-        // --- B. Dữ liệu cho Phòng Đào tạo (training_dept) ---
-        if (in_array('training_dept', $userRoles, true) || in_array('admin', $userRoles, true)) {
-            try {
-                $pdtStats = $periodId ? TopicAssignment::getStatistics($periodId) : [];
-                $pendingPdtTopics = $periodId 
-                    ? Topic::all(['period_id' => $periodId, 'status' => Topic::STATUS_PENDING]) 
-                    : Topic::all(['status' => Topic::STATUS_PENDING]);
-                $roleData['training_dept'] = [
-                    'statistics'         => $pdtStats,
-                    'pending_pdt_count'  => count($pendingPdtTopics),
-                    'pending_pdt_topics' => array_slice($pendingPdtTopics, 0, 5),
-                ];
-            } catch (Throwable $e) {
-                error_log('DashboardController training_dept stats error: ' . $e->getMessage());
-                $roleData['training_dept'] = [];
             }
         }
 

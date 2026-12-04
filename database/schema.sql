@@ -15,11 +15,10 @@ SET CHARACTER SET utf8mb4;
 -- 1. BẢNG VAI TRÒ HỆ THỐNG (roles)
 -- Chức năng: Lưu trữ danh mục các vai trò trong hệ thống:
 --   - admin (Quản trị hệ thống)
---   - training_dept (Phòng đào tạo / Quản lý chung)
 --   - department_head (Trưởng bộ môn / Khoa)
 --   - lecturer (Giảng viên hướng dẫn / phản biện)
 --   - student (Sinh viên)
---   - enterprise (Doanh nghiệp / Người hướng dẫn thực tập tại doanh nghiệp)
+--   - enterprise (Đại diện doanh nghiệp)
 CREATE TABLE IF NOT EXISTS `roles` (
     `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     `name` VARCHAR(50) NOT NULL UNIQUE COMMENT 'Tên định danh vai trò (mã code)',
@@ -119,3 +118,23 @@ CREATE TABLE IF NOT EXISTS `topics` (
 -- - rubrics & evaluations (Thư viện tiêu chí rubric và bảng chấm điểm)
 -- - audit_logs (Nhật ký lưu vết thao tác hệ thống)
 -- ==============================================================================
+
+INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
+SELECT 'admin', 'Quản trị viên', 'Toàn quyền cấu hình và quản trị hệ thống', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'admin');
+
+INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
+SELECT 'department_head', 'Trưởng bộ môn', 'Xét duyệt đề tài, phê duyệt hội đồng đánh giá', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'department_head');
+
+INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
+SELECT 'lecturer', 'Giảng viên', 'Đề xuất đề tài, hướng dẫn và chấm điểm sinh viên thực tập', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'lecturer');
+
+INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
+SELECT 'student', 'Sinh viên', 'Đăng ký nguyện vọng đề tài, nộp báo cáo và nhật ký thực tập', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'student');
+
+INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
+SELECT 'enterprise', 'Đại diện doanh nghiệp', 'Cán bộ hướng dẫn và tiếp nhận thực tập tại doanh nghiệp', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'enterprise');

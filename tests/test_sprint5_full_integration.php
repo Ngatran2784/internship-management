@@ -25,6 +25,7 @@ require_once dirname(__DIR__) . '/app/Controllers/ReportReviewController.php';
 
 use App\Core\Database;
 use App\Models\User;
+use App\Models\Role;
 use App\Models\InternshipPeriod;
 use App\Models\Topic;
 use App\Models\TopicAssignment;
@@ -80,29 +81,29 @@ try {
     check("SETUP-01", "Tạo đợt thực tập thử nghiệm", $periodId > 0);
 
     // Tạo các tài khoản thử nghiệm
-    $gvId = User::create([
+    $gvId = User::createWithRoles([
         'username' => 'gv_test_sp5',
         'email' => 'gv_sp5@vinhuni.edu.vn',
         'password' => 'Password@123',
         'full_name' => 'TS. Nguyễn Văn Hướng',
         'status' => 1
-    ], [4]); // lecturer
+    ], [(int)Role::findByName('lecturer')['id']]);
 
-    $dnId = User::create([
+    $dnId = User::createWithRoles([
         'username' => 'dn_test_sp5',
         'email' => 'dn_sp5@enterprise.com',
         'password' => 'Password@123',
         'full_name' => 'Công ty Phần mềm Sông Lam',
         'status' => 1
-    ], [6]); // enterprise
+    ], [(int)Role::findByName('enterprise')['id']]);
 
-    $svId = User::create([
+    $svId = User::createWithRoles([
         'username' => 'sv_test_sp5',
         'email' => 'sv_sp5@student.vinhuni.edu.vn',
         'password' => 'Password@123',
         'full_name' => 'Trần Văn Sinh',
         'status' => 1
-    ], [5]); // student
+    ], [(int)Role::findByName('student')['id']]);
 
     check("SETUP-02", "Tạo bộ 3 tài khoản GV, Doanh nghiệp, Sinh viên", $gvId > 0 && $dnId > 0 && $svId > 0);
 
@@ -110,6 +111,7 @@ try {
     $topicId = Topic::create([
         'code' => 'DT-SP5-01',
         'name' => 'Ứng dụng AI trong quản lý giáo dục',
+        'description' => 'Đề tài dùng để kiểm thử phân công và nộp báo cáo.',
         'type' => 'internship',
         'period_id' => $periodId,
         'proposer_id' => $gvId,
@@ -134,10 +136,10 @@ try {
     // -------------------------------------------------------------------------
     // 1. TASK 1: CSDL 5 BẢNG (MILESTONES, LOGS, REPORTS, SUBMISSIONS, REVIEWS)
     // -------------------------------------------------------------------------
-    echo "\n--- 1. TASK 1 (NGA): KIỂM THỬ CƠ SỞ DỮ LIỆU & RÀNG BUỘC KHÓA NGOẠI ---\n";
+    echo "\n--- 1. TASK 1: KIỂM THỬ CƠ SỞ DỮ LIỆU & RÀNG BUỘC KHÓA NGOẠI ---\n";
     $tables = ['milestones', 'internship_logs', 'internship_reports', 'report_submissions', 'report_reviews'];
     foreach ($tables as $tbl) {
-        $q = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE' AND Tables_in_internship_management = '$tbl'");
+        $q = $pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME = '$tbl'");
         check("T1-TBL-$tbl", "Bảng $tbl tồn tại và là BASE TABLE", $q->rowCount() === 1);
 
         $charsetQ = $pdo->query("SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$tbl'");
@@ -146,9 +148,9 @@ try {
     }
 
     // -------------------------------------------------------------------------
-    // 2. TASK 2: QUẢN LÝ MILESTONE (NGA)
+    // 2. TASK 2: QUẢN LÝ MILESTONE
     // -------------------------------------------------------------------------
-    echo "\n--- 2. TASK 2 (NGA): QUẢN LÝ MILESTONE (MỐC TIẾN ĐỘ) ---\n";
+    echo "\n--- 2. TASK 2: QUẢN LÝ MILESTONE (MỐC TIẾN ĐỘ) ---\n";
     $m1Id = Milestone::create([
         'period_id' => $periodId,
         'title' => 'Mốc 1: Đề cương chi tiết & Kế hoạch thực tập',
@@ -177,9 +179,9 @@ try {
     check("T2-FILTER-01", "Lọc mốc tiến độ theo đợt", count($allMs) >= 1);
 
     // -------------------------------------------------------------------------
-    // 3. TASK 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO (TRÚC)
+    // 3. TASK 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO
     // -------------------------------------------------------------------------
-    echo "\n--- 3. TASK 3 (TRÚC): NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO NHIỀU PHIÊN BẢN ---\n";
+    echo "\n--- 3. TASK 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO NHIỀU PHIÊN BẢN ---\n";
     // 3.1 Nhật ký tuần
     $log1Id = InternshipLog::create([
         'assignment_id' => $assignmentId,
@@ -233,9 +235,9 @@ try {
     check("T3-SUB-01", "Ghi nhận phiên bản v1 trong report_submissions", count($subv1) === 1 && (int)$subv1[0]['version'] === 1);
 
     // -------------------------------------------------------------------------
-    // 4. TASK 4: NHẬN XÉT, DUYỆT & YÊU CẦU NỘP LẠI (TRÚC)
+    // 4. TASK 4: NHẬN XÉT, DUYỆT & YÊU CẦU NỘP LẠI
     // -------------------------------------------------------------------------
-    echo "\n--- 4. TASK 4 (TRÚC): NHẬN XÉT, DUYỆT & QUY TRÌNH NỘP LẠI BÁO CÁO ---\n";
+    echo "\n--- 4. TASK 4: NHẬN XÉT, DUYỆT & QUY TRÌNH NỘP LẠI BÁO CÁO ---\n";
     // GVHD yêu cầu nộp lại v1
     $rev1Id = ReportReview::create([
         'report_id'         => $report1Id,
@@ -289,9 +291,9 @@ try {
     check("T4-APPR-02", "Trạng thái báo cáo chuyển sang approved", $rAfterRev2['status'] === 'approved');
 
     // -------------------------------------------------------------------------
-    // 5. TASK 5 & 6: GIAO DIỆN TIẾN ĐỘ, MILESTONES, LOGS, REVIEWS (QUỲNH)
+    // 5. TASK 5 & 6: GIAO DIỆN TIẾN ĐỘ, MILESTONES, LOGS, REVIEWS
     // -------------------------------------------------------------------------
-    echo "\n--- 5. TASK 5 & 6 (QUỲNH): GIAO DIỆN & TÍCH HỢP VIEW CHỨC NĂNG ---\n";
+    echo "\n--- 5. TASK 5 & 6: GIAO DIỆN & TÍCH HỢP VIEW CHỨC NĂNG ---\n";
     // Kiểm tra dữ liệu tiến độ của sinh viên
     $stats = Milestone::getProgressStats($periodId, $svId);
     check("T5-STAT-01", "Thống kê tổng số mốc của đợt", (int)$stats['total_milestones'] === 1);
@@ -316,9 +318,9 @@ try {
     }
 
     // -------------------------------------------------------------------------
-    // 6. TASK 7: KIỂM THỬ UPLOAD, HẠN NỘP, BẢO MẬT & PHÂN QUYỀN (NGA)
+    // 6. TASK 7: KIỂM THỬ UPLOAD, HẠN NỘP, BẢO MẬT & PHÂN QUYỀN
     // -------------------------------------------------------------------------
-    echo "\n--- 6. TASK 7 (NGA): KIỂM THỬ AN TOÀN UPLOAD, QUYỀN HẠN & HẠN NỘP ---\n";
+    echo "\n--- 6. TASK 7: KIỂM THỬ AN TOÀN UPLOAD, QUYỀN HẠN & HẠN NỘP ---\n";
     // Upload Service check
     $fakePdf = ['name' => 'bao_cao.pdf', 'size' => 1024 * 1024, 'error' => UPLOAD_ERR_OK];
     $valPdf = ReportUploadService::validateFile($fakePdf);
@@ -334,7 +336,7 @@ try {
 
     // Phân quyền: Sinh viên không được xóa milestone
     $svRoles = ['student'];
-    check("T7-RBAC-01", "Sinh viên không có quyền quản lý/xóa milestone", !in_array('admin', $svRoles, true) && !in_array('training_dept', $svRoles, true));
+    check("T7-RBAC-01", "Sinh viên không có quyền quản lý/xóa milestone", !in_array('admin', $svRoles, true));
 
     // Ràng buộc bảo vệ dữ liệu: Milestone đã có báo cáo không thể xóa
     $canDelM1 = Milestone::canDelete($m1Id);

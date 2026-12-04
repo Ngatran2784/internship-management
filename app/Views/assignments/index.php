@@ -249,12 +249,20 @@ foreach ($periods as $period) {
 
             <?php require __DIR__ . '/results.php'; ?>
 
-            <div class="alert alert-success-lt mt-4 mb-0 d-flex align-items-center gap-2" role="note">
-                <i class="ti ti-info-circle fs-3 text-success"></i>
-                <div>
-                    Hệ thống đã hỗ trợ đầy đủ quy trình: Chạy đối sánh tự động, Phân công thủ công, Điều chỉnh / Hủy phân công, và Công bố kết quả chính thức cho sinh viên và giảng viên.
-                </div>
-            </div>
+            <section class="card">
+                <h3 class="card-header">Nguyện vọng đã đăng ký</h3>
+                <?php if (empty($wishes)): ?>
+                    <div class="card-body text-secondary">Chưa có nguyện vọng trong đợt này.</div>
+                <?php else: ?>
+                    <div class="table-responsive"><table class="table">
+                        <thead><tr><th>Mã sinh viên</th><th>Họ tên</th><th>Ưu tiên</th><th>Đề tài</th></tr></thead>
+                        <tbody><?php foreach ($wishes as $wish): ?>
+                            <tr><td><?= $escape($wish['username']) ?></td><td><?= $escape($wish['full_name']) ?></td>
+                                <td><?= (int)$wish['priority'] ?></td><td><?= $escape($wish['topic_code'] . ' — ' . $wish['topic_name']) ?></td></tr>
+                        <?php endforeach; ?></tbody>
+                    </table></div>
+                <?php endif; ?>
+            </section>
         <?php endif; ?>
     <?php endif; ?>
 </div>

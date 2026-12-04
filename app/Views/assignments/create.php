@@ -21,7 +21,7 @@ $csrfToken = $csrfToken ?? ($csrf_token ?? '');
 $submitUrl = is_string($submitUrl ?? null) ? trim($submitUrl) : '';
 $canSubmit = !empty($canSubmit) && $submitUrl !== '' && $csrfToken !== '';
 $roles = is_array($_SESSION['roles'] ?? null) ? $_SESSION['roles'] : [];
-$canManage = !empty(array_intersect($roles, ['admin', 'training_dept', 'department_head', 'faculty_staff']));
+$canManage = !empty(array_intersect($roles, ['department_head']));
 ?>
 <div class="container-xl assignment-page">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">

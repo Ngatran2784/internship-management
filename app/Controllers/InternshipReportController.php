@@ -301,6 +301,10 @@ class InternshipReportController extends Controller
     private function canReview(array $record): bool
     {
         $userId = (int)AuthController::id();
+        if (($record['assignment_status'] ?? null) !== 'published') {
+            return false;
+        }
+
         return (AuthController::hasRole('lecturer') && (int)($record['lecturer_id'] ?? 0) === $userId)
             || (AuthController::hasRole('enterprise') && (int)($record['enterprise_id'] ?? 0) === $userId);
     }
@@ -340,6 +344,12 @@ class InternshipReportController extends Controller
     private function fail(string $message, string $redirect, int $status = 422): void
     {
         http_response_code($status);
+        if (in_array($status, [403, 404], true)) {
+            http_response_code($status);
+            echo self::escape($message);
+            return;
+        }
+
         AuthController::setFlash('error', $message);
         AuthController::go($redirect);
     }

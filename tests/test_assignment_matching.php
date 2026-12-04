@@ -102,10 +102,8 @@ t("Bảng có ràng buộc UNIQUE uk_period_student (period_id, student_id)",
 // 2. KIỂM THỬ PHÂN QUYỀN (RBAC) CHO CHỨC NĂNG PHÂN CÔNG TỰ ĐỘNG
 // ==============================================================================
 
-t("Quản trị viên (admin) được phép quản lý phân công", TopicAssignmentController::canManage(['admin']));
-t("Phòng đào tạo (training_dept) được phép quản lý phân công", TopicAssignmentController::canManage(['training_dept']));
+t("Quản trị viên thuần không được phép quản lý phân công", !TopicAssignmentController::canManage(['admin']));
 t("Trưởng bộ môn (department_head) được phép quản lý phân công", TopicAssignmentController::canManage(['department_head']));
-t("Cán bộ khoa (faculty_staff) được phép quản lý phân công", TopicAssignmentController::canManage(['faculty_staff']));
 t("Giảng viên thuần KHÔNG được phép quản lý phân công", !TopicAssignmentController::canManage(['lecturer']));
 t("Sinh viên thuần KHÔNG được phép quản lý phân công", !TopicAssignmentController::canManage(['student']));
 t("Doanh nghiệp KHÔNG được phép quản lý phân công", !TopicAssignmentController::canManage(['enterprise']));
@@ -302,19 +300,19 @@ try {
     );
 
     // ==========================================================================
-    // TÌNH HUỐNG 6: TÍCH HỢP CHO TRÚC & QUỲNH (MODEL METHODS INTEGRATION)
+    // TÌNH HUỐNG 6: TÍCH HỢP MODEL (MODEL METHODS INTEGRATION)
     // ==========================================================================
     // 6.1. getByPeriod
     $list = TopicAssignment::getByPeriod($testPeriodId);
-    t("Tích hợp Quỳnh (S4-05): getByPeriod trả về danh sách đầy đủ quan hệ", count($list) === count($savedRows));
+    t("getByPeriod trả về danh sách đầy đủ quan hệ", count($list) === count($savedRows));
 
     // 6.2. getUnassignedStudents
     $unassignedDb = TopicAssignment::getUnassignedStudents($testPeriodId);
-    t("Tích hợp Trúc (S4-02): getUnassignedStudents lấy được sinh viên chưa phân công (SV5)",
+    t(" getUnassignedStudents lấy được sinh viên chưa phân công (SV5)",
         count($unassignedDb) >= 1 && in_array($studentIds['SV-TEST-05'], array_column($unassignedDb, 'student_id'))
     );
 
-    // 6.3. assignManual: Trúc phân công thủ công
+    // 6.3. assignManual: phân công thủ công
     // Trước tiên thử gán vào đề tài đã đầy (Topic 3 hiện có 2/2 SV) -> Phải từ chối vì hết chỉ tiêu
     $rejectedFullTopic = false;
     try {
@@ -322,20 +320,20 @@ try {
     } catch (\RuntimeException $e) {
         $rejectedFullTopic = str_contains($e->getMessage(), 'đã đủ chỉ tiêu');
     }
-    t("Tích hợp Trúc (S4-02): assignManual từ chối khi đề tài đã đủ chỉ tiêu", $rejectedFullTopic);
+    t(" assignManual từ chối khi đề tài đã đủ chỉ tiêu", $rejectedFullTopic);
 
     // Hủy phân công của SV4 để giải phóng 1 chỗ trong Topic 3
     $sv4Assigned = TopicAssignment::getByStudent($studentIds['SV-TEST-04'], $testPeriodId);
     $cancelSuccess = TopicAssignment::cancelAssignment((int)$sv4Assigned['id'], 'Hủy để phân công thủ công');
-    t("Tích hợp Trúc (S4-02): cancelAssignment hủy phân công thành công", $cancelSuccess);
+    t(" cancelAssignment hủy phân công thành công", $cancelSuccess);
 
     // Bây giờ Topic 3 còn 1 chỗ -> Phân công SV5 vào Topic 3 thành công
     $manualId = TopicAssignment::assignManual($testPeriodId, $studentIds['SV-TEST-05'], $topic3Id, $lecturer2Id, $lecturer1Id, 'Phân công thủ công sau khi có chỗ trống');
-    t("Tích hợp Trúc (S4-02): assignManual phân công thủ công sinh viên thành công khi còn chỗ", $manualId > 0);
+    t(" assignManual phân công thủ công sinh viên thành công khi còn chỗ", $manualId > 0);
 
     // 6.4. getStatistics
     $stats = TopicAssignment::getStatistics($testPeriodId);
-    t("Tích hợp Quỳnh (S4-05): getStatistics trả về đầy đủ các chỉ số đợt",
+    t("getStatistics trả về đầy đủ các chỉ số đợt",
         isset($stats['total_registered'], $stats['active_assignments'], $stats['unassigned_count'])
     );
 
@@ -384,12 +382,12 @@ try {
     $gv1Students = TopicAssignment::getByLecturer($lecturer1Id, $testPeriodId);
     t("Tích hợp (S4-06): getByLecturer trả về danh sách sinh viên GV hướng dẫn", count($gv1Students) >= 1);
 
-    // 6.9. publishPeriodAssignments (Trúc - S4-04)
+    // 6.9. publishPeriodAssignments
     $publishedCount = TopicAssignment::publishPeriodAssignments($testPeriodId, $lecturer1Id);
-    t("Tích hợp Trúc (S4-04): publishPeriodAssignments công bố kết quả thành công", $publishedCount > 0);
+    t(" publishPeriodAssignments công bố kết quả thành công", $publishedCount > 0);
 
     $hasPublished = TopicAssignment::hasPublishedAssignments($testPeriodId);
-    t("Tích hợp Trúc (S4-04): hasPublishedAssignments xác nhận đợt đã được công bố", $hasPublished === true);
+    t(" hasPublishedAssignments xác nhận đợt đã được công bố", $hasPublished === true);
 
     // Sau khi publish: Sinh viên gọi với $onlyPublished = true lấy được kết quả công bố chính thức
     $publishedSvResult = TopicAssignment::getByStudent($studentIds['SV-TEST-03'], $testPeriodId, true);
@@ -460,8 +458,8 @@ try {
     t("Controller: Người dùng vai trò student bị từ chối với HTTP 403 thực sự", $statusCode403 === 403);
     t("Controller: Phản hồi lỗi dạng JSON không phát sinh PHP Fatal Error", str_contains($json403, '"ok": false') || str_contains($json403, '"error":'));
 
-    // 8.2. Kiểm thử preview với tài khoản admin trả về HTTP 200 và JSON hợp lệ
-    $_SESSION['roles'] = ['admin'];
+    // 8.2. Kiểm thử preview với Trưởng bộ môn trả về HTTP 200 và JSON hợp lệ
+    $_SESSION['roles'] = ['department_head'];
     $_GET['period_id'] = $testPeriodId;
     $_SERVER['HTTP_ACCEPT'] = 'application/json';
 
@@ -470,7 +468,7 @@ try {
     $jsonPreview = ob_get_clean();
     $statusPreview = http_response_code();
 
-    t("Controller: Admin gọi preview trả về HTTP 200", $statusPreview === 200);
+    t("Controller: Trưởng bộ môn gọi preview trả về HTTP 200", $statusPreview === 200);
     $dataPreview = json_decode($jsonPreview, true);
     t("Controller: Dữ liệu preview là JSON hợp lệ có chứa data đối sánh", isset($dataPreview['ok']) && $dataPreview['ok'] === true && isset($dataPreview['data']));
 

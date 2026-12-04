@@ -1,6 +1,6 @@
 <?php
 /**
- * KIỂM THỬ CHUẨN HÓA 6 VAI TRÒ & XỬ LÝ TRÙNG LẶP DOANH NGHIỆP
+ * KIỂM THỬ CHUẨN HÓA 5 VAI TRÒ & XỬ LÝ TRÙNG LẶP DOANH NGHIỆP
  */
 
 namespace App\Tests;
@@ -34,7 +34,7 @@ function check(string $id, string $desc, bool $cond, string $detail = ''): void 
 }
 
 echo "==============================================================================\n";
-echo "   KIỂM THỬ CHUẨN HÓA VAI TRÒ HỆ THỐNG (ĐÚNG 6 VAI TRÒ CHUẨN)\n";
+echo "   KIỂM THỬ CHUẨN HÓA VAI TRÒ HỆ THỐNG (ĐÚNG 5 VAI TRÒ CHUẨN)\n";
 echo "==============================================================================\n\n";
 
 $pdo = Database::getConnection();
@@ -44,29 +44,22 @@ echo "--- 1. Kiểm tra cấu trúc & danh mục bảng roles ---\n";
 $allRoles = Role::all();
 $roleNames = array_column($allRoles, 'name');
 
-check("ROLE-01", "Bảng roles có chính xác 6 vai trò", count($allRoles) === 6, "Thực tế: " . count($allRoles));
+check("ROLE-01", "Bảng roles có chính xác 5 vai trò", count($allRoles) === 5, "Thực tế: " . count($allRoles));
 check("ROLE-02", "Vai trò thừa 'company' không còn tồn tại", !in_array('company', $roleNames, true));
 check("ROLE-03", "Vai trò chuẩn 'enterprise' tồn tại trong roles", in_array('enterprise', $roleNames, true));
 
-$expectedRoles = [
-    'admin'           => 'Quản trị hệ thống',
-    'training_dept'   => 'Phòng đào tạo',
-    'department_head' => 'Trưởng bộ môn',
-    'lecturer'        => 'Giảng viên',
-    'student'         => 'Sinh viên',
-    'enterprise'      => 'Doanh nghiệp',
-];
+$expectedRoles = Role::LABELS;
 
 foreach ($expectedRoles as $name => $displayName) {
     $found = Role::findByName($name);
-    check("ROLE-EXIST-$name", "Vai trò '$name' tồn tại và có tên hiển thị hợp lệ", 
-        $found !== null && !empty($found['display_name']));
+    check("ROLE-EXIST-$name", "Vai trò '$name' tồn tại và có tên hiển thị hợp lệ",
+        $found !== null && $found['display_name'] === $displayName);
 }
 
 $enterpriseRole = Role::findByName('enterprise');
-check("ROLE-UTF8-01", "Vai trò 'enterprise' hiển thị tiếng Việt chuẩn (Doanh nghiệp)", 
-    $enterpriseRole !== null && $enterpriseRole['display_name'] === 'Doanh nghiệp');
-check("ROLE-UTF8-02", "Mô tả vai trò 'enterprise' không chứa ký tự '???'", 
+check("ROLE-UTF8-01", "Vai trò 'enterprise' hiển thị tiếng Việt chuẩn (Đại diện doanh nghiệp)",
+    $enterpriseRole !== null && $enterpriseRole['display_name'] === 'Đại diện doanh nghiệp');
+check("ROLE-UTF8-02", "Mô tả vai trò 'enterprise' không chứa ký tự '???'",
     $enterpriseRole !== null && !str_contains($enterpriseRole['description'] ?? '', '???'));
 
 // 2. Kiểm tra gán vai trò enterprise cho người dùng & bảo toàn tài khoản
@@ -76,7 +69,7 @@ check("USER-DN-01", "Tài khoản mẫu Doanh nghiệp 'dn001' tồn tại", $dn
 
 if ($dn001) {
     $dnRoles = User::getRoles((int)$dn001['id']);
-    check("USER-DN-02", "Tài khoản 'dn001' mang vai trò chuẩn 'enterprise'", 
+    check("USER-DN-02", "Tài khoản 'dn001' mang vai trò chuẩn 'enterprise'",
         in_array('enterprise', $dnRoles, true) && !in_array('company', $dnRoles, true));
 }
 
@@ -98,7 +91,7 @@ try {
     check("CRUD-USER-01", "Tạo tài khoản mới và gán vai trò enterprise thành công", $newUserId > 0);
 
     $savedRoles = User::getRoles($newUserId);
-    check("CRUD-USER-02", "Tài khoản mới lưu đúng vai trò enterprise", 
+    check("CRUD-USER-02", "Tài khoản mới lưu đúng vai trò enterprise",
         count($savedRoles) === 1 && $savedRoles[0] === 'enterprise');
 
     // Kiểm tra đăng nhập với tài khoản vừa tạo
@@ -124,7 +117,7 @@ try {
     check("CRUD-USER-03", "Cập nhật gán đa vai trò (enterprise + lecturer) thành công", $updRes === true);
 
     $updatedRoles = User::getRoles($newUserId);
-    check("CRUD-USER-04", "Tài khoản có đủ 2 vai trò enterprise và lecturer", 
+    check("CRUD-USER-04", "Tài khoản có đủ 2 vai trò enterprise và lecturer",
         in_array('enterprise', $updatedRoles, true) && in_array('lecturer', $updatedRoles, true));
 
     // Lọc danh sách user theo vai trò enterprise

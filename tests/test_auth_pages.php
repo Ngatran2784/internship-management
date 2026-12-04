@@ -3,10 +3,11 @@
  * Test kiểm thử giao diện các trang xác thực (Login, Forgot, Reset)
  */
 
+$baseUrl = rtrim(getenv('INTERNSHIP_TEST_URL') ?: 'http://127.0.0.1:8125', '/');
 $urls = [
-    'login'           => 'http://localhost/CNPM/internship-management/public/login',
-    'forgot-password' => 'http://localhost/CNPM/internship-management/public/forgot-password',
-    'reset-password'  => 'http://localhost/CNPM/internship-management/public/reset-password',
+    'login'           => $baseUrl . '/login',
+    'forgot-password' => $baseUrl . '/forgot-password',
+    'reset-password'  => $baseUrl . '/reset-password',
 ];
 
 $allPassed = true;

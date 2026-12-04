@@ -16,7 +16,7 @@ use PDO;
  *
  * Quy tắc phân quyền & trạng thái:
  * - draft: Bản nháp (người đề xuất có thể chỉnh sửa hoặc xóa).
- * - pending: Chờ duyệt (đã gửi lên Hội đồng / Bộ môn / Phòng đào tạo).
+ * - pending: Chờ duyệt (đã gửi lên Trưởng bộ môn).
  * - approved: Đã duyệt (đề tài được công khai để sinh viên đăng ký).
  * - rejected: Từ chối (đề tài không được duyệt, có thể trả về cho người đề xuất điều chỉnh).
  */
@@ -224,7 +224,7 @@ class Topic
      */
     public static function canView(array $topic, int $userId, array $userRoles): bool
     {
-        if (in_array('admin', $userRoles, true) || in_array('training_dept', $userRoles, true)) {
+        if (array_intersect(['admin', 'department_head'], $userRoles)) {
             return true;
         }
 
@@ -234,7 +234,12 @@ class Topic
                 && ($topic['period_status'] ?? null) === InternshipPeriod::STATUS_ACTIVE;
         }
 
-        if (array_intersect(['department_head', 'lecturer', 'enterprise'], $userRoles)) {
+        if (in_array('enterprise', $userRoles, true) && !array_intersect(['lecturer', 'student'], $userRoles)
+            && (($topic['type'] ?? null) !== self::TYPE_INTERNSHIP || (int)$topic['proposer_id'] !== $userId)) {
+            return false;
+        }
+
+        if (array_intersect(['lecturer', 'enterprise'], $userRoles)) {
             return $topic['status'] === self::STATUS_APPROVED || (int)$topic['proposer_id'] === $userId;
         }
 
@@ -557,22 +562,15 @@ class Topic
     /**
      * Kiểm tra người dùng có quyền chỉnh sửa đề tài này không
      *
-     * Quy tắc:
-     * - Admin và Phòng đào tạo: Toàn quyền chỉnh sửa mọi đề tài.
-     * - Người đề xuất (Giảng viên/Doanh nghiệp/Bộ môn): Được sửa đề tài của chính mình khi ở trạng thái draft hoặc rejected.
-     * - Khi đề tài đã pending (đang chờ duyệt) hoặc approved (đã duyệt): Người đề xuất không được tự ý sửa (chỉ Admin/PĐT).
+     * Người đề xuất được chỉnh sửa bản nháp hoặc đề tài bị từ chối.
      */
     public static function canEdit(array $topic, int $userId, array $userRoles): bool
     {
-        if (in_array('admin', $userRoles, true) || in_array('training_dept', $userRoles, true)) {
-            return true;
-        }
+        $isProposer = in_array('lecturer', $userRoles, true)
+            || (in_array('enterprise', $userRoles, true) && ($topic['type'] ?? null) === self::TYPE_INTERNSHIP);
 
-        if ((int)$topic['proposer_id'] === $userId) {
-            return in_array($topic['status'], [self::STATUS_DRAFT, self::STATUS_REJECTED], true);
-        }
-
-        return false;
+        return $isProposer && (int)$topic['proposer_id'] === $userId
+            && in_array($topic['status'], [self::STATUS_DRAFT, self::STATUS_REJECTED], true);
     }
 
     /**
