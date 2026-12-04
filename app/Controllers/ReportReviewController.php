@@ -130,15 +130,8 @@ class ReportReviewController extends Controller
         }
 
         try {
-            ReportReview::create([
-                'report_id' => (int)$reportId,
-                'submission_id' => (int)$submission['id'],
-                'reviewer_id' => (int)AuthController::id(),
-                'decision' => $decision,
-                'comments' => $comments,
-                'edit_requirements' => $editRequirements,
-                'score' => $score,
-            ]);
+            // Nhận xét phiên bản mới nhất, khóa báo cáo để hai người không xử lý cùng lúc
+            ReportReview::reviewLatest((int)$reportId, (int)AuthController::id(), $_POST);
             AuthController::setFlash('success', 'Đã lưu nhận xét cho báo cáo.');
             AuthController::go('/internship-reports/detail?id=' . (int)$reportId);
         } catch (InvalidArgumentException $e) {

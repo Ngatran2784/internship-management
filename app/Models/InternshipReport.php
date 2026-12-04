@@ -405,4 +405,225 @@ class InternshipReport
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     }
+
+    // =========================================================================
+    // KIỂM TRA ĐIỀU KIỆN NỘP BÁO CÁO, NỘP AN TOÀN VÀ TRUY VẤN THEO QUYỀN
+    // =========================================================================
+
+    /** Trạng thái cho phép sinh viên nộp lại (báo cáo đang chờ duyệt hoặc đã duyệt thì không nộp lại được) */
+    public const RESUBMIT_ALLOWED_STATUSES = [
+        self::STATUS_DRAFT,
+        self::STATUS_REJECTED,
+        self::STATUS_RESUBMIT_REQUIRED,
+    ];
+
+    public const MIN_TITLE_LENGTH   = 3;
+    public const MAX_TITLE_LENGTH   = 255;
+    public const MAX_NOTE_LENGTH    = 2000;
+
+    /** Vai trò quản lý được xem toàn bộ báo cáo */
+    public const MANAGING_ROLES = ['admin', 'training_dept', 'department_head'];
+
+    /**
+     * Kiểm tra điều kiện nộp báo cáo (không ghi dữ liệu).
+     * Phân công được suy ra từ mốc tiến độ: phân công ĐÃ CÔNG BỐ của sinh viên trong đúng đợt của mốc.
+     * Nộp sau hạn vẫn được chấp nhận và được gắn cờ is_late.
+     *
+     * @return array ['errors' => string[], 'data' => array, 'next_version' => int, 'is_late' => bool, 'milestone' => ?array]
+     */
+    public static function validateSubmission(int $studentId, array $input): array
+    {
+        $errors    = [];
+        $milestone = null;
+
+        $milestoneId = filter_var($input['milestone_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($milestoneId === false || $milestoneId <= 0) {
+            $errors[] = 'Vui lòng chọn mốc tiến độ cần nộp báo cáo.';
+        } else {
+            $milestone = Milestone::findById($milestoneId);
+            if ($milestone === null) {
+                $errors[] = 'Mốc tiến độ không tồn tại.';
+            }
+        }
+
+        $assignment = null;
+        if ($milestone !== null) {
+            if ($milestone['status'] === Milestone::STATUS_CANCELLED) {
+                $errors[] = 'Mốc tiến độ đã bị hủy, không thể nộp báo cáo.';
+            }
+            if (($milestone['period_status'] ?? '') === 'closed') {
+                $errors[] = 'Đợt thực tập đã kết thúc, không thể nộp báo cáo.';
+            }
+
+            $assignment = TopicAssignment::getByStudent($studentId, (int)$milestone['period_id'], true);
+            if ($assignment === null) {
+                $errors[] = 'Bạn chưa có phân công đề tài được công bố trong đợt của mốc này.';
+            }
+        }
+
+        $title = is_string($input['title'] ?? null) ? trim($input['title']) : '';
+        $len   = mb_strlen($title);
+        if ($title === '') {
+            $errors[] = 'Vui lòng nhập tiêu đề báo cáo.';
+        } elseif ($len < self::MIN_TITLE_LENGTH || $len > self::MAX_TITLE_LENGTH) {
+            $errors[] = 'Tiêu đề báo cáo phải từ ' . self::MIN_TITLE_LENGTH . ' đến ' . self::MAX_TITLE_LENGTH . ' ký tự.';
+        }
+
+        $note = is_string($input['student_note'] ?? null) ? trim($input['student_note']) : '';
+        if (mb_strlen($note) > self::MAX_NOTE_LENGTH) {
+            $errors[] = 'Ghi chú tối đa ' . self::MAX_NOTE_LENGTH . ' ký tự.';
+        }
+
+        $nextVersion = 1;
+        if ($milestone !== null) {
+            $pdo  = Database::getConnection();
+            $stmt = $pdo->prepare(
+                'SELECT `status`, `current_version` FROM `internship_reports`
+                  WHERE `student_id` = :student_id AND `milestone_id` = :milestone_id LIMIT 1'
+            );
+            $stmt->execute([':student_id' => $studentId, ':milestone_id' => (int)$milestone['id']]);
+            $existing = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($existing) {
+                $nextVersion = (int)$existing['current_version'] + 1;
+                $blocked     = self::resubmitBlockedMessage((string)$existing['status']);
+                if ($blocked !== null) {
+                    $errors[] = $blocked;
+                }
+            }
+        }
+
+        $isLate = $milestone !== null
+            && new DateTimeImmutable() > new DateTimeImmutable((string)$milestone['due_date']);
+
+        return [
+            'errors'       => $errors,
+            'data'         => [
+                'milestone_id'  => $milestone ? (int)$milestone['id'] : 0,
+                'assignment_id' => $assignment ? (int)$assignment['id'] : 0,
+                'student_id'    => $studentId,
+                'period_id'     => $milestone ? (int)$milestone['period_id'] : 0,
+                'title'         => $title,
+                'student_note'  => $note,
+            ],
+            'next_version' => $nextVersion,
+            'is_late'      => $isLate,
+            'milestone'    => $milestone,
+        ];
+    }
+
+    /**
+     * Thông báo khi báo cáo ở trạng thái không cho nộp lại, hoặc null nếu được nộp
+     */
+    public static function resubmitBlockedMessage(string $status): ?string
+    {
+        if (in_array($status, self::RESUBMIT_ALLOWED_STATUSES, true)) {
+            return null;
+        }
+
+        return $status === self::STATUS_APPROVED
+            ? 'Báo cáo đã được duyệt, không thể nộp lại.'
+            : 'Báo cáo đang chờ giảng viên xem xét, chưa thể nộp lại.';
+    }
+
+    /**
+     * Nộp báo cáo (v1) hoặc nộp lại (v+1) một cách an toàn:
+     * khóa báo cáo hiện có, kiểm tra lại điều kiện trong transaction rồi ghi phiên bản mới.
+     * Các phiên bản và tệp cũ luôn được giữ nguyên.
+     *
+     * @return array ['report_id', 'submission_id', 'version', 'is_late']
+     * @throws InvalidArgumentException khi dữ liệu hoặc trạng thái không cho phép nộp
+     */
+    public static function submitChecked(int $studentId, array $input, array $fileInfo): array
+    {
+        $pdo            = Database::getConnection();
+        $ownTransaction = !$pdo->inTransaction();
+
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $milestoneId = filter_var($input['milestone_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($milestoneId !== false && $milestoneId > 0) {
+                $lock = $pdo->prepare(
+                    'SELECT `id` FROM `internship_reports`
+                      WHERE `student_id` = :student_id AND `milestone_id` = :milestone_id FOR UPDATE'
+                );
+                $lock->execute([':student_id' => $studentId, ':milestone_id' => $milestoneId]);
+            }
+
+            $check = self::validateSubmission($studentId, $input);
+            if ($check['errors']) {
+                throw new InvalidArgumentException(implode(' ', $check['errors']));
+            }
+
+            $result = self::submit($check['data'], $fileInfo);
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+
+            return $result;
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Người dùng có được xem báo cáo này không:
+     * sinh viên chủ báo cáo, giảng viên hướng dẫn, hoặc vai trò quản lý.
+     */
+    public static function canView(array $report, int $userId, array $roles): bool
+    {
+        if (count(array_intersect(self::MANAGING_ROLES, $roles)) > 0) {
+            return true;
+        }
+
+        if (in_array('student', $roles, true) && (int)$report['student_id'] === $userId) {
+            return true;
+        }
+
+        return in_array('lecturer', $roles, true) && (int)($report['lecturer_id'] ?? 0) === $userId;
+    }
+
+    /**
+     * Danh sách báo cáo của đợt; truyền $lecturerId để chỉ lấy báo cáo của sinh viên do giảng viên đó hướng dẫn
+     */
+    public static function getByPeriod(int $periodId, ?int $lecturerId = null, ?string $status = null): array
+    {
+        $pdo = Database::getConnection();
+
+        $sql = 'SELECT r.*, m.`title` AS milestone_title, m.`due_date` AS milestone_due_date,
+                       u_s.`full_name` AS student_name, u_s.`username` AS student_code,
+                       t.`name` AS topic_name, a.`lecturer_id`, u_l.`full_name` AS lecturer_name
+                  FROM `internship_reports` r
+            INNER JOIN `milestones` m ON m.`id` = r.`milestone_id`
+            INNER JOIN `users` u_s ON u_s.`id` = r.`student_id`
+            INNER JOIN `topic_assignments` a ON a.`id` = r.`assignment_id`
+            INNER JOIN `users` u_l ON u_l.`id` = a.`lecturer_id`
+            INNER JOIN `topics` t ON t.`id` = a.`topic_id`
+                 WHERE r.`period_id` = :period_id';
+        $params = [':period_id' => $periodId];
+
+        if ($lecturerId !== null) {
+            $sql .= ' AND a.`lecturer_id` = :lecturer_id';
+            $params[':lecturer_id'] = $lecturerId;
+        }
+
+        if ($status !== null && $status !== '') {
+            $sql .= ' AND r.`status` = :status';
+            $params[':status'] = $status;
+        }
+
+        $sql .= ' ORDER BY r.`submitted_at` DESC, r.`id` DESC';
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }

@@ -159,11 +159,9 @@ class InternshipReportController extends Controller
                 (int)$milestone['id'],
                 $version
             );
-            $result = InternshipReport::submit([
+            // Nộp an toàn: kiểm tra lại điều kiện và khóa báo cáo trong transaction, giữ nguyên các phiên bản cũ
+            $result = InternshipReport::submitChecked($studentId, [
                 'milestone_id' => (int)$milestone['id'],
-                'assignment_id' => (int)$milestone['assignment_id'],
-                'student_id' => $studentId,
-                'period_id' => (int)$milestone['period_id'],
                 'title' => $title,
                 'student_note' => $studentNote,
             ], $fileInfo);

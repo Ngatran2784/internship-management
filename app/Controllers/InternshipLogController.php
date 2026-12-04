@@ -111,6 +111,18 @@ class InternshipLogController extends Controller
 
         $data = $this->validatedInput();
         $errors = $this->validateInput($data);
+        if ($errors === []) {
+            // Kiểm tra phạm vi phân công, đợt chưa kết thúc, tuần hợp lệ, ngày nằm trong đợt, độ dài nội dung
+            $errors = InternshipLog::validateInput((int)AuthController::id(), [
+                'assignment_id' => (int)$assignment['id'],
+                'week_number' => $data['week_number'],
+                'log_date' => $data['log_date'],
+                'work_done' => $data['work_done'],
+                'difficulties' => $data['difficulties'],
+                'plan_next_week' => $data['plan_next_week'],
+                'status' => $data['status'],
+            ])['errors'];
+        }
         if ($errors !== []) {
             $this->preserveInput();
             $this->fail(reset($errors), '/internship-logs/create');
@@ -211,6 +223,15 @@ class InternshipLogController extends Controller
 
         $data = $this->validatedInput();
         $errors = $this->validateInput($data);
+        if ($errors === []) {
+            $errors = InternshipLog::validateInput((int)AuthController::id(), [
+                'log_date' => $data['log_date'],
+                'work_done' => $data['work_done'],
+                'difficulties' => $data['difficulties'],
+                'plan_next_week' => $data['plan_next_week'],
+                'status' => $data['status'],
+            ], $log)['errors'];
+        }
         if ($errors !== []) {
             $this->preserveInput();
             $this->fail(reset($errors), '/internship-logs/edit?id=' . $id);
@@ -218,7 +239,8 @@ class InternshipLogController extends Controller
         }
 
         try {
-            InternshipLog::update($id, [
+            // Cập nhật có khóa dòng, không ghi đè nhật ký vừa được xác nhận
+            InternshipLog::updateEditable($id, (int)AuthController::id(), [
                 'log_date' => $data['log_date'],
                 'work_done' => $data['work_done'],
                 'difficulties' => $data['difficulties'],
