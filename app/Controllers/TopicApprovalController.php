@@ -12,8 +12,8 @@ use Throwable;
 /**
  * TopicApprovalController - Gửi duyệt, xét duyệt (duyệt / từ chối) đề tài và xem lịch sử xét duyệt
  *
- * - Gửi duyệt: người đề xuất (hoặc admin, phòng đào tạo) chuyển đề tài draft/rejected sang pending.
- * - Xét duyệt: chỉ admin, phòng đào tạo, trưởng bộ môn. Từ chối bắt buộc có lý do.
+ * - Gửi duyệt: người đề xuất chuyển đề tài draft/rejected sang pending.
+ * - Xét duyệt: chỉ Trưởng bộ môn. Từ chối bắt buộc có lý do.
  * - Mọi thao tác ghi dữ liệu đều kiểm tra CSRF. View chưa có thì tự trả JSON như TopicController.
  */
 class TopicApprovalController extends Controller
@@ -64,7 +64,7 @@ class TopicApprovalController extends Controller
 
     /**
      * GET /topics/history?id={id} - Lịch sử xét duyệt của một đề tài
-     * Xem được: người đề xuất, admin, phòng đào tạo, trưởng bộ môn.
+     * Xem được: người đề xuất và Trưởng bộ môn.
      */
     public function history(): void
     {
@@ -252,6 +252,12 @@ class TopicApprovalController extends Controller
     {
         if ($this->wantsJson()) {
             $this->sendJson(['ok' => false, 'error' => $message], $status);
+            return;
+        }
+
+        if (in_array($status, [403, 404], true)) {
+            http_response_code($status);
+            echo self::escape($message);
             return;
         }
 

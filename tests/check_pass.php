@@ -1,17 +1,12 @@
 <?php
-require_once __DIR__ . '/../app/Core/Database.php';
+declare(strict_types=1);
 
-$pdo = App\Core\Database::getConnection();
+use App\Controllers\AuthController;
 
-$stmt = $pdo->prepare("SELECT id, username, password FROM users WHERE username = 'ngatran'");
-$stmt->execute();
-$user = $stmt->fetch(PDO::FETCH_ASSOC);
-
-$passwords = ['Admin@123', 'password123', '123456', '12345678', 'Nga@123', 'ngatran', 'ngatran123', 'admin'];
-foreach ($passwords as $p) {
-    if (password_verify($p, $user['password'])) {
-        echo "Password for ngatran is: {$p}\n";
-        exit;
-    }
+if (PHP_SAPI !== 'cli' || !getenv('INTERNSHIP_TEST_DB')) {
+    exit(1);
 }
-echo "Hash: " . $user['password'] . "\n";
+require dirname(__DIR__) . '/public/index.php';
+$ok = AuthController::attempt('sv001', 'Sv@12345')['ok'];
+echo $ok ? "PASS đăng nhập tài khoản sinh viên mẫu\n" : "FAIL đăng nhập tài khoản sinh viên mẫu\n";
+exit($ok ? 0 : 1);

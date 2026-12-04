@@ -142,11 +142,17 @@ try {
     t("Toàn bộ mô tả (description) trong bảng `milestones` không bị lỗi font (Mojibake)", $descOk);
 
     // 7. Kiểm tra phân biệt trạng thái chung của Milestone với tiến độ của sinh viên
-    $stmtM1 = $pdo->query("SELECT status FROM milestones WHERE id = 1");
-    $m1Status = $stmtM1->fetchColumn();
-    $stmtR1 = $pdo->query("SELECT status FROM internship_reports WHERE milestone_id = 1 AND student_id = 6");
-    $r1Status = $stmtR1->fetchColumn();
-    t("Trạng thái chung của milestone và trạng thái báo cáo cá nhân của SV độc lập nhau", !empty($m1Status) && !empty($r1Status));
+    $pdo->exec("INSERT INTO topic_assignments (period_id, student_id, topic_id, lecturer_id, assignment_method, status)
+        VALUES ($testPeriodId, $testStudentId, $testTopicId, $testStudentId, 'manual', 'published')");
+    $assignmentId = (int)$pdo->lastInsertId();
+    $pdo->exec("INSERT INTO milestones (period_id, title, start_date, due_date, status, created_by)
+        VALUES ($testPeriodId, 'Mốc kiểm thử', CURDATE(), CURDATE(), 'active', $testStudentId)");
+    $milestoneId = (int)$pdo->lastInsertId();
+    $pdo->exec("INSERT INTO internship_reports (milestone_id, assignment_id, student_id, period_id, title, status)
+        VALUES ($milestoneId, $assignmentId, $testStudentId, $testPeriodId, 'Báo cáo kiểm thử', 'approved')");
+    $row = $pdo->query("SELECT m.status AS milestone_status, r.status AS report_status
+        FROM internship_reports r JOIN milestones m ON r.milestone_id = m.id WHERE m.id = $milestoneId")->fetch();
+    t("Trạng thái chung của mốc và trạng thái báo cáo độc lập", $row['milestone_status'] === 'active' && $row['report_status'] === 'approved');
 
 } finally {
     $pdo->rollBack();

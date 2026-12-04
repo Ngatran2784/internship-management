@@ -3,7 +3,10 @@
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Database;
 use App\Models\InternshipPeriod;
+use App\Models\Milestone;
+use App\Models\InternshipLog;
 use App\Models\Topic;
 use App\Models\TopicAssignment;
 use App\Models\TopicWish;
@@ -18,16 +21,16 @@ use Throwable;
  * Nhiệm vụ thuộc phạm vi:
  * - POST /assignments/auto-match : Chạy thuật toán đối sánh tự động theo nguyện vọng sinh viên (dự thảo)
  * - GET  /assignments/preview    : Xem trước kết quả mô phỏng (dry-run) mà không ghi CSDL
- * - GET  /assignments            : Danh sách phân công theo đợt (sẵn sàng tích hợp cho Quỳnh & Trúc)
+ * - GET  /assignments            : Danh sách phân công theo đợt
  */
 class TopicAssignmentController extends Controller
 {
     /**
-     * Kiểm tra quyền quản lý / phân công đề tài (Admin, Phòng đào tạo, Trưởng bộ môn, Cán bộ khoa)
+     * Kiểm tra quyền quản lý / phân công đề tài (Trưởng bộ môn)
      */
     public static function canManage(array $roles): bool
     {
-        $allowed = ['admin', 'training_dept', 'department_head', 'faculty_staff'];
+        $allowed = ['department_head'];
         foreach ($roles as $r) {
             if (in_array($r, $allowed, true)) {
                 return true;
@@ -140,15 +143,14 @@ class TopicAssignmentController extends Controller
 
     /**
      * GET /assignments - Danh sách phân công đề tài theo đợt
-     * (Hỗ trợ truy vấn và dữ liệu nền tảng cho giao diện của Quỳnh - S4-05/S4-06)
      */
     public function index(): void
     {
         AuthController::startSession();
         AuthController::requireLogin();
 
-        $roles = AuthController::roles();
-        $isManager = self::canManage($roles);
+        AuthController::requireRole('department_head');
+        $isManager = true;
 
         $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
         $periods  = InternshipPeriod::all();
@@ -207,8 +209,10 @@ class TopicAssignmentController extends Controller
             'currentPeriod'  => $periodId,
             'assignments'    => $assignments,
             'unassigned'     => $unassigned,
+            'wishes'         => $periodId ? TopicWish::getByPeriod($periodId) : [],
             'statistics'     => $statistics,
             'approvedTopics' => $approvedTopics,
+            'lecturers'      => User::all('lecturer', null, 1),
             'filters'        => [
                 'status'      => $validatedStatus,
                 'keyword'     => $validatedKeyword,
@@ -263,9 +267,6 @@ class TopicAssignmentController extends Controller
         }
 
         $students = $selectedPeriodId ? TopicAssignment::getUnassignedStudents($selectedPeriodId) : [];
-        if (empty($students)) {
-            $students = User::all('student');
-        }
 
         $topics = $selectedPeriodId ? Topic::all(['period_id' => $selectedPeriodId, 'status' => 'approved']) : [];
         $lecturers = User::all('lecturer');
@@ -321,7 +322,15 @@ class TopicAssignmentController extends Controller
             return;
         }
 
-        $userId = (int)($_SESSION['user_id'] ?? 0);
+        if (!in_array('student', User::getRoles($studentId), true)
+            || !in_array('lecturer', User::getRoles($lecturerId), true)
+            || (int)(User::findById($studentId)['status'] ?? 0) !== 1
+            || (int)(User::findById($lecturerId)['status'] ?? 0) !== 1) {
+            $this->fail('Cần chọn tài khoản sinh viên và giảng viên đang hoạt động.', 422, '/assignments/create?period_id=' . $periodId);
+            return;
+        }
+
+        $userId = (int)AuthController::id();
         try {
             TopicAssignment::assignManual($periodId, $studentId, $topicId, $lecturerId, $userId, $notes ?: null);
             AuthController::setFlash('success', 'Phân công đề tài thủ công thành công.');
@@ -395,7 +404,7 @@ class TopicAssignmentController extends Controller
 
         try {
             $count = TopicAssignment::unpublishPeriodAssignments((int)$periodId);
-            AuthController::setFlash('success', "Đã rút lại công bố kết quả phân công về bản dự thảo cho {$count} sinh viên.");
+            AuthController::setFlash('success', "Đã rút lại công bố kết quả phân công về bản dự thảo cho {$count} sinh viên. Các phân công đã có nhật ký hoặc báo cáo được giữ nguyên.");
             AuthController::go('/assignments?period_id=' . $periodId);
         } catch (Throwable $e) {
             $this->fail('Lỗi rút lại công bố: ' . $e->getMessage(), 500, '/assignments?period_id=' . $periodId);
@@ -426,13 +435,16 @@ class TopicAssignmentController extends Controller
         $periodId     = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT);
         $reason       = trim((string)($_POST['reason'] ?? ''));
 
-        if (!$assignmentId) {
+        if (!$assignmentId || !$periodId) {
             $this->fail('Mã phân công không hợp lệ.', 422, '/assignments' . ($periodId ? '?period_id=' . $periodId : ''));
             return;
         }
 
         try {
-            TopicAssignment::cancelAssignment($assignmentId, $reason ?: 'Hủy bởi người quản lý');
+            if (!TopicAssignment::cancelAssignment($assignmentId, $reason ?: 'Hủy bởi người quản lý', $periodId)) {
+                $this->fail('Phân công không thuộc đợt đã chọn hoặc đã hủy.', 422, '/assignments?period_id=' . $periodId);
+                return;
+            }
             AuthController::setFlash('success', 'Đã hủy phân công thành công.');
             AuthController::go('/assignments?period_id=' . ($periodId ?: ''));
         } catch (Throwable $e) {
@@ -440,20 +452,88 @@ class TopicAssignmentController extends Controller
         }
     }
 
-    /**
-     * GET /assignments/my-students & GET /assignments/supervisor-students
-     * Danh sách sinh viên được phân công cho Giảng viên
-     */
+    /** POST /assignments/reviewer */
+    public function assignReviewer(): void
+    {
+        AuthController::requireRole('department_head');
+        if (!AuthController::verifyCsrf()) {
+            http_response_code(403);
+            return;
+        }
+
+        $assignment = filter_input(INPUT_POST, 'assignment_id', FILTER_VALIDATE_INT);
+        $lecturer = filter_input(INPUT_POST, 'reviewer_id', FILTER_VALIDATE_INT);
+        $periodId = filter_input(INPUT_POST, 'period_id', FILTER_VALIDATE_INT);
+        $pdo = Database::getConnection();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT period_id, lecturer_id FROM topic_assignments
+                WHERE id = ? AND status = ? FOR UPDATE');
+            $stmt->execute([$assignment, 'draft']);
+            $row = $stmt->fetch();
+            if (!$row || !$periodId || (int)$row['period_id'] !== $periodId || !$lecturer || (int)$row['lecturer_id'] === $lecturer
+                || !in_array('lecturer', User::getRoles($lecturer), true)
+                || (int)(User::findById($lecturer)['status'] ?? 0) !== 1) {
+                throw new \InvalidArgumentException('Chọn giảng viên phản biện đang hoạt động, khác người hướng dẫn, cho phân công nháp.');
+            }
+            $pdo->prepare('INSERT INTO assignment_reviewers VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE lecturer_id = VALUES(lecturer_id)')->execute([$assignment, $lecturer]);
+            $pdo->commit();
+            AuthController::setFlash('success', 'Đã lưu giảng viên phản biện.');
+        } catch (\InvalidArgumentException $error) {
+            $pdo->rollBack();
+            AuthController::setFlash('error', $error->getMessage());
+        } catch (\Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
+        $this->redirect('/assignments' . (empty($row) ? '' : '?period_id=' . (int)$row['period_id']));
+    }
+
+    public function progress(): void
+    {
+        AuthController::requireRole('department_head', 'lecturer', 'enterprise');
+        $periodId = filter_input(INPUT_GET, 'period_id', FILTER_VALIDATE_INT);
+        $studentId = filter_input(INPUT_GET, 'student_id', FILTER_VALIDATE_INT);
+        if (!$periodId || !$studentId) {
+            http_response_code(404);
+            return;
+        }
+        $assignment = TopicAssignment::getByStudent($studentId, $periodId, true);
+        $id = (int)AuthController::id();
+        $inScope = AuthController::hasRole('department_head');
+        if ($assignment && AuthController::hasRole('lecturer')) {
+            $inScope = $inScope || in_array($id, [(int)$assignment['lecturer_id'], (int)$assignment['reviewer_id']], true);
+        }
+        if ($assignment && AuthController::hasRole('enterprise')) {
+            foreach (TopicAssignment::getByEnterprise($id, $periodId, true) as $candidate) {
+                if ((int)$candidate['id'] === (int)$assignment['id']) {
+                    $inScope = true;
+                    break;
+                }
+            }
+        }
+        if (!$inScope || !$assignment) {
+            $this->fail('Sinh viên nằm ngoài phạm vi theo dõi.', 403, '/dashboard');
+            return;
+        }
+
+        $this->render('assignments/progress', [
+            'student' => User::findById($studentId),
+            'assignment' => $assignment,
+            'milestones' => Milestone::getStudentMilestones($studentId, $periodId),
+            'logs' => array_filter(InternshipLog::getByStudent($studentId, $periodId),
+                static fn(array $log): bool => (int)$log['assignment_id'] === (int)$assignment['id'] && $log['status'] !== 'draft'),
+        ]);
+    }
+
+    /** Danh sách sinh viên theo nhiệm vụ hướng dẫn hoặc phản biện. */
     public function supervisorStudents(): void
     {
         AuthController::startSession();
         AuthController::requireLogin();
 
-        $roles = AuthController::roles();
-        if (!in_array('lecturer', $roles, true) && !in_array('admin', $roles, true) && !in_array('department_head', $roles, true)) {
-            $this->fail('Chức năng này chỉ dành cho Giảng viên hướng dẫn.', 403, '/dashboard');
-            return;
-        }
+        AuthController::requireRole('lecturer');
 
         $lecturerId = (int)($_SESSION['user_id'] ?? 0);
         $periods    = InternshipPeriod::all();
@@ -494,14 +574,10 @@ class TopicAssignmentController extends Controller
         AuthController::startSession();
         AuthController::requireLogin();
 
-        $roles = AuthController::roles();
-        if (!in_array('enterprise', $roles, true) && !in_array('admin', $roles, true)) {
-            $this->fail('Chức năng này chỉ dành cho Doanh nghiệp.', 403, '/dashboard');
-            return;
-        }
+        AuthController::requireRole('enterprise');
 
         $enterpriseId = (int)($_SESSION['user_id'] ?? 0);
-        $periods      = InternshipPeriod::all();
+        $periods      = InternshipPeriod::all(['type' => InternshipPeriod::TYPE_INTERNSHIP]);
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
 
         if (!$selectedPeriodId && !empty($periods)) {
@@ -516,7 +592,7 @@ class TopicAssignmentController extends Controller
             }
         }
 
-        $students = TopicAssignment::getByEnterprise($enterpriseId, $selectedPeriodId);
+        $students = TopicAssignment::getByEnterprise($enterpriseId, $selectedPeriodId, true);
 
         $this->render('assignments/enterprise_students', [
             'periods'        => $periods,
@@ -536,15 +612,11 @@ class TopicAssignmentController extends Controller
         AuthController::startSession();
         AuthController::requireLogin();
 
-        $roles = AuthController::roles();
-        if (!in_array('student', $roles, true) && !in_array('admin', $roles, true)) {
-            $this->fail('Chức năng này chỉ dành cho tài khoản Sinh viên.', 403, '/dashboard');
-            return;
-        }
+        AuthController::requireRole('student');
 
         $studentId = (int)AuthController::id();
         $allPeriods = InternshipPeriod::all();
-        $isStudentOnly = in_array('student', $roles, true) && !in_array('admin', $roles, true) && !in_array('training_dept', $roles, true);
+        $isStudentOnly = !AuthController::hasRole('admin');
 
         if ($isStudentOnly) {
             $allPeriods = array_values(array_filter($allPeriods, static fn(array $p): bool => ($p['status'] ?? '') !== InternshipPeriod::STATUS_DRAFT));
@@ -634,6 +706,10 @@ class TopicAssignmentController extends Controller
             return;
         }
 
+        if ($status === 403) {
+            echo self::escape($message);
+            return;
+        }
         AuthController::startSession();
         AuthController::setFlash('error', $message);
         AuthController::go($redirect);

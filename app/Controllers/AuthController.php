@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Models\User;
+use App\Models\Role;
 
 /**
  * AuthController - Xác thực người dùng (Login, Logout, Session, CSRF, kiểm tra quyền)
@@ -278,9 +279,29 @@ class AuthController extends Controller
         }
     }
 
+    private static function refreshAccount(): void
+    {
+        static $verifiedId = null;
+        $id = (int)($_SESSION['user_id'] ?? 0);
+        if (PHP_SAPI === 'cli' || !$id || $verifiedId === $id) {
+            return;
+        }
+
+        $account = User::findById($id);
+        if (!$account || (int)$account['status'] !== 1) {
+            self::clearSession();
+            return;
+        }
+
+        $_SESSION['roles'] = User::getRoles($id);
+        $verifiedId = $id;
+    }
+
     public static function check(): bool
     {
         self::startSession();
+
+        self::refreshAccount();
 
         return !empty($_SESSION['user_id']);
     }
@@ -288,6 +309,7 @@ class AuthController extends Controller
     public static function id(): ?int
     {
         self::startSession();
+        self::refreshAccount();
         $id = $_SESSION['user_id'] ?? null;
 
         return $id !== null ? (int)$id : null;
@@ -304,7 +326,8 @@ class AuthController extends Controller
     {
         self::startSession();
 
-        return is_array($_SESSION['roles'] ?? null) ? $_SESSION['roles'] : [];
+        self::refreshAccount();
+        return array_values(array_intersect(array_keys(Role::LABELS), $_SESSION['roles'] ?? []));
     }
 
     /**
@@ -319,16 +342,7 @@ class AuthController extends Controller
             return null;
         }
 
-        $hierarchy = [
-            'admin',
-            'training_dept',
-            'department_head',
-            'lecturer',
-            'enterprise',
-            'student',
-        ];
-
-        foreach ($hierarchy as $expected) {
+        foreach (array_keys(Role::LABELS) as $expected) {
             if (in_array($expected, $roles, true)) {
                 return $expected;
             }
@@ -386,33 +400,11 @@ class AuthController extends Controller
     {
         self::startSession();
 
-        $sent     = $_POST['_csrf'] ?? null;
+        $sent     = $_POST['_csrf'] ?? $_POST['csrf_token'] ?? null;
         $expected = $_SESSION['csrf_token'] ?? '';
 
-        if (is_string($sent) && $sent !== '') {
-            return $expected !== '' && hash_equals($expected, $sent);
-        }
-
-        return self::isSameOrigin();
-    }
-
-    private static function isSameOrigin(): bool
-    {
-        $source = $_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '';
-        $host   = $_SERVER['HTTP_HOST'] ?? '';
-
-        if ($source === '' || $host === '') {
-            return false;
-        }
-
-        $parts = parse_url($source);
-        if (empty($parts['host'])) {
-            return false;
-        }
-
-        $authority = $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
-
-        return strtolower($authority) === strtolower($host);
+        return is_string($sent) && $sent !== '' && is_string($expected)
+            && $expected !== '' && hash_equals($expected, $sent);
     }
 
     public static function setFlash(string $key, string $value): void

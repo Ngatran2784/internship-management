@@ -3,7 +3,7 @@
  * Test suite kiểm tra lỗi redirect 404 và chức năng lưu nguyện vọng của sinh viên:
  * 1. Kiểm tra Controller::redirect() và AuthController::go() luôn tạo URL chứa BASE_URL đầy đủ (/CNPM/internship-management/public/...)
  * 2. Không bao giờ redirect ra http://localhost/wishes hoặc bare /wishes gây lỗi 404
- * 3. Kiểm tra lưu nguyện vọng của tài khoản sinh viên ngatran vào CSDL
+ * 3. Kiểm tra lưu nguyện vọng của tài khoản sinh viên sv001 vào CSDL
  * 4. Kiểm tra phân bổ/hiển thị trong module quản lý phân công khi sinh viên có nguyện vọng
  * 5. Kiểm tra trường hợp validation thất bại cũng redirect về đúng URL chứa BASE_URL
  */
@@ -71,26 +71,26 @@ $redirectResult = $dummy->testRedirect('/wishes');
 t('Controller::redirect(\'/wishes\') tự động chuyển thành /CNPM/internship-management/public/wishes', $redirectResult === '/CNPM/internship-management/public/wishes');
 t('Không còn hiện tượng redirect trúng http://localhost/wishes (thiếu base path)', !str_contains($redirectResult, 'localhost/wishes') && $redirectResult !== '/wishes');
 
-// 3. Kiểm tra tài khoản sinh viên ngatran
-$stmtUser = $pdo->prepare("SELECT u.id, u.username, r.name as role_name FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE u.username = 'ngatran'");
+// 3. Kiểm tra tài khoản sinh viên sv001
+$stmtUser = $pdo->prepare("SELECT u.id, u.username, r.name as role_name FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE u.username = 'sv001'");
 $stmtUser->execute();
-$ngatran = $stmtUser->fetch(PDO::FETCH_ASSOC);
-t('Tài khoản sinh viên ngatran tồn tại trong hệ thống', $ngatran !== false);
-t('Tài khoản ngatran có vai trò sinh viên (student)', ($ngatran['role_name'] ?? '') === 'student');
+$sv001 = $stmtUser->fetch(PDO::FETCH_ASSOC);
+t('Tài khoản sinh viên sv001 tồn tại trong hệ thống', $sv001 !== false);
+t('Tài khoản sv001 có vai trò sinh viên (student)', ($sv001['role_name'] ?? '') === 'student');
 
 // 4. Kiểm tra đợt thực tập đang mở và đề tài được duyệt
-$period11 = InternshipPeriod::findById(11);
-t('Đợt ID 11 tồn tại', $period11 !== null);
-t('Đợt ID 11 đang mở nhận đăng ký nguyện vọng', TopicWish::isPeriodOpenForRegistration(11));
+$period = InternshipPeriod::findByCode('HK1-2026-TT');
+$periodId = (int)($period['id'] ?? 0);
+t('Đợt mẫu tồn tại', $period !== null);
+t('Đợt mẫu đang mở nhận đăng ký nguyện vọng', TopicWish::isPeriodOpenForRegistration($periodId));
 
-$approvedTopics = TopicWish::getApprovedTopicsForPeriod(11);
-t('Đợt ID 11 có ít nhất 1 đề tài đã được duyệt', count($approvedTopics) >= 1);
+$approvedTopics = TopicWish::getApprovedTopicsForPeriod($periodId);
+t('Đợt mẫu có ít nhất 1 đề tài đã được duyệt', count($approvedTopics) >= 1);
 
-// 5. Kiểm thử lưu nguyện vọng cho ngatran trong Transaction
+// 5. Kiểm thử lưu nguyện vọng cho sv001 trong Transaction
 $pdo->beginTransaction();
 try {
-    $studentId = (int)$ngatran['id'];
-    $periodId = 11;
+    $studentId = (int)$sv001['id'];
     $topicId1 = (int)$approvedTopics[0]['id'];
     $topicId2 = isset($approvedTopics[1]) ? (int)$approvedTopics[1]['id'] : 0;
 
@@ -114,7 +114,7 @@ try {
 
     // Kiểm tra trong CSDL
     $savedWishes = TopicWish::getByStudentAndPeriod($studentId, $periodId);
-    t('Nguyện vọng của sinh viên ngatran đã được lưu thành công vào CSDL (bảng topic_wishes)', count($savedWishes) === count($wishesData));
+    t('Nguyện vọng của sinh viên sv001 đã được lưu thành công vào CSDL (bảng topic_wishes)', count($savedWishes) === count($wishesData));
     t('Nguyện vọng 1 lưu đúng topic_id đã chọn', (int)$savedWishes[0]['topic_id'] === $topicId1);
     t('Nguyện vọng 1 có trạng thái mặc định pending (Chờ xét duyệt)', $savedWishes[0]['status'] === TopicWish::STATUS_PENDING);
     t('Ghi chú của sinh viên được lưu chính xác', $savedWishes[0]['note'] === 'Em rất mong muốn được làm đề tài này');
@@ -123,11 +123,11 @@ try {
     $stats = TopicAssignment::getStatistics($periodId);
     t('Module phân công đếm nhận diện được nguyện vọng của sinh viên (total_students_with_wishes hoặc unassigned_wish_count)', isset($stats['unassigned_wish_count']) || isset($stats['total_wishes']));
 
-    // Kiểm tra danh sách nguyện vọng theo đợt lấy được sinh viên ngatran
+    // Kiểm tra danh sách nguyện vọng theo đợt lấy được sinh viên sv001
     $stmtCheckAssign = $pdo->prepare("SELECT COUNT(*) FROM topic_wishes WHERE period_id = :p AND student_id = :s");
     $stmtCheckAssign->execute([':p' => $periodId, ':s' => $studentId]);
     $wishCountInDB = (int)$stmtCheckAssign->fetchColumn();
-    t('Số bản ghi nguyện vọng của ngatran trong CSDL khớp dữ liệu đăng ký', $wishCountInDB === count($wishesData));
+    t('Số bản ghi nguyện vọng của sv001 trong CSDL khớp dữ liệu đăng ký', $wishCountInDB === count($wishesData));
 
 } finally {
     $pdo->rollBack();
@@ -140,3 +140,4 @@ echo "======================================================\n\n";
 if ($failed > 0) {
     exit(1);
 }
+exit($failed ? 1 : 0);

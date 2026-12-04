@@ -50,7 +50,7 @@ erDiagram
 
 ---
 
-## 2. DANH MỤC 13 BẢNG VÀ CHI TIẾT CẤU TRÚC DỮ LIỆU
+## 2. DANH MỤC CÁC BẢNG VÀ CHI TIẾT CẤU TRÚC DỮ LIỆU
 
 ### 2.1. Nhóm 1: Người dùng và Phân quyền (Authentication & RBAC)
 
@@ -58,7 +58,7 @@ erDiagram
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `INT UNSIGNED` | `AUTO_INCREMENT`, `PK` | Khóa chính |
-| `name` | `VARCHAR(50)` | `NOT NULL`, `UNIQUE` | Mã định danh vai trò (`admin`, `training_dept`, `department_head`, `lecturer`, `student`, `enterprise`) |
+| `name` | `VARCHAR(50)` | `NOT NULL`, `UNIQUE` | Mã định danh vai trò (`admin`, `department_head`, `lecturer`, `student`, `enterprise`) |
 | `display_name` | `VARCHAR(100)` | `NOT NULL` | Tên hiển thị tiếng Việt |
 | `description` | `VARCHAR(255)` | `NULL` | Mô tả quyền hạn của vai trò |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` | Thời điểm tạo |
@@ -252,3 +252,12 @@ erDiagram
    - `(period_id, order_index)` trên `milestones`: Tối ưu hóa sắp xếp lộ trình mốc thời gian.
 3. **Chỉ mục tìm kiếm (Search Indexes):**
    - Đánh chỉ mục trên `due_date`, `log_date`, `is_late` để phục vụ tác vụ quét nền tự động đồng bộ trạng thái quá hạn.
+
+
+## Phân công phản biện
+
+| Bảng | Dữ liệu |
+|---|---|
+| assignment_reviewers | Giảng viên phản biện của từng phân công. |
+
+Migration chuẩn hóa giữ nguyên định danh tài khoản và cập nhật liên kết user_roles theo tệp ánh xạ đã xác nhận. Xem [quy trình nâng cấp](INSTALLATION_GUIDE.md).

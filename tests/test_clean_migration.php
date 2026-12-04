@@ -1,123 +1,76 @@
 <?php
-/**
- * Test clean database migration and seed execution
- * Kiểm thử xác minh chạy kịch bản migration và sample seed trên cơ sở dữ liệu sạch
- */
+declare(strict_types=1);
 
-$host = '127.0.0.1';
-$port = 3306;
-$user = 'root';
-$pass = '';
-$testDb = 'internship_migration_verify_clean';
+use App\Core\Database;
+use App\Models\Role;
 
-echo "==============================================================================\n";
-echo "   XÁC MINH CƠ SỞ DỮ LIỆU SẠCH (CLEAN DATABASE MIGRATION VERIFICATION)\n";
-echo "==============================================================================\n\n";
+if (getenv('INTERNSHIP_TEST_DB') !== 'internship_roles_migration') {
+    exit("Chọn riêng cơ sở dữ liệu thử internship_roles_migration.\n");
+}
+require dirname(__DIR__) . '/public/index.php';
+
+$pdo = Database::getConnection();
+$mappingFile = tempnam(sys_get_temp_dir(), 'internship_role_mapping_');
+$passed = 0;
+function verifyMigration(string $label, bool $condition): void
+{
+    global $passed;
+    if (!$condition) {
+        throw new RuntimeException('FAIL ' . $label);
+    }
+    $passed++;
+    echo "PASS $label\n";
+}
+
+function runMigration(?string $manifest = null): array
+{
+    $command = [PHP_BINARY, dirname(__DIR__) . '/database/migrations/standardize_roles.php'];
+    if ($manifest !== null) {
+        $command[] = $manifest;
+    }
+    $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $output = stream_get_contents($pipes[1]);
+    $error = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    return [proc_close($process), $output . $error];
+}
 
 try {
-    $pdo = new PDO("mysql:host={$host};port={$port};charset=utf8mb4", $user, $pass, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
-    ]);
+    $businessTables = 'users, internship_periods, topics, topic_approvals, topic_wishes, topic_assignments,
+        milestones, internship_logs, internship_reports, report_submissions, report_reviews';
+    $before = $pdo->query('CHECKSUM TABLE ' . $businessTables)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $pdo->exec("INSERT INTO roles (name, display_name) VALUES ('training_dept', 'Phòng Đào tạo'), ('faculty_staff', 'Cán bộ khoa'), ('company', 'Doanh nghiệp cũ')");
+    $pdo->exec("INSERT INTO user_roles (user_id, role_id)
+        SELECT u.id, r.id FROM users u JOIN roles r
+        ON (u.username = 'admin' AND r.name = 'training_dept') OR (u.username = 'sv001' AND r.name = 'faculty_staff') OR (u.username = 'dn001' AND r.name = 'company')");
+    verifyMigration('Tạo ba liên kết vai trò cũ', (int)$pdo->query("SELECT COUNT(*) FROM user_roles ur
+        JOIN roles r ON ur.role_id = r.id WHERE r.name IN ('training_dept', 'faculty_staff', 'company')")->fetchColumn() === 3);
 
-    // 1. Tạo CSDL test hoàn toàn mới
-    echo "1. Tạo cơ sở dữ liệu kiểm thử độc lập `{$testDb}`...\n";
-    $pdo->exec("DROP DATABASE IF EXISTS `{$testDb}`");
-    $pdo->exec("CREATE DATABASE `{$testDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    $pdo->exec("USE `{$testDb}`");
+    [$status, $output] = runMigration();
+    verifyMigration('Kiểm kê in tài khoản và vai trò cũ', $status === 0
+        && str_contains($output, "admin\ttraining_dept") && str_contains($output, "sv001\tfaculty_staff"));
 
-    // 2. Nạp cấu trúc và dữ liệu nền tảng
-    echo "2. Nạp cơ sở dữ liệu nền tảng ban đầu...\n";
-    $backupPath = dirname(__DIR__, 2) . '/database_backups/backup_baseline_20261126.sql';
-    if (!file_exists($backupPath)) {
-        // Dự phòng nếu đặt ở vị trí khác
-        $backupPath = dirname(__DIR__) . '/database/internship_management.sql';
-    }
-    if (!file_exists($backupPath)) {
-        throw new Exception("Không tìm thấy tệp CSDL nền tảng tại $backupPath");
-    }
+    file_put_contents($mappingFile, '{}');
+    [$status] = runMigration($mappingFile);
+    verifyMigration('Từ chối ánh xạ thiếu', $status === 1 && count(Role::all()) === 8);
 
-    $mysqlCmd = "\"C:\\xampp\\mysql\\bin\\mysql.exe\" --default-character-set=utf8mb4 -u{$user} -h{$host} -P{$port} {$testDb} < \"{$backupPath}\"";
-    exec($mysqlCmd, $output, $returnVar);
-    if ($returnVar !== 0) {
-        throw new Exception("Lỗi import CSDL nền tảng, mã lỗi: $returnVar");
-    }
+    file_put_contents($mappingFile, '{"training_dept":{"admin":"admin"},"faculty_staff":{"sv001":"lecturer"},"company":{"dn001":"enterprise"}}');
+    [$status, $output] = runMigration($mappingFile);
+    verifyMigration('Áp dụng ba liên kết đã được xác minh', $status === 0 && str_contains($output, 'Đã chuyển 3 liên kết'));
+    $actual = array_column(Role::all(), 'display_name', 'name');
+    verifyMigration('Danh mục đúng năm mã và nhãn UTF-8', count($actual) === 5 && $actual == Role::LABELS);
+    $accounts = $pdo->query("SELECT u.username, GROUP_CONCAT(r.name ORDER BY r.name) FROM user_roles ur
+        JOIN roles r ON r.id = ur.role_id JOIN users u ON u.id = ur.user_id
+        WHERE u.username IN ('admin','dn001','sv001') GROUP BY u.username")->fetchAll(PDO::FETCH_KEY_PAIR);
+    verifyMigration('Gộp admin trùng và giữ đa vai trò của tài khoản còn lại',
+        $accounts === ['admin' => 'admin', 'dn001' => 'enterprise', 'sv001' => 'lecturer,student']);
 
-    $stmt = $pdo->query("SHOW TABLES");
-    $baseTables = $stmt->fetchAll(PDO::FETCH_COLUMN);
-    echo "   -> Số bảng nền tảng ban đầu: " . count($baseTables) . " bảng (" . implode(', ', $baseTables) . ")\n";
-
-    // 3. Thực thi migration tạo các bảng mốc tiến độ và báo cáo
-    echo "3. Thực thi migration (database/migrations/create_milestones_and_reports_tables.sql)...\n";
-    $migrationPath = dirname(__DIR__) . '/database/migrations/create_milestones_and_reports_tables.sql';
-    if (!file_exists($migrationPath)) {
-        throw new Exception("Không tìm thấy tệp migration tại $migrationPath");
-    }
-
-    $migrationCmd = "\"C:\\xampp\\mysql\\bin\\mysql.exe\" --default-character-set=utf8mb4 -u{$user} -h{$host} -P{$port} {$testDb} < \"{$migrationPath}\"";
-    exec($migrationCmd, $outputMig, $returnVarMig);
-    if ($returnVarMig !== 0) {
-        throw new Exception("Lỗi khi chạy migration, mã lỗi: $returnVarMig");
-    }
-
-    $stmt = $pdo->query("SHOW TABLES");
-    $allTables = $stmt->fetchAll(PDO::FETCH_COLUMN);
-    echo "   -> Tổng số bảng sau migration: " . count($allTables) . " bảng\n";
-
-    $expectedTables = [
-        'milestones',
-        'internship_logs',
-        'internship_reports',
-        'report_submissions',
-        'report_reviews'
-    ];
-
-    foreach ($expectedTables as $t) {
-        if (!in_array($t, $allTables)) {
-            throw new Exception("Thiếu bảng $t sau khi chạy migration!");
-        }
-        echo "   [OK] Bảng `{$t}` đã được tạo thành công.\n";
-    }
-
-    // 4. Nạp dữ liệu mẫu
-    echo "4. Nạp dữ liệu mẫu (database/seeds/milestones_and_reports_sample_data.sql)...\n";
-    $seedPath = dirname(__DIR__) . '/database/seeds/milestones_and_reports_sample_data.sql';
-    if (!file_exists($seedPath)) {
-        throw new Exception("Không tìm thấy tệp seed tại $seedPath");
-    }
-
-    $seedCmd = "\"C:\\xampp\\mysql\\bin\\mysql.exe\" --default-character-set=utf8mb4 -u{$user} -h{$host} -P{$port} {$testDb} < \"{$seedPath}\"";
-    exec($seedCmd, $outputSeed, $returnVarSeed);
-    if ($returnVarSeed !== 0) {
-        throw new Exception("Lỗi khi nạp dữ liệu mẫu, mã lỗi: $returnVarSeed");
-    }
-
-    // Kiểm tra số bản ghi
-    foreach ($expectedTables as $t) {
-        $count = $pdo->query("SELECT COUNT(*) FROM `{$t}`")->fetchColumn();
-        echo "   [OK] Bảng `{$t}` có {$count} bản ghi hợp lệ.\n";
-        if ($count == 0) {
-            throw new Exception("Bảng `{$t}` không có bản ghi nào sau khi seed!");
-        }
-    }
-
-    // 5. Kiểm tra ràng buộc khóa ngoại (Foreign Keys)
-    echo "5. Kiểm tra tính toàn vẹn của các ràng buộc khóa ngoại...\n";
-    $fkCheck = $pdo->query("
-        SELECT TABLE_NAME, COLUMN_NAME, CONSTRAINT_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
-        FROM information_schema.KEY_COLUMN_USAGE
-        WHERE TABLE_SCHEMA = '{$testDb}' AND REFERENCED_TABLE_NAME IS NOT NULL
-        AND TABLE_NAME IN ('milestones', 'internship_logs', 'internship_reports', 'report_submissions', 'report_reviews')
-    ")->fetchAll(PDO::FETCH_ASSOC);
-    echo "   -> Tìm thấy " . count($fkCheck) . " ràng buộc khóa ngoại hợp lệ.\n";
-
-    // 6. Dọn dẹp CSDL test
-    echo "6. Xóa cơ sở dữ liệu kiểm thử `{$testDb}`...\n";
-    $pdo->exec("DROP DATABASE IF EXISTS `{$testDb}`");
-    echo "   [OK] Dọn dẹp hoàn tất, hệ thống an toàn tuyệt đối.\n";
-
-    echo "\n>>> XÁC MINH MIGRATION THÀNH CÔNG: 100% SẠCH VÀ AN TOÀN! <<<\n";
-    exit(0);
-} catch (Exception $e) {
-    echo "\n[ERROR] Kiểm thử migration thất bại: " . $e->getMessage() . "\n";
-    exit(1);
+    [$status, $output] = runMigration($mappingFile);
+    verifyMigration('Chạy lại chuyển 0 liên kết', $status === 0 && str_contains($output, 'Đã chuyển 0 liên kết'));
+    $after = $pdo->query('CHECKSUM TABLE ' . $businessTables)->fetchAll(PDO::FETCH_KEY_PAIR);
+    verifyMigration('Checksum dữ liệu nghiệp vụ và tài khoản nguyên vẹn', $before === $after);
+    echo "$passed PASS, 0 FAIL\n";
+} finally {
+    unlink($mappingFile);
 }

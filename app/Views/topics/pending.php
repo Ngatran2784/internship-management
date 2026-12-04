@@ -1,7 +1,7 @@
 <?php
 $pageTitle = 'Đề tài chờ duyệt';
 $pageHeading = 'Quản lý đề tài chờ xét duyệt';
-$pageDescription = 'Danh sách các đề tài đang chờ phê duyệt từ Trưởng bộ môn hoặc Phòng Đào tạo';
+$pageDescription = 'Danh sách các đề tài đang chờ phê duyệt từ Trưởng bộ môn';
 $activePage = 'topics';
 require dirname(__DIR__) . '/layouts/header.php';
 

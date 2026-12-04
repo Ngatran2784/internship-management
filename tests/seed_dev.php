@@ -3,12 +3,16 @@
  * TẠO DỮ LIỆU MẪU ĐỂ ĐĂNG NHẬP THỬ (CHỈ DÙNG TRÊN MÁY CÁ NHÂN / DEV)
  * Chạy: C:\xampp\php\php.exe tests/seed_dev.php
  *
- * - Thêm 6 vai trò nếu chưa có.
+ * - Thêm 5 vai trò nếu chưa có.
  * - Tạo tài khoản: admin / Admin@123 (vai trò admin) và sv001 / Sv@12345 (vai trò student) nếu chưa có.
  * Có thể chạy nhiều lần, không tạo trùng.
  */
 
 $root = dirname(__DIR__);
+
+if (PHP_SAPI !== 'cli' || !getenv('INTERNSHIP_TEST_DB')) {
+    exit("Chỉ nạp dữ liệu mẫu khi đã đặt INTERNSHIP_TEST_DB.\n");
+}
 
 spl_autoload_register(function (string $class) use ($root) {
     if (strncmp($class, 'App\\', 4) !== 0) {
@@ -29,11 +33,10 @@ $pdo = Database::getConnection();
 
 $roles = [
     'admin'           => ['Quản trị hệ thống', 'Toàn quyền quản trị hệ thống'],
-    'training_dept'   => ['Phòng đào tạo', 'Quản lý chung đợt thực tập, đồ án'],
     'department_head' => ['Trưởng bộ môn', 'Phê duyệt đề tài, phân công'],
     'lecturer'        => ['Giảng viên', 'Hướng dẫn và phản biện'],
     'student'         => ['Sinh viên', 'Đăng ký đề tài, nộp báo cáo'],
-    'enterprise'      => ['Doanh nghiệp', 'Người hướng dẫn tại doanh nghiệp'],
+    'enterprise'      => ['Đại diện doanh nghiệp', 'Người hướng dẫn tại doanh nghiệp'],
 ];
 
 foreach ($roles as $name => [$display, $desc]) {
@@ -47,7 +50,6 @@ foreach ($roles as $name => [$display, $desc]) {
 $accounts = [
     ['admin', 'admin@example.com', 'Admin@123', 'Quản trị viên', 'admin'],
     ['sv001', 'sv001@example.com', 'Sv@12345', 'Sinh viên Mẫu', 'student'],
-    ['pdt001', 'pdt001@example.com', 'Pdt@12345', 'Cán bộ Đào tạo', 'training_dept'],
     ['tbm001', 'tbm001@example.com', 'Tbm@12345', 'Trưởng bộ môn Mẫu', 'department_head'],
     ['gv001', 'gv001@example.com', 'Gv@12345', 'Giảng viên Mẫu', 'lecturer'],
     ['dn001', 'dn001@example.com', 'Dn@12345', 'Doanh nghiệp Mẫu', 'enterprise'],

@@ -69,7 +69,7 @@ foreach (['topics', 'internship_periods', 'topic_approvals'] as $table) {
 $pdo->beginTransaction();
 
 try {
-    foreach (['admin', 'training_dept', 'department_head', 'lecturer', 'student'] as $roleName) {
+    foreach (['admin', 'department_head', 'lecturer', 'student'] as $roleName) {
         if (Role::findByName($roleName) === null) {
             $pdo->prepare('INSERT INTO roles (name, display_name) VALUES (:n, :d)')
                 ->execute(['n' => $roleName, 'd' => $roleName]);
@@ -133,8 +133,7 @@ try {
 
     // --- Phân quyền ---
     t('Trưởng bộ môn được xét duyệt', TopicApproval::canReview(['department_head']) === true);
-    t('Phòng đào tạo được xét duyệt', TopicApproval::canReview(['training_dept']) === true);
-    t('Admin được xét duyệt', TopicApproval::canReview(['admin']) === true);
+    t('Admin thuần không được xét duyệt', TopicApproval::canReview(['admin']) === false);
     t('Giảng viên KHÔNG được xét duyệt', TopicApproval::canReview(['lecturer']) === false);
     t('Sinh viên KHÔNG được xét duyệt', TopicApproval::canReview(['student']) === false);
     t('Doanh nghiệp KHÔNG được xét duyệt', TopicApproval::canReview(['enterprise']) === false);
@@ -143,7 +142,7 @@ try {
     $draft = ['status' => 'draft', 'proposer_id' => $proposer];
     t('Người đề xuất được gửi duyệt đề tài nháp', TopicApproval::canSubmit($draft, $proposer, ['lecturer']) === true);
     t('Giảng viên khác KHÔNG được gửi duyệt đề tài của người khác', TopicApproval::canSubmit($draft, $otherGv, ['lecturer']) === false);
-    t('Admin được gửi duyệt hộ', TopicApproval::canSubmit($draft, $otherGv, ['admin']) === true);
+    t('Admin thuần không được gửi duyệt hộ', TopicApproval::canSubmit($draft, $otherGv, ['admin']) === false);
     t('Đề tài bị từ chối được gửi duyệt lại', TopicApproval::canSubmit(['status' => 'rejected', 'proposer_id' => $proposer], $proposer, ['lecturer']) === true);
     t('Đề tài đang chờ duyệt KHÔNG gửi duyệt lại được', TopicApproval::canSubmit(['status' => 'pending', 'proposer_id' => $proposer], $proposer, ['lecturer']) === false);
     t('Đề tài đã duyệt KHÔNG gửi duyệt lại được', TopicApproval::canSubmit(['status' => 'approved', 'proposer_id' => $proposer], $proposer, ['admin']) === false);

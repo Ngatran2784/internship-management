@@ -435,9 +435,7 @@ try {
     t('Phân trang tính đúng số trang', $topicPage['pages'] === (int)ceil($topicPage['total'] / $topicPage['perPage']));
 
     // --- 8. KIỂM THỬ PHÂN QUYỀN CHỈNH SỬA (canEdit) ---
-    // A. Quản trị viên (admin) và Phòng đào tạo (training_dept) được sửa mọi đề tài
-    t('Admin có quyền sửa đề tài', Topic::canEdit($foundTopic1, 999, ['admin']));
-    t('Phòng đào tạo có quyền sửa đề tài', Topic::canEdit($foundTopic1, 999, ['training_dept']));
+    t('Admin thuần không sửa đề tài hộ', !Topic::canEdit($foundTopic1, 999, ['admin']));
 
     // B. Người đề xuất được sửa đề tài của mình khi ở trạng thái draft hoặc rejected
     t('Người đề xuất được sửa đề tài bản nháp (draft) của chính mình', Topic::canEdit($foundTopic1, $testUserId1, ['lecturer']));

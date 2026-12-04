@@ -13,7 +13,6 @@ $selectedRoleIds = is_array($old['role_ids'] ?? null) ? array_map('intval', $old
 
 $roleBadgeColor = [
     'admin'           => 'bg-red-lt text-red',
-    'training_dept'   => 'bg-purple-lt text-purple',
     'department_head' => 'bg-orange-lt text-orange',
     'lecturer'        => 'bg-blue-lt text-blue',
     'student'         => 'bg-green-lt text-green',

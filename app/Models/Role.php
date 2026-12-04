@@ -10,6 +10,14 @@ use PDO;
  */
 class Role
 {
+    public const LABELS = [
+        'admin' => 'Quản trị viên',
+        'department_head' => 'Trưởng bộ môn',
+        'lecturer' => 'Giảng viên',
+        'enterprise' => 'Đại diện doanh nghiệp',
+        'student' => 'Sinh viên',
+    ];
+
     /**
      * Lấy toàn bộ danh sách vai trò hệ thống (sắp theo id tăng dần)
      */

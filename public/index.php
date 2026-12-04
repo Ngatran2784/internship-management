@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 if (PHP_SAPI === 'cli-server') {
     $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    $decodedPath = str_replace(chr(92), '/', rawurldecode((string)$requestPath));
+    if (preg_match('~^/uploads/reports(?:/|$)~i', $decodedPath)) {
+        http_response_code(403);
+        exit;
+    }
     if (is_string($requestPath) && !preg_match('~(?:^|/)\.~', $requestPath)) {
         $publicRoot = realpath(__DIR__);
         $requestedFile = realpath(
@@ -13,6 +18,7 @@ if (PHP_SAPI === 'cli-server') {
             $publicRoot !== false
             && $requestedFile !== false
             && str_starts_with($requestedFile, $publicRoot . DIRECTORY_SEPARATOR)
+            && !str_starts_with(strtolower($requestedFile), strtolower($publicRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'reports' . DIRECTORY_SEPARATOR))
             && is_file($requestedFile)
             && strtolower(pathinfo($requestedFile, PATHINFO_EXTENSION)) !== 'php'
         ) {
@@ -23,7 +29,7 @@ if (PHP_SAPI === 'cli-server') {
 
 // Thiết lập múi giờ và hiển thị lỗi môi trường phát triển
 date_default_timezone_set('Asia/Ho_Chi_Minh');
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 // 1. ĐĂNG KÝ AUTOLOADER CHO NAMESPACE DỰ ÁN (App\ -> app/)
@@ -45,7 +51,6 @@ spl_autoload_register(function (string $class) {
 });
 
 use App\Core\Router;
-use App\Core\Database;
 use App\Controllers\AuthController;
 use App\Controllers\UserController;
 use App\Controllers\InternshipPeriodController;
@@ -87,6 +92,7 @@ $router->get('/logout', function () {
 
 // Sau khi đăng nhập chuyển về /dashboard (đồng bộ dữ liệu thực tế)
 $router->get('/dashboard', [DashboardController::class, 'index']);
+
 
 // --- Quản lý Người dùng & Hồ sơ cá nhân ---
 $router->get('/users',        [UserController::class, 'index']);
@@ -154,9 +160,11 @@ $router->post('/assignments/create',             [TopicAssignmentController::cla
 $router->post('/assignments/manual',             [TopicAssignmentController::class, 'store']);
 $router->get('/assignments/preview',             [TopicAssignmentController::class, 'preview']);
 $router->post('/assignments/auto-match',         [TopicAssignmentController::class, 'autoMatch']);
+$router->post('/assignments/reviewer', [TopicAssignmentController::class, 'assignReviewer']);
 $router->post('/assignments/publish',            [TopicAssignmentController::class, 'publish']);
 $router->post('/assignments/unpublish',          [TopicAssignmentController::class, 'unpublish']);
 $router->post('/assignments/cancel',             [TopicAssignmentController::class, 'cancel']);
+$router->get('/assignments/progress', [TopicAssignmentController::class, 'progress']);
 $router->get('/assignments/my-students',         [TopicAssignmentController::class, 'supervisorStudents']);
 $router->get('/assignments/supervisor-students', [TopicAssignmentController::class, 'supervisorStudents']);
 $router->get('/assignments/enterprise-students', [TopicAssignmentController::class, 'enterpriseStudents']);
@@ -202,28 +210,6 @@ if (preg_match('#/topics/(\d+)$#', $reqPath, $topicMatches)) {
     $_GET['id'] = (int)$topicMatches[1];
     $router->get('/topics/' . $topicMatches[1], [TopicController::class, 'show']);
 }
-
-// Route kiểm tra trạng thái hệ thống và PDO (Dành cho kiểm thử nội bộ)
-$router->get('/status', function () {
-    $dbConnected = false;
-    $dbStatus = 'Chưa kết nối';
-    try {
-        $pdo = Database::getConnection();
-        if ($pdo) {
-            $dbConnected = true;
-            $dbStatus = 'Kết nối MySQL thành công qua PDO (Port 3306)';
-        }
-    } catch (\Throwable $e) {
-        $dbStatus = 'Lỗi: ' . $e->getMessage();
-    }
-
-    echo "<h3>Trạng thái hệ thống:</h3>";
-    echo "<ul>";
-    echo "<li>PHP: " . PHP_VERSION . "</li>";
-    echo "<li>Web Server: " . ($_SERVER['SERVER_SOFTWARE'] ?? 'CLI') . "</li>";
-    echo "<li>Database: " . htmlspecialchars($dbStatus) . "</li>";
-    echo "</ul>";
-});
 
 // 4. ĐIỀU HƯỚNG REQUEST (chỉ tự động dispatch khi truy cập qua Web hoặc chạy trực tiếp file index.php)
 if (php_sapi_name() !== 'cli' || realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {

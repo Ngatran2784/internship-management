@@ -27,4 +27,7 @@ database/*.sql
 
 # Uploaded files
 public/uploads/reports/
+public/uploads/avatars/*
+!public/uploads/avatars/index.html
+!public/uploads/avatars/.gitkeep
 tests/test_uploads/

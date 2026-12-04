@@ -27,7 +27,7 @@ class TopicApproval
     ];
 
     /** Các vai trò được xét duyệt đề tài */
-    public const REVIEWER_ROLES = ['admin', 'training_dept', 'department_head'];
+    public const REVIEWER_ROLES = ['department_head'];
 
     public const MAX_COMMENT_LENGTH = 1000;
 
@@ -41,19 +41,11 @@ class TopicApproval
 
     /**
      * Người dùng có được gửi duyệt đề tài này không:
-     * đề tài phải ở trạng thái draft/rejected; người đề xuất, admin hoặc phòng đào tạo được gửi.
+     * Đề tài ở trạng thái draft/rejected do chính người đề xuất gửi.
      */
     public static function canSubmit(array $topic, int $userId, array $userRoles): bool
     {
-        if (!in_array($topic['status'], [Topic::STATUS_DRAFT, Topic::STATUS_REJECTED], true)) {
-            return false;
-        }
-
-        if (in_array('admin', $userRoles, true) || in_array('training_dept', $userRoles, true)) {
-            return true;
-        }
-
-        return (int)$topic['proposer_id'] === $userId;
+        return Topic::canEdit($topic, $userId, $userRoles);
     }
 
     /**

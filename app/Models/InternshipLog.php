@@ -56,12 +56,15 @@ class InternshipLog
                    p.name AS period_name,
                    t.name AS topic_name,
                    a.lecturer_id,
-                   t.proposer_id AS enterprise_id
+                   ar.lecturer_id AS assignment_reviewer_id,
+                   a.status AS assignment_status,
+                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
             FROM `internship_logs` l
             INNER JOIN `users` u_s ON l.student_id = u_s.id
             LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
             INNER JOIN `internship_periods` p ON l.period_id = p.id
             INNER JOIN `topic_assignments` a ON l.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
             INNER JOIN `topics` t ON a.topic_id = t.id
             WHERE l.id = :id
             LIMIT 1
@@ -116,15 +119,17 @@ class InternshipLog
                    p.name AS period_name,
                    t.name AS topic_name,
                    a.lecturer_id,
-                   t.proposer_id AS enterprise_id
+                   ar.lecturer_id AS assignment_reviewer_id,
+                   a.status AS assignment_status,
+                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
             FROM `internship_logs` l
             INNER JOIN `topic_assignments` a ON l.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
             INNER JOIN `topics` t ON a.topic_id = t.id
             INNER JOIN `users` u_s ON l.student_id = u_s.id
             LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
             INNER JOIN `internship_periods` p ON l.period_id = p.id
-            WHERE t.proposer_id = :enterprise_id
-              AND a.status <> 'cancelled'
+            WHERE t.proposer_id = :enterprise_id AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' AND l.status <> 'draft'
         ";
         $params = [':enterprise_id' => $enterpriseId];
 
@@ -175,15 +180,17 @@ class InternshipLog
                    t.name AS topic_name
             FROM `internship_logs` l
             INNER JOIN `topic_assignments` a ON l.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
             INNER JOIN `users` u_s ON l.student_id = u_s.id
             INNER JOIN `topics` t ON a.topic_id = t.id
-            WHERE a.lecturer_id = :lecturer_id
+            WHERE (a.lecturer_id = :lecturer_id OR ar.lecturer_id = :reviewer_id)
               AND a.period_id = :period_id
-              AND a.status <> 'cancelled'
+              AND a.status = 'published' AND l.status <> 'draft'
         ";
 
         $params = [
             ':lecturer_id' => $lecturerId,
+            ':reviewer_id' => $lecturerId,
             ':period_id'   => $periodId,
         ];
 

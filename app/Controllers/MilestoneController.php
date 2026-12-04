@@ -13,7 +13,7 @@ use Throwable;
  * MilestoneController - Quản lý các mốc tiến độ thực tập / đồ án
  *
  * Phân quyền (RBAC):
- * - Quản lý (Tạo, Sửa, Xóa): admin, training_dept, department_head
+ * - Quản lý (Tạo, Sửa, Xóa): admin
  * - Giảng viên (lecturer): Xem danh sách mốc theo đợt
  * - Sinh viên (student): Chỉ được xem các mốc thuộc phạm vi đợt thực tập / đồ án của mình
  *
@@ -25,7 +25,7 @@ use Throwable;
 class MilestoneController extends Controller
 {
     /** Các vai trò được phép quản lý (Thêm/Sửa/Xóa) milestone */
-    public const MANAGING_ROLES = ['admin', 'training_dept', 'department_head'];
+    public const MANAGING_ROLES = ['admin'];
 
     /**
      * Kiểm tra quyền quản lý mốc tiến độ
@@ -40,7 +40,7 @@ class MilestoneController extends Controller
      */
     public function index(): void
     {
-        AuthController::requireRole('admin', 'training_dept', 'department_head', 'faculty_staff', 'lecturer', 'student', 'enterprise');
+        AuthController::requireRole('admin', 'department_head', 'lecturer', 'student', 'enterprise');
         $userRoles = AuthController::roles();
         $userId    = (int)AuthController::id();
         $isStudent = in_array('student', $userRoles, true) && !self::canManage();
@@ -159,7 +159,7 @@ class MilestoneController extends Controller
      */
     public function show(): void
     {
-        AuthController::requireRole('admin', 'training_dept', 'department_head', 'faculty_staff', 'lecturer', 'student', 'enterprise');
+        AuthController::requireRole('admin', 'department_head', 'lecturer', 'student', 'enterprise');
         $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
 
         if (!$id || $id <= 0) {
@@ -435,7 +435,7 @@ class MilestoneController extends Controller
 
         $userRoles = AuthController::roles();
         $userId = (int)AuthController::id();
-        $canViewAll = self::canManage() || in_array('faculty_staff', $userRoles, true);
+        $canViewAll = self::canManage() || in_array('department_head', $userRoles, true);
 
         if (!$canViewAll && in_array('student', $userRoles, true)) {
             $studentId = $userId;
@@ -451,7 +451,7 @@ class MilestoneController extends Controller
             }
             if ($studentId !== null) {
                 $assignment = TopicAssignment::getByStudent((int)$studentId, (int)$periodId, true);
-                if (!$assignment || (int)$assignment['lecturer_id'] !== $userId) {
+                if (!$assignment || !in_array($userId, [(int)$assignment['lecturer_id'], (int)($assignment['reviewer_id'] ?? 0)], true)) {
                     $this->sendJson(['ok' => false, 'error' => 'Sinh viên không thuộc phạm vi hướng dẫn của bạn.'], 403);
                     return;
                 }
@@ -480,6 +480,11 @@ class MilestoneController extends Controller
             return;
         }
 
+        if (!$canViewAll && $studentId === null) {
+            $this->fail('Chọn sinh viên được phân công để xem tiến độ.', 403, '/milestones');
+            return;
+        }
+
         $stats = Milestone::getProgressStats($periodId, $studentId);
         $milestones = $studentId 
             ? Milestone::getStudentMilestones($studentId, $periodId)
@@ -503,6 +508,12 @@ class MilestoneController extends Controller
 
         if ($this->wantsJson()) {
             $this->sendJson(['ok' => false, 'error' => $message], $status);
+            return;
+        }
+
+        if (in_array($status, [403, 404], true)) {
+            http_response_code($status);
+            echo self::escape($message);
             return;
         }
 

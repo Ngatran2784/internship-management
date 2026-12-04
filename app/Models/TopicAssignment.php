@@ -15,7 +15,6 @@ use RuntimeException;
  * - Bảo đảm toàn vẹn: 1 sinh viên chỉ được phân công tối đa 1 đề tài trong cùng 1 đợt (uk_period_student).
  * - Trạng thái: draft (dự thảo), published (đã công bố), cancelled (hủy).
  * - Phương thức: auto (thuật toán tự động đối sánh), manual (phân công thủ công).
- * - Sẵn sàng tích hợp cho phân công thủ công (Trúc) và giao diện hiển thị (Quỳnh).
  */
 class TopicAssignment
 {
@@ -96,6 +95,8 @@ class TopicAssignment
                 t.max_students AS topic_max_students,
                 -- Giảng viên hướng dẫn
                 u_l.full_name AS lecturer_name,
+                u_r.full_name AS reviewer_name,
+                ar.lecturer_id AS reviewer_id,
                 u_l.email AS lecturer_email,
                 -- Người phân công / duyệt
                 u_b.full_name AS assigner_name
@@ -103,6 +104,8 @@ class TopicAssignment
             JOIN users u_s ON a.student_id = u_s.id
             JOIN topics t ON a.topic_id = t.id
             JOIN users u_l ON a.lecturer_id = u_l.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
+            LEFT JOIN users u_r ON ar.lecturer_id = u_r.id
             LEFT JOIN users u_b ON a.assigned_by = u_b.id
             WHERE a.period_id = :period_id
         ";
@@ -167,6 +170,8 @@ class TopicAssignment
                 t.max_students AS topic_max_students,
                 t.type AS topic_type,
                 u_l.full_name AS lecturer_name,
+                u_r.full_name AS reviewer_name,
+                ar.lecturer_id AS reviewer_id,
                 u_l.email AS lecturer_email,
                 u_l.phone AS lecturer_phone,
                 p.code AS period_code,
@@ -176,6 +181,8 @@ class TopicAssignment
             FROM topic_assignments a
             JOIN topics t ON a.topic_id = t.id
             JOIN users u_l ON a.lecturer_id = u_l.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
+            LEFT JOIN users u_r ON ar.lecturer_id = u_r.id
             JOIN internship_periods p ON a.period_id = p.id
             WHERE a.student_id = :student_id
         ";
@@ -214,6 +221,7 @@ class TopicAssignment
         $sql = "
             SELECT 
                 a.*,
+                (a.lecturer_id = :duty_id) AS is_supervisor,
                 u_s.username AS student_code,
                 u_s.full_name AS student_name,
                 u_s.email AS student_email,
@@ -226,13 +234,16 @@ class TopicAssignment
             JOIN users u_s ON a.student_id = u_s.id
             JOIN topics t ON a.topic_id = t.id
             JOIN internship_periods p ON a.period_id = p.id
-            WHERE a.lecturer_id = :lecturer_id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
+            WHERE (a.lecturer_id = :lecturer_id OR ar.lecturer_id = :reviewer_id)
               AND a.period_id = :period_id
               AND a.status != :cancelled_status
         ";
 
         $params = [
             ':lecturer_id' => $lecturerId,
+            ':reviewer_id' => $lecturerId,
+            ':duty_id' => $lecturerId,
             ':period_id'   => $periodId,
             ':cancelled_status' => self::STATUS_CANCELLED,
         ];
@@ -275,7 +286,7 @@ class TopicAssignment
             JOIN topics t ON a.topic_id = t.id
             JOIN users u_l ON a.lecturer_id = u_l.id
             JOIN internship_periods p ON a.period_id = p.id
-            WHERE t.proposer_id = :enterprise_id
+            WHERE t.proposer_id = :enterprise_id AND t.type = 'internship' AND p.type = 'internship'
               AND a.status != :cancelled_status
         ";
 
@@ -348,7 +359,7 @@ class TopicAssignment
 
     /**
      * Lấy danh sách sinh viên đã nộp nguyện vọng nhưng CHƯA ĐƯỢC PHÂN CÔNG trong đợt
-     * (Sẵn sàng cho chức năng phân công thủ công của Trúc và giao diện của Quỳnh)
+     *
      */
     public static function getUnassignedStudents(int $periodId): array
     {
@@ -581,7 +592,7 @@ class TopicAssignment
     }
 
     // =========================================================================
-    // CÁC PHƯƠNG THỨC THAO TÁC DỮ LIỆU (MUTATION METHODS - SẴN SÀNG CHO TRÚC)
+    // CÁC PHƯƠNG THỨC THAO TÁC DỮ LIỆU
     // =========================================================================
 
     /**
@@ -596,6 +607,8 @@ class TopicAssignment
             WHERE period_id = :period_id 
               AND status = :draft_status 
               AND assignment_method = :auto_method
+              AND NOT EXISTS (SELECT 1 FROM internship_logs l WHERE l.assignment_id = topic_assignments.id)
+              AND NOT EXISTS (SELECT 1 FROM internship_reports r WHERE r.assignment_id = topic_assignments.id)
         ");
         $stmt->execute([
             ':period_id'    => $periodId,
@@ -607,7 +620,7 @@ class TopicAssignment
     }
 
     /**
-     * Phân công thủ công một sinh viên vào đề tài (Sẵn sàng tích hợp cho Trúc - S4-02)
+     * Phân công thủ công một sinh viên vào đề tài
      * Bảo đảm an toàn đồng thời (Concurrency-safe) bằng Transaction và Khóa dòng InnoDB (Pessimistic Row-Locking)
      */
     public static function assignManual(
@@ -692,6 +705,14 @@ class TopicAssignment
                 throw new RuntimeException("Giảng viên hướng dẫn đã đạt giới hạn chỉ tiêu ({$currentLecturerCount}/{$maxStudentsPerLecturer}).");
             }
 
+            $current = $pdo->prepare('SELECT id, topic_id, lecturer_id, status FROM topic_assignments
+                WHERE period_id = ? AND student_id = ? FOR UPDATE');
+            $current->execute([$periodId, $studentId]);
+            $previous = $current->fetch();
+            if ($previous && self::hasProgress($pdo, (int)$previous['id'])) {
+                throw new InvalidArgumentException('Phân công đã có nhật ký hoặc báo cáo. Giữ nguyên phân công để bảo toàn lịch sử.');
+            }
+
             // 4. THỰC THI GHI CSDL (Bảo đảm UNIQUE period_id, student_id)
             $sql = "
                 INSERT INTO topic_assignments 
@@ -722,6 +743,10 @@ class TopicAssignment
             ]);
 
             $lastId = (int)$pdo->lastInsertId();
+            if ($previous && ($previous['status'] === self::STATUS_CANCELLED
+                || (int)$previous['topic_id'] !== $topicId || (int)$previous['lecturer_id'] !== $lecturerId)) {
+                $pdo->prepare('DELETE FROM assignment_reviewers WHERE assignment_id = ?')->execute([(int)$previous['id']]);
+            }
 
             if ($manageTransaction) {
                 $pdo->commit();
@@ -740,9 +765,9 @@ class TopicAssignment
     }
 
     /**
-     * Hủy kết quả phân công của một sinh viên (Sẵn sàng tích hợp cho Trúc - S4-02)
+     * Hủy kết quả phân công của một sinh viên
      */
-    public static function cancelAssignment(int $assignmentId, ?string $reason = null): bool
+    public static function cancelAssignment(int $assignmentId, ?string $reason = null, ?int $periodId = null): bool
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare("
@@ -750,18 +775,23 @@ class TopicAssignment
             SET status = :cancelled_status, 
                 notes = CONCAT(COALESCE(notes, ''), ' [Hủy: ', :reason, ']'),
                 updated_at = NOW()
-            WHERE id = :id
+            WHERE id = :id AND status <> :already_cancelled
+              AND (:ignore_period = 1 OR period_id = :period_id)
         ");
 
-        return $stmt->execute([
+        $stmt->execute([
             ':cancelled_status' => self::STATUS_CANCELLED,
             ':reason'           => $reason ?: 'Hủy bởi người quản lý',
             ':id'               => $assignmentId,
+            ':already_cancelled' => self::STATUS_CANCELLED,
+            ':ignore_period'     => $periodId === null ? 1 : 0,
+            ':period_id'         => $periodId,
         ]);
+        return $stmt->rowCount() === 1;
     }
 
     /**
-     * Công bố kết quả phân công của đợt (Sẵn sàng tích hợp cho Trúc - S4-04)
+     * Công bố kết quả phân công của đợt
      */
     public static function publishPeriodAssignments(int $periodId, ?int $confirmedBy = null): int
     {
@@ -797,6 +827,8 @@ class TopicAssignment
                 updated_at = NOW()
             WHERE period_id = :period_id 
               AND status = :pub_status
+              AND NOT EXISTS (SELECT 1 FROM internship_logs l WHERE l.assignment_id = topic_assignments.id)
+              AND NOT EXISTS (SELECT 1 FROM internship_reports r WHERE r.assignment_id = topic_assignments.id)
         ");
 
         $stmt->execute([
@@ -806,5 +838,13 @@ class TopicAssignment
         ]);
 
         return $stmt->rowCount();
+    }
+
+    private static function hasProgress(PDO $pdo, int $assignmentId): bool
+    {
+        $stmt = $pdo->prepare('SELECT EXISTS (SELECT 1 FROM internship_logs WHERE assignment_id = ?)
+            OR EXISTS (SELECT 1 FROM internship_reports WHERE assignment_id = ?)');
+        $stmt->execute([$assignmentId, $assignmentId]);
+        return (bool)$stmt->fetchColumn();
     }
 }

@@ -41,11 +41,10 @@ if (count($headerWords) >= 2) {
 }
 $roleLabels = [
     'admin'           => 'Quản trị viên',
-    'training_dept'   => 'Phòng đào tạo',
     'department_head' => 'Trưởng bộ môn',
     'lecturer'        => 'Giảng viên',
     'student'         => 'Sinh viên',
-    'enterprise'      => 'Doanh nghiệp',
+    'enterprise'      => 'Đại diện doanh nghiệp',
 ];
 $primaryRole = class_exists(\App\Controllers\AuthController::class) 
     ? \App\Controllers\AuthController::primaryRole() 
@@ -53,7 +52,7 @@ $primaryRole = class_exists(\App\Controllers\AuthController::class)
 $displayRole = $primaryRole !== null ? ($roleLabels[$primaryRole] ?? $primaryRole) : 'Thành viên';
 $isAdmin = in_array('admin', $currentRoles, true);
 $isStudent = in_array('student', $currentRoles, true);
-$canManagePeriods = $isAdmin || in_array('training_dept', $currentRoles, true);
+$canManagePeriods = $isAdmin;
 ?>
 <!doctype html>
 <html lang="vi">
@@ -209,31 +208,7 @@ $canManagePeriods = $isAdmin || in_array('training_dept', $currentRoles, true);
     <div class="page-wrapper app-page-wrapper">
         <header class="navbar navbar-expand-md app-topbar d-print-none bg-white border-bottom">
             <div class="container-xl">
-                <div class="d-none d-lg-block app-search">
-                    <label class="visually-hidden" for="quick-search">Tìm kiếm</label>
-                    <div class="input-icon">
-                        <span class="input-icon-addon"><i class="ti ti-search"></i></span>
-                        <input id="quick-search" type="search" class="form-control form-control-sm" placeholder="Tìm kiếm sinh viên, đề tài, giảng viên..." readonly aria-label="Tìm kiếm (chưa khả dụng)" title="Chức năng tìm kiếm chưa được triển khai">
-                    </div>
-                </div>
                 <div class="navbar-nav flex-row ms-auto align-items-center">
-                    <div class="nav-item dropdown me-3">
-                        <a href="#" class="nav-link px-0 text-secondary" data-bs-toggle="dropdown" aria-label="Thông báo">
-                            <i class="ti ti-bell fs-2"></i>
-                        </a>
-                        <div class="dropdown-menu dropdown-menu-end dropdown-menu-card">
-                            <div class="card">
-                                <div class="card-header py-2">
-                                    <h2 class="card-title fs-5">Thông báo hệ thống</h2>
-                                </div>
-                                <div class="card-body text-center py-4 text-secondary">
-                                    <i class="ti ti-bell-off fs-1 d-block mb-2 opacity-50"></i>
-                                    Chưa có thông báo mới.
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
                     <div class="nav-item dropdown">
                     <?php if ($isLoggedIn): ?>
                         <a href="#" class="nav-link d-flex lh-1 text-reset p-0" data-bs-toggle="dropdown" aria-label="Tài khoản">

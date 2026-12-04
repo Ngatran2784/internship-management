@@ -26,7 +26,7 @@
 
 SET NAMES utf8mb4;
 SET CHARACTER SET utf8mb4;
-SET FOREIGN_KEY_CHECKS = 1;
+
 
 -- ==============================================================================
 -- PHẦN 1: KHỞI TẠO CẤU TRÚC BẢNG (TABLE SCHEMAS & CONSTRAINTS)
@@ -195,14 +195,10 @@ CREATE TABLE IF NOT EXISTS `topic_assignments` (
 -- PHẦN 2: DỮ LIỆU KHỞI TẠO VÀ DỮ LIỆU MẪU (SEED DATA - IDEMPOTENT)
 -- ==============================================================================
 
--- 1. NẠP 6 VAI TRÒ HỆ THỐNG
+-- 1. NẠP 5 VAI TRÒ HỆ THỐNG
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
 SELECT 'admin', 'Quản trị viên', 'Toàn quyền cấu hình và quản trị hệ thống', NOW(), NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'admin');
-
-INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
-SELECT 'training_dept', 'Phòng đào tạo', 'Quản lý các đợt thực tập, phân công và kế hoạch chung', NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'training_dept');
 
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
 SELECT 'department_head', 'Trưởng bộ môn', 'Xét duyệt đề tài, phê duyệt hội đồng đánh giá', NOW(), NOW()
@@ -217,307 +213,176 @@ SELECT 'student', 'Sinh viên', 'Đăng ký nguyện vọng đề tài, nộp b�
 WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'student');
 
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
-SELECT 'enterprise', 'Doanh nghiệp', 'Cán bộ hướng dẫn và tiếp nhận thực tập tại doanh nghiệp', NOW(), NOW()
+SELECT 'enterprise', 'Đại diện doanh nghiệp', 'Cán bộ hướng dẫn và tiếp nhận thực tập tại doanh nghiệp', NOW(), NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'enterprise');
 
--- 2. NẠP 2 TÀI KHOẢN MẪU
--- Mật khẩu tài khoản admin: Admin@123
-INSERT INTO `users` (`username`, `email`, `password`, `full_name`, `phone`, `status`, `created_at`, `updated_at`)
-SELECT 'admin', 'admin@vhu.edu.vn', '$2y$10$wO3VDmS6f0cT6r94bLreMe7P1oYxK0I0xPZ5vM07N03z2iI9o29uC', 'Quản Trị Viên Hệ Thống', '0901234567', 1, NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM `users` WHERE `username` = 'admin');
+-- Nạp tài khoản mẫu bằng tests/seed_dev.php trước khi nạp dữ liệu trong database/seeds.
 
--- Mật khẩu tài khoản sv001: Sinhvien@123
-INSERT INTO `users` (`username`, `email`, `password`, `full_name`, `phone`, `status`, `created_at`, `updated_at`)
-SELECT 'sv001', 'sv001@sinhvien.vhu.edu.vn', '$2y$10$tZc4rXvWzR8n1d2s3a4e5u6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t.', 'Nguyễn Văn An', '0912345678', 1, NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM `users` WHERE `username` = 'sv001');
+-- ==============================================================================
+-- CƠ SỞ DỮ LIỆU: QUẢN LÝ MỐC TIẾN ĐỘ, NHẬT KÝ VÀ BÁO CÁO THỰC TẬP
+-- Hệ quản trị CSDL: MySQL / MariaDB (InnoDB, UTF-8 MB4)
+-- ==============================================================================
 
--- 3. GÁN VAI TRÒ CHO TÀI KHOẢN MẪU
-INSERT INTO `user_roles` (`user_id`, `role_id`, `assigned_at`)
-SELECT u.id, r.id, NOW()
-FROM `users` u
-CROSS JOIN `roles` r
-WHERE u.username = 'admin'
-  AND r.name = 'admin'
-  AND NOT EXISTS (
-      SELECT 1 FROM `user_roles` ur 
-      WHERE ur.user_id = u.id AND ur.role_id = r.id
-  );
 
-INSERT INTO `user_roles` (`user_id`, `role_id`, `assigned_at`)
-SELECT u.id, r.id, NOW()
-FROM `users` u
-CROSS JOIN `roles` r
-WHERE u.username = 'sv001'
-  AND r.name = 'student'
-  AND NOT EXISTS (
-      SELECT 1 FROM `user_roles` ur 
-      WHERE ur.user_id = u.id AND ur.role_id = r.id
-  );
 
--- 4. NẠP 2 ĐỢT THỰC TẬP & ĐỒ ÁN MẪU
--- Đợt 1: Thực tập - Đang diễn ra (active)
-INSERT INTO `internship_periods` (`code`, `name`, `type`, `description`, `start_date`, `end_date`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'HK1-2026-TT',
-    'Thực tập Tốt nghiệp Doanh nghiệp Học kỳ 1 Năm 2026',
-    'internship',
-    'Đợt thực tập dành cho sinh viên khóa 62 Khoa Công nghệ Thông tin tại các doanh nghiệp đối tác.',
-    DATE_SUB(CURDATE(), INTERVAL 15 DAY),
-    DATE_ADD(CURDATE(), INTERVAL 75 DAY),
-    'active',
-    NOW(),
-    NOW()
-WHERE NOT EXISTS (SELECT 1 FROM `internship_periods` WHERE `code` = 'HK1-2026-TT');
+-- ------------------------------------------------------------------------------
+-- 1. BẢNG `milestones`: Quản lý các mốc tiến độ thực tập / đồ án
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `milestones` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `period_id` INT UNSIGNED NOT NULL COMMENT 'Đợt thực tập / đồ án áp dụng',
+    `title` VARCHAR(255) NOT NULL COMMENT 'Tiêu đề mốc tiến độ (vd: Nộp đề cương chi tiết)',
+    `description` TEXT NULL COMMENT 'Mô tả chi tiết yêu cầu, tiêu chí hoàn thành',
+    `start_date` DATE NOT NULL COMMENT 'Ngày bắt đầu mốc tiến độ',
+    `due_date` DATETIME NOT NULL COMMENT 'Hạn chót hoàn thành / nộp báo cáo',
+    `order_index` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Thứ tự hiển thị trong đợt',
+    `status` ENUM('pending', 'active', 'completed', 'overdue', 'cancelled') NOT NULL DEFAULT 'pending' COMMENT 'Trạng thái mốc',
+    `is_mandatory` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1: Bắt buộc, 0: Tùy chọn',
+    `created_by` INT UNSIGNED NOT NULL COMMENT 'ID người tạo mốc tiến độ (users.id)',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
--- Đợt 2: Đồ án - Dự kiến (draft)
-INSERT INTO `internship_periods` (`code`, `name`, `type`, `description`, `start_date`, `end_date`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'HK2-2026-DA',
-    'Đồ án Tốt nghiệp Đại học Học kỳ 2 Năm 2026',
-    'graduation_project',
-    'Đợt làm đồ án tốt nghiệp cuối khóa dành cho sinh viên đủ điều kiện tốt nghiệp đợt 2.',
-    DATE_ADD(CURDATE(), INTERVAL 30 DAY),
-    DATE_ADD(CURDATE(), INTERVAL 150 DAY),
-    'draft',
-    NOW(),
-    NOW()
-WHERE NOT EXISTS (SELECT 1 FROM `internship_periods` WHERE `code` = 'HK2-2026-DA');
+    CONSTRAINT `fk_milestones_period` FOREIGN KEY (`period_id`)
+        REFERENCES `internship_periods` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_milestones_creator` FOREIGN KEY (`created_by`)
+        REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
 
--- 5. NẠP 10 ĐỀ TÀI MẪU (5 Thực tập + 5 Đồ án, đa dạng 4 trạng thái)
--- Đề tài 1: Thực tập - ĐÃ DUYỆT (approved)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DT-2026-001',
-    'Xây dựng Ứng dụng Quản lý Bán hàng Đa kênh Tích hợp Trí tuệ Nhân tạo',
-    'Nghiên cứu và phát triển hệ thống bán hàng đa kênh cho doanh nghiệp vừa và nhỏ, tích hợp gợi ý sản phẩm thông minh và chatbot hỗ trợ khách hàng tự động.',
-    'internship',
-    p.id,
-    u.id,
-    2,
-    'approved',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-001');
+    INDEX `idx_milestones_period` (`period_id`),
+    INDEX `idx_milestones_due_date` (`due_date`),
+    INDEX `idx_milestones_status` (`status`),
+    INDEX `idx_milestones_period_status` (`period_id`, `status`),
+    INDEX `idx_milestones_order` (`period_id`, `order_index`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bảng quản lý các mốc tiến độ thực tập / đồ án';
 
--- Đề tài 2: Thực tập - ĐÃ DUYỆT (approved)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DT-2026-002',
-    'Phát triển Hệ thống Quản trị Quan hệ Khách hàng (CRM) trên Nền tảng Điện toán Đám mây',
-    'Thiết kế và triển khai giải pháp CRM phục vụ doanh nghiệp logistics, hỗ trợ quản lý phễu khách hàng tiềm năng, tự động hóa gửi email và báo cáo doanh thu theo thời gian thực.',
-    'internship',
-    p.id,
-    u.id,
-    3,
-    'approved',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-002');
+-- ------------------------------------------------------------------------------
+-- 2. BẢNG `internship_logs`: Quản lý nhật ký thực tập của sinh viên
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `internship_logs` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `assignment_id` INT UNSIGNED NOT NULL COMMENT 'Phân công chính thức của SV',
+    `student_id` INT UNSIGNED NOT NULL COMMENT 'ID sinh viên',
+    `period_id` INT UNSIGNED NOT NULL COMMENT 'ID đợt thực tập',
+    `week_number` INT UNSIGNED NOT NULL COMMENT 'Tuần thực tập thứ N',
+    `log_date` DATE NOT NULL COMMENT 'Ngày ghi nhật ký / kết thúc tuần',
+    `work_done` TEXT NOT NULL COMMENT 'Nội dung công việc đã thực hiện trong tuần',
+    `difficulties` TEXT NULL COMMENT 'Khó khăn, vướng mắc cần giải quyết',
+    `plan_next_week` TEXT NULL COMMENT 'Kế hoạch công việc cho tuần tiếp theo',
+    `status` ENUM('draft', 'submitted', 'confirmed', 'rejected') NOT NULL DEFAULT 'draft' COMMENT 'Trạng thái nhật ký',
+    `supervisor_comment` TEXT NULL COMMENT 'Nhận xét của GVHD hoặc cán bộ DN',
+    `confirmed_by` INT UNSIGNED NULL COMMENT 'ID người xác nhận nhật ký',
+    `confirmed_at` DATETIME NULL COMMENT 'Thời điểm xác nhận nhật ký',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
--- Đề tài 3: Thực tập - CHỜ DUYỆT (pending)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DT-2026-003',
-    'Xây dựng Cổng Dịch vụ Công Trực tuyến Phục vụ Tiếp nhận Hồ sơ Hành chính Một cửa',
-    'Xây dựng cổng tiếp nhận và số hóa hồ sơ một cửa cấp phường/xã, xác thực danh tính điện tử và theo dõi tiến độ xử lý hồ sơ minh bạch.',
-    'internship',
-    p.id,
-    u.id,
-    2,
-    'pending',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-003');
+    CONSTRAINT `fk_logs_assignment` FOREIGN KEY (`assignment_id`)
+        REFERENCES `topic_assignments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_logs_student` FOREIGN KEY (`student_id`)
+        REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_logs_period` FOREIGN KEY (`period_id`)
+        REFERENCES `internship_periods` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_logs_confirmer` FOREIGN KEY (`confirmed_by`)
+        REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
 
--- Đề tài 4: Thực tập - BẢN NHÁP (draft)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DT-2026-004',
-    'Nghiên cứu Quy trình Kiểm thử Tự động Hóa cho Ứng dụng Di động Fintech',
-    'Áp dụng framework Appium và Selenium để xây dựng bộ kịch bản kiểm thử tự động hồi quy cho quy trình thanh toán trên ứng dụng tài chính ngân hàng.',
-    'internship',
-    p.id,
-    u.id,
-    1,
-    'draft',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-004');
+    UNIQUE KEY `uq_assignment_week` (`assignment_id`, `week_number`),
+    INDEX `idx_logs_student` (`student_id`),
+    INDEX `idx_logs_period` (`period_id`),
+    INDEX `idx_logs_status` (`status`),
+    INDEX `idx_logs_date` (`log_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bảng nhật ký thực tập hàng tuần của sinh viên';
 
--- Đề tài 5: Thực tập - TỪ CHỐI (rejected)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DT-2026-005',
-    'Thiết kế Website Giới thiệu Sản phẩm Thủ công Mỹ nghệ Làng nghề Truyền thống',
-    'Xây dựng website giới thiệu các sản phẩm gốm sứ và mây tre đan, tích hợp bản đồ chỉ dẫn du lịch làng nghề.',
-    'internship',
-    p.id,
-    u.id,
-    3,
-    'rejected',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-005');
+-- ------------------------------------------------------------------------------
+-- 3. BẢNG `internship_reports`: Quản lý báo cáo thực tập
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `internship_reports` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `milestone_id` INT UNSIGNED NOT NULL COMMENT 'Mốc tiến độ cần nộp báo cáo',
+    `assignment_id` INT UNSIGNED NOT NULL COMMENT 'Bản ghi phân công đề tài của SV',
+    `student_id` INT UNSIGNED NOT NULL COMMENT 'ID sinh viên nộp báo cáo',
+    `period_id` INT UNSIGNED NOT NULL COMMENT 'ID đợt thực tập',
+    `title` VARCHAR(255) NOT NULL COMMENT 'Tiêu đề báo cáo nộp',
+    `current_version` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Phiên bản nộp hiện tại',
+    `status` ENUM('draft', 'submitted', 'reviewing', 'approved', 'rejected', 'resubmit_required') NOT NULL DEFAULT 'submitted' COMMENT 'Trạng thái duyệt báo cáo',
+    `grade` DECIMAL(4,2) NULL COMMENT 'Điểm đánh giá (thang 10 nếu có)',
+    `submitted_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Thời điểm nộp phiên bản mới nhất',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
--- Đề tài 6: Đồ án - ĐÃ DUYỆT (approved)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DA-2026-001',
-    'Hệ thống Phát hiện và Cảnh báo Gian lận trong Thi Trực tuyến sử dụng Thị giác Máy tính',
-    'Nghiên cứu ứng dụng thuật toán phát hiện khuôn mặt, hướng nhìn mắt và nhận dạng người lạ trong camera nhằm hỗ trợ giám sát phòng thi trực tuyến tự động.',
-    'graduation_project',
-    p.id,
-    u.id,
-    2,
-    'approved',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-001');
+    CONSTRAINT `fk_reports_milestone` FOREIGN KEY (`milestone_id`)
+        REFERENCES `milestones` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_reports_assignment` FOREIGN KEY (`assignment_id`)
+        REFERENCES `topic_assignments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_reports_student` FOREIGN KEY (`student_id`)
+        REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_reports_period` FOREIGN KEY (`period_id`)
+        REFERENCES `internship_periods` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
 
--- Đề tài 7: Đồ án - ĐÃ DUYỆT (approved)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DA-2026-002',
-    'Nghiên cứu Thuật toán Phân cụm và Đề xuất Lộ trình Học tập Cá nhân hóa',
-    'Phân tích dữ liệu học tập của sinh viên qua các học kỳ, ứng dụng thuật toán K-Means và lọc cộng tác (Collaborative Filtering) để định hướng môn học tự chọn.',
-    'graduation_project',
-    p.id,
-    u.id,
-    1,
-    'approved',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-002');
+    UNIQUE KEY `uq_student_milestone` (`student_id`, `milestone_id`),
+    INDEX `idx_reports_assignment` (`assignment_id`),
+    INDEX `idx_reports_milestone` (`milestone_id`),
+    INDEX `idx_reports_status` (`status`),
+    INDEX `idx_reports_period` (`period_id`),
+    INDEX `idx_reports_submitted_at` (`submitted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bảng quản lý báo cáo thực tập theo mốc tiến độ';
 
--- Đề tài 8: Đồ án - CHỜ DUYỆT (pending)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DA-2026-003',
-    'Xây dựng Nền tảng IoT Giám sát Chất lượng Nước nuôi Thủy sản vùng Ven biển',
-    'Thiết kế mạch vi điều khiển kết nối cảm biến đo độ mặn, pH, nhiệt độ và oxy hòa tan; truyền dữ liệu qua giao thức MQTT lên Cloud để theo dõi và cảnh báo.',
-    'graduation_project',
-    p.id,
-    u.id,
-    2,
-    'pending',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-003');
+-- ------------------------------------------------------------------------------
+-- 4. BẢNG `report_submissions`: Lưu lịch sử các lần nộp và nộp lại báo cáo
+-- Không ghi đè mất dữ liệu của lần nộp trước
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `report_submissions` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `report_id` INT UNSIGNED NOT NULL COMMENT 'ID báo cáo chính',
+    `version` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Lần nộp thứ mấy (v1, v2, v3...)',
+    `file_name` VARCHAR(255) NOT NULL COMMENT 'Tên file gốc do SV tải lên',
+    `file_path` VARCHAR(255) NOT NULL COMMENT 'Đường dẫn lưu file trên máy chủ',
+    `file_size` INT UNSIGNED NOT NULL COMMENT 'Dung lượng file tính bằng bytes',
+    `file_mime` VARCHAR(100) NOT NULL COMMENT 'Định dạng MIME (vd: application/pdf)',
+    `file_ext` VARCHAR(20) NOT NULL COMMENT 'Phần mở rộng file (pdf, doc, docx, zip)',
+    `student_note` TEXT NULL COMMENT 'Ghi chú / tóm tắt chỉnh sửa của SV',
+    `is_late` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1: Nộp muộn sau hạn chót, 0: Nộp đúng hạn',
+    `submitted_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Thời điểm tải lên lần nộp này',
 
--- Đề tài 9: Đồ án - BẢN NHÁP (draft)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DA-2026-004',
-    'Ứng dụng Công nghệ Blockchain trong Quản lý và Xác thực Văn bằng Chứng chỉ',
-    'Triển khai Smart Contract trên mạng thử nghiệm để lưu trữ mã băm (hash) của văn bằng tốt nghiệp, cung cấp cổng tra cứu công khai ngăn ngừa làm giả bằng cấp.',
-    'graduation_project',
-    p.id,
-    u.id,
-    2,
-    'draft',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-004');
+    CONSTRAINT `fk_submissions_report` FOREIGN KEY (`report_id`)
+        REFERENCES `internship_reports` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
 
--- Đề tài 10: Đồ án - TỪ CHỐI (rejected)
-INSERT INTO `topics` (`code`, `name`, `description`, `type`, `period_id`, `proposer_id`, `max_students`, `status`, `created_at`, `updated_at`)
-SELECT 
-    'DA-2026-005',
-    'Phát triển Trợ lý ảo AI Hỗ trợ Tư vấn Tuyển sinh và Hướng nghiệp Sinh viên',
-    'Tích hợp mô hình ngôn ngữ lớn (LLM) với kỹ thuật Retrieval-Augmented Generation (RAG) trên tập dữ liệu đề án tuyển sinh để giải đáp thắc mắc tự động 24/7.',
-    'graduation_project',
-    p.id,
-    u.id,
-    1,
-    'rejected',
-    NOW(),
-    NOW()
-FROM `internship_periods` p
-CROSS JOIN `users` u
-WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-005');
+    UNIQUE KEY `uq_report_version` (`report_id`, `version`),
+    INDEX `idx_submissions_report` (`report_id`),
+    INDEX `idx_submissions_submitted_at` (`submitted_at`),
+    INDEX `idx_submissions_is_late` (`is_late`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bảng lịch sử các lần nộp tệp báo cáo';
 
--- 6. NẠP DỮ LIỆU MẪU LỊCH SỬ XÉT DUYỆT (topic_approvals)
--- Ghi nhận lịch sử cho đề tài đã duyệt DT-2026-001
-INSERT INTO `topic_approvals` (`topic_id`, `reviewer_id`, `decision`, `comments`, `created_at`)
-SELECT t.id, u.id, 'approved', 'Đề tài có tính thực tiễn cao, nội dung phù hợp với định hướng doanh nghiệp.', NOW()
-FROM `topics` t
-CROSS JOIN `users` u
-WHERE t.code = 'DT-2026-001'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topic_approvals` WHERE `topic_id` = t.id AND `reviewer_id` = u.id AND `decision` = 'approved');
+-- ------------------------------------------------------------------------------
+-- 5. BẢNG `report_reviews`: Lưu nhận xét, kết quả duyệt và yêu cầu chỉnh sửa
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `report_reviews` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `report_id` INT UNSIGNED NOT NULL COMMENT 'ID báo cáo được đánh giá',
+    `submission_id` INT UNSIGNED NULL COMMENT 'Lần nộp cụ thể được nhận xét (nếu có)',
+    `reviewer_id` INT UNSIGNED NOT NULL COMMENT 'ID người nhận xét (GVHD hoặc cán bộ DN)',
+    `decision` ENUM('approved', 'rejected', 'resubmit_required', 'comment_only') NOT NULL DEFAULT 'comment_only' COMMENT 'Quyết định duyệt',
+    `comments` TEXT NOT NULL COMMENT 'Nội dung nhận xét, góp ý chi tiết',
+    `edit_requirements` TEXT NULL COMMENT 'Yêu cầu sinh viên chỉnh sửa bổ sung (khi resubmit_required)',
+    `score` DECIMAL(4,2) NULL COMMENT 'Điểm đánh giá cho lần nộp này (nếu có)',
+    `reviewed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Thời điểm hoàn thành nhận xét',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
--- Ghi nhận lịch sử cho đề tài bị từ chối DT-2026-005
-INSERT INTO `topic_approvals` (`topic_id`, `reviewer_id`, `decision`, `comments`, `created_at`)
-SELECT t.id, u.id, 'rejected', 'Độ phức tạp chưa đáp ứng yêu cầu thực tập tốt nghiệp chuyên ngành CNTT, đề nghị bổ sung phần phân tích nghiệp vụ.', NOW()
-FROM `topics` t
-CROSS JOIN `users` u
-WHERE t.code = 'DT-2026-005'
-  AND u.username = 'admin'
-  AND NOT EXISTS (SELECT 1 FROM `topic_approvals` WHERE `topic_id` = t.id AND `reviewer_id` = u.id AND `decision` = 'rejected');
+    CONSTRAINT `fk_reviews_report` FOREIGN KEY (`report_id`)
+        REFERENCES `internship_reports` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_reviews_submission` FOREIGN KEY (`submission_id`)
+        REFERENCES `report_submissions` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT `fk_reviews_reviewer` FOREIGN KEY (`reviewer_id`)
+        REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
 
--- 7. NẠP DỮ LIỆU MẪU NGUYỆN VỌNG SINH VIÊN (topic_wishes)
--- Sinh viên sv001 đăng ký nguyện vọng 1 cho đề tài DT-2026-001
-INSERT INTO `topic_wishes` (`student_id`, `topic_id`, `period_id`, `priority`, `status`, `note`, `created_at`, `updated_at`)
-SELECT u.id, t.id, p.id, 1, 'pending', 'Em mong muốn được rèn luyện kỹ năng phát triển ứng dụng bán hàng tích hợp AI.', NOW(), NOW()
-FROM `users` u
-CROSS JOIN `topics` t
-CROSS JOIN `internship_periods` p
-WHERE u.username = 'sv001'
-  AND t.code = 'DT-2026-001'
-  AND p.code = 'HK1-2026-TT'
-  AND NOT EXISTS (
-      SELECT 1 FROM `topic_wishes` 
-      WHERE `student_id` = u.id AND `period_id` = p.id AND `priority` = 1
-  );
+    INDEX `idx_reviews_report` (`report_id`),
+    INDEX `idx_reviews_submission` (`submission_id`),
+    INDEX `idx_reviews_reviewer` (`reviewer_id`),
+    INDEX `idx_reviews_decision` (`decision`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bảng lưu nhận xét, đánh giá và yêu cầu chỉnh sửa báo cáo';
 
--- Sinh viên sv001 đăng ký nguyện vọng 2 cho đề tài DT-2026-002
-INSERT INTO `topic_wishes` (`student_id`, `topic_id`, `period_id`, `priority`, `status`, `note`, `created_at`, `updated_at`)
-SELECT u.id, t.id, p.id, 2, 'pending', 'Nguyện vọng phụ phù hợp với sở thích về điện toán đám mây.', NOW(), NOW()
-FROM `users` u
-CROSS JOIN `topics` t
-CROSS JOIN `internship_periods` p
-WHERE u.username = 'sv001'
-  AND t.code = 'DT-2026-002'
-  AND p.code = 'HK1-2026-TT'
-  AND NOT EXISTS (
-      SELECT 1 FROM `topic_wishes` 
-      WHERE `student_id` = u.id AND `period_id` = p.id AND `priority` = 2
-  );
+
+
+CREATE TABLE IF NOT EXISTS assignment_reviewers (
+    assignment_id INT UNSIGNED PRIMARY KEY,
+    lecturer_id INT UNSIGNED NOT NULL,
+    FOREIGN KEY (assignment_id) REFERENCES topic_assignments(id) ON DELETE CASCADE,
+    FOREIGN KEY (lecturer_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

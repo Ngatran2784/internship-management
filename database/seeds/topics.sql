@@ -8,7 +8,7 @@
 -- 1. Cơ sở dữ liệu `internship_management` đã được tạo và kích hoạt.
 -- 2. Đã nhập schema nền tảng (`database/schema.sql`).
 -- 3. Đã chạy migration tạo bảng đề tài (`database/migrations/create_topics_table.sql`).
--- 4. Đã có dữ liệu đợt (`HK1-2026-TT`, `HK2-2026-DA`) và tài khoản người dùng (`admin`).
+-- 4. Đã có dữ liệu đợt (`HK1-2026-TT`, `HK2-2026-DA`) và tài khoản giảng viên (`admin`).
 --    (Có thể nạp nhanh qua lệnh: `php tests/seed_dev.php`).
 -- ==============================================================================
 -- NGUYÊN TẮC AN TOÀN VÀ IDEMPOTENT:
@@ -41,7 +41,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-001');
 
 -- Đề tài 2: Trạng thái ĐÃ DUYỆT (approved)
@@ -60,7 +60,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-002');
 
 -- Đề tài 3: Trạng thái CHỜ DUYỆT (pending)
@@ -79,7 +79,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-003');
 
 -- Đề tài 4: Trạng thái BẢN NHÁP (draft)
@@ -98,7 +98,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-004');
 
 -- Đề tài 5: Trạng thái TỪ CHỐI (rejected)
@@ -117,7 +117,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK1-2026-TT'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DT-2026-005');
 
 -- ------------------------------------------------------------------------------
@@ -140,7 +140,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-001');
 
 -- Đề tài 7: Trạng thái ĐÃ DUYỆT (approved)
@@ -159,7 +159,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-002');
 
 -- Đề tài 8: Trạng thái CHỜ DUYỆT (pending)
@@ -178,7 +178,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-003');
 
 -- Đề tài 9: Trạng thái BẢN NHÁP (draft)
@@ -197,7 +197,7 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-004');
 
 -- Đề tài 10: Trạng thái TỪ CHỐI (rejected)
@@ -216,5 +216,5 @@ SELECT
 FROM `internship_periods` p
 CROSS JOIN `users` u
 WHERE p.code = 'HK2-2026-DA'
-  AND u.username = 'admin'
+  AND u.username = 'gv001'
   AND NOT EXISTS (SELECT 1 FROM `topics` WHERE `code` = 'DA-2026-005');

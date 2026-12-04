@@ -55,12 +55,12 @@ function assertTest(string $module, string $criterion, string $role, string $des
         'status'      => $status,
         'detail'      => $detail,
     ];
-    echo sprintf("[%s] %s | %s (%s): %s %s\n", 
-        $status, 
-        $module, 
-        $criterion, 
-        $role, 
-        $description, 
+    echo sprintf("[%s] %s | %s (%s): %s %s\n",
+        $status,
+        $module,
+        $criterion,
+        $role,
+        $description,
         $detail ? "($detail)" : ''
     );
 }
@@ -77,42 +77,42 @@ try {
     // PHÂN HỆ: XÁC THỰC, ĐĂNG NHẬP, ĐĂNG XUẤT, PHÂN QUYỀN RBAC
     // --------------------------------------------------------------------------
     echo "--- 1. Phân hệ Xác thực & Phân quyền Vai trò ---\n";
-    
+
     // 1. Đăng nhập đúng mật khẩu
     $adminUser = User::findByUsernameOrEmail('admin');
-    assertTest('Xác thực', 'Đăng nhập thành công', 'Quản trị viên', 
-        'Đăng nhập với username admin và mật khẩu đúng', 
+    assertTest('Xác thực', 'Đăng nhập thành công', 'Quản trị viên',
+        'Đăng nhập với username admin và mật khẩu đúng',
         $adminUser !== null && password_verify('Admin@123', $adminUser['password'])
     );
 
     // 2. Đăng nhập sai mật khẩu bị từ chối
-    assertTest('Xác thực', 'Chặn mật khẩu sai', 'Chung', 
-        'Từ chối đăng nhập khi mật khẩu không khớp', 
+    assertTest('Xác thực', 'Chặn mật khẩu sai', 'Chung',
+        'Từ chối đăng nhập khi mật khẩu không khớp',
         !password_verify('WrongPassword@999', $adminUser['password'])
     );
 
-    // 3. Phân quyền vai trò: 6 vai trò chính tồn tại đầy đủ
+    // 3. Phân quyền vai trò: 5 vai trò chính tồn tại đầy đủ
     $allRoles = Role::all();
     $roleNames = array_column($allRoles, 'name');
-    $requiredRoles = ['admin', 'training_dept', 'department_head', 'lecturer', 'student', 'enterprise'];
-    assertTest('Phân quyền', 'Đầy đủ 6 vai trò', 'Hệ thống', 
-        'Hệ thống định nghĩa đủ 6 vai trò chính', 
-        count(array_intersect($requiredRoles, $roleNames)) === 6
+    $requiredRoles = ['admin', 'department_head', 'lecturer', 'student', 'enterprise'];
+    assertTest('Phân quyền', 'Đầy đủ 5 vai trò', 'Hệ thống',
+        'Hệ thống định nghĩa đủ 5 vai trò chính',
+        count(array_intersect($requiredRoles, $roleNames)) === 5
     );
 
     // 4. Kiểm tra tài khoản đa vai trò (kiêm nhiệm)
     $tbmGv = User::findByUsernameOrEmail('tbm_gv');
     $tbmRoles = $tbmGv ? User::getRoles((int)$tbmGv['id']) : [];
-    assertTest('Phân quyền', 'Đa vai trò kiêm nhiệm', 'TBM kiêm GV', 
-        'Tài khoản tbm_gv có đồng thời vai trò department_head và lecturer', 
+    assertTest('Phân quyền', 'Đa vai trò kiêm nhiệm', 'TBM kiêm GV',
+        'Tài khoản tbm_gv có đồng thời vai trò department_head và lecturer',
         in_array('department_head', $tbmRoles, true) && in_array('lecturer', $tbmRoles, true)
     );
 
     // 5. Chặn truy cập trái quyền (Sinh viên không có quyền quản lý người dùng)
     $studentUser = User::findByUsernameOrEmail('sv001');
     $svRoles = $studentUser ? User::getRoles((int)$studentUser['id']) : [];
-    assertTest('Phân quyền', 'Chặn truy cập trái quyền', 'Sinh viên', 
-        'Sinh viên không có quyền admin và không được vào /users', 
+    assertTest('Phân quyền', 'Chặn truy cập trái quyền', 'Sinh viên',
+        'Sinh viên không có quyền admin và không được vào /users',
         !in_array('admin', $svRoles, true)
     );
 
@@ -132,8 +132,8 @@ try {
     $roleStudent = Role::findByName('student');
     User::assignRoles($newUserId, [(int)$roleStudent['id']]);
     $assignedRoles = User::getRoles($newUserId);
-    assertTest('Quản lý User', 'Tạo tài khoản & gán vai trò', 'Quản trị viên', 
-        'Tạo tài khoản sinh viên mới và gán vai trò student thành công', 
+    assertTest('Quản lý User', 'Tạo tài khoản & gán vai trò', 'Quản trị viên',
+        'Tạo tài khoản sinh viên mới và gán vai trò student thành công',
         $newUserId > 0 && count($assignedRoles) === 1 && $assignedRoles[0] === 'student'
     );
 
@@ -142,8 +142,8 @@ try {
     $lockedUser = User::findById($newUserId);
     User::updateStatus($newUserId, 1);
     $unlockedUser = User::findById($newUserId);
-    assertTest('Quản lý User', 'Khóa / Mở khóa tài khoản', 'Quản trị viên', 
-        'Cập nhật trạng thái khóa (0) và mở khóa (1) hoạt động chính xác', 
+    assertTest('Quản lý User', 'Khóa / Mở khóa tài khoản', 'Quản trị viên',
+        'Cập nhật trạng thái khóa (0) và mở khóa (1) hoạt động chính xác',
         (int)$lockedUser['status'] === 0 && (int)$unlockedUser['status'] === 1
     );
 
@@ -159,15 +159,15 @@ try {
         'description' => 'Đợt kiểm thử tích hợp toàn diện',
     ]);
     $period = InternshipPeriod::findById($periodId);
-    assertTest('Quản lý Đợt', 'Quản lý đợt (Tạo & Mở)', 'Phòng Đào tạo', 
-        'Tạo đợt thực tập mới với trạng thái ACTIVE thành công', 
+    assertTest('Quản lý Đợt', 'Quản lý đợt (Tạo & Mở)', 'Quản trị viên',
+        'Tạo đợt thực tập mới với trạng thái ACTIVE thành công',
         $period !== null && $period['status'] === 'active'
     );
 
     // 4. Sinh viên xem được đợt đang mở và thời hạn đăng ký
     $isOpen = TopicWish::isPeriodOpenForRegistration($periodId);
-    assertTest('Quản lý Đợt', 'Sinh viên xem đợt đang mở', 'Sinh viên', 
-        'Sinh viên tra cứu thấy đợt đang mở kèm thời hạn bắt đầu/kết thúc hợp lệ', 
+    assertTest('Quản lý Đợt', 'Sinh viên xem đợt đang mở', 'Sinh viên',
+        'Sinh viên tra cứu thấy đợt đang mở kèm thời hạn bắt đầu/kết thúc hợp lệ',
         $isOpen
     );
 
@@ -190,8 +190,8 @@ try {
     ]);
     TopicApproval::submit($topic1Id);
     $t1 = Topic::findById($topic1Id);
-    assertTest('Đề tài', 'Giảng viên đề xuất đề tài', 'Giảng viên', 
-        'Giảng viên tạo đề tài và gửi duyệt thành công (chuyển sang pending)', 
+    assertTest('Đề tài', 'Giảng viên đề xuất đề tài', 'Giảng viên',
+        'Giảng viên tạo đề tài và gửi duyệt thành công (chuyển sang pending)',
         $topic1Id > 0 && $t1['status'] === 'pending'
     );
 
@@ -199,8 +199,8 @@ try {
     $tbmUser = User::findByUsernameOrEmail('tbm001');
     TopicApproval::review($topic1Id, (int)$tbmUser['id'], 'approved', 'Đề tài đạt chuẩn bộ môn');
     $t1Approved = Topic::findById($topic1Id);
-    assertTest('Xét duyệt', 'Trưởng bộ môn phê duyệt', 'Trưởng bộ môn', 
-        'Trưởng bộ môn duyệt đề tài (chuyển sang approved và ghi nhận lịch sử)', 
+    assertTest('Xét duyệt', 'Trưởng bộ môn phê duyệt', 'Trưởng bộ môn',
+        'Trưởng bộ môn duyệt đề tài (chuyển sang approved và ghi nhận lịch sử)',
         $t1Approved['status'] === 'approved'
     );
 
@@ -219,8 +219,8 @@ try {
     TopicApproval::submit($topic2Id);
     TopicApproval::review($topic2Id, (int)$tbmUser['id'], 'approved', 'Đồng ý tiếp nhận');
     $t2Approved = Topic::findById($topic2Id);
-    assertTest('Đề tài DN', 'Doanh nghiệp đề xuất đề tài', 'Doanh nghiệp', 
-        'Đề tài thực tập doanh nghiệp được đề xuất và phê duyệt thành công', 
+    assertTest('Đề tài DN', 'Doanh nghiệp đề xuất đề tài', 'Doanh nghiệp',
+        'Đề tài thực tập doanh nghiệp được đề xuất và phê duyệt thành công',
         $topic2Id > 0 && $t2Approved['status'] === 'approved'
     );
 
@@ -232,8 +232,8 @@ try {
     ];
     $savedWishes = TopicWish::saveWishes((int)$sv1['id'], $periodId, $wishesInput);
     $svWishes = TopicWish::getByStudentAndPeriod((int)$sv1['id'], $periodId);
-    assertTest('Nguyện vọng', 'Sinh viên đăng ký nguyện vọng', 'Sinh viên', 
-        'Sinh viên đăng ký thành công 2 nguyện vọng NV1 và NV2 theo thứ tự ưu tiên', 
+    assertTest('Nguyện vọng', 'Sinh viên đăng ký nguyện vọng', 'Sinh viên',
+        'Sinh viên đăng ký thành công 2 nguyện vọng NV1 và NV2 theo thứ tự ưu tiên',
         !empty($savedWishes) && count($svWishes) === 2 && (int)$svWishes[0]['priority'] === 1 && (int)$svWishes[1]['priority'] === 2
     );
 
@@ -248,66 +248,66 @@ try {
         'assigned_by' => (int)$adminUser['id'],
         'dry_run'     => false,
     ]);
-    assertTest('Phân công', 'Thuật toán đối sánh tự động', 'Hệ thống', 
-        'Chạy thuật toán đối sánh tự động thành công, lưu bản dự thảo (draft)', 
+    assertTest('Phân công', 'Thuật toán đối sánh tự động', 'Hệ thống',
+        'Chạy thuật toán đối sánh tự động thành công, lưu bản dự thảo (draft)',
         $matchResult['total_assigned'] >= 1
     );
 
     // 2. Phân công thủ công (Manual Assign)
-    $pdtUser = User::findByUsernameOrEmail('pdt001');
+    $pdtUser = User::findByUsernameOrEmail('tbm001');
     $manualAssignId = TopicAssignment::assignManual(
         $periodId,
         $newUserId,
         $topic1Id,
         (int)$gvUser['id'],
         (int)$pdtUser['id'],
-        'Phân công thủ công bởi Phòng Đào tạo'
+        'Phân công thủ công bởi Trưởng bộ môn'
     );
-    assertTest('Phân công', 'Phân công thủ công', 'Phòng Đào tạo / TBM', 
-        'Cán bộ quản lý thực hiện phân công thủ công sinh viên vào đề tài thành công', 
+    assertTest('Phân công', 'Phân công thủ công', 'Trưởng bộ môn / TBM',
+        'Cán bộ quản lý thực hiện phân công thủ công sinh viên vào đề tài thành công',
         $manualAssignId > 0
     );
 
     // 3. Bảo mật: Khi còn ở trạng thái DRAFT, Sinh viên chưa thể xem kết quả
     $studentDraftResult = TopicAssignment::getByStudent((int)$sv1['id'], $periodId, true);
-    assertTest('Bảo mật', 'Bảo mật kết quả dự thảo', 'Sinh viên', 
-        'Sinh viên KHÔNG thể xem kết quả khi còn ở trạng thái dự thảo (draft)', 
+    assertTest('Bảo mật', 'Bảo mật kết quả dự thảo', 'Sinh viên',
+        'Sinh viên KHÔNG thể xem kết quả khi còn ở trạng thái dự thảo (draft)',
         $studentDraftResult === null
     );
 
     // 4. Công bố kết quả trên giao diện
     $publishedCount = TopicAssignment::publishPeriodAssignments($periodId, (int)$pdtUser['id']);
     $isPublished = TopicAssignment::hasPublishedAssignments($periodId);
-    assertTest('Công bố', 'Công bố kết quả phân công', 'Phòng Đào tạo', 
-        'Phòng Đào tạo công bố kết quả phân công chính thức cho toàn đợt', 
+    assertTest('Công bố', 'Công bố kết quả phân công', 'Trưởng bộ môn',
+        'Trưởng bộ môn công bố kết quả phân công chính thức cho toàn đợt',
         $publishedCount >= 1 && $isPublished
     );
 
     // 5. Sinh viên xem được kết quả chính thức của mình sau khi công bố
     $studentPubResult = TopicAssignment::getByStudent((int)$sv1['id'], $periodId, true);
-    assertTest('Kết quả SV', 'Sinh viên xem kết quả chính thức', 'Sinh viên', 
-        'Sinh viên tra cứu thấy đề tài chính thức và GV hướng dẫn sau khi công bố', 
+    assertTest('Kết quả SV', 'Sinh viên xem kết quả chính thức', 'Sinh viên',
+        'Sinh viên tra cứu thấy đề tài chính thức và GV hướng dẫn sau khi công bố',
         $studentPubResult !== null && !empty($studentPubResult['topic_name']) && !empty($studentPubResult['lecturer_name'])
     );
 
     // 6. Giảng viên xem danh sách sinh viên được phân công
     $gvStudents = TopicAssignment::getByLecturer((int)$gvUser['id'], $periodId, false);
-    assertTest('Kết quả GV', 'Giảng viên xem sinh viên hướng dẫn', 'Giảng viên', 
-        'Giảng viên xem đúng danh sách sinh viên được phân công vào đề tài của mình', 
+    assertTest('Kết quả GV', 'Giảng viên xem sinh viên hướng dẫn', 'Giảng viên',
+        'Giảng viên xem đúng danh sách sinh viên được phân công vào đề tài của mình',
         count($gvStudents) >= 1 && (int)$gvStudents[0]['lecturer_id'] === (int)$gvUser['id']
     );
 
     // 7. Doanh nghiệp xem danh sách sinh viên thực tập được giao
     $dnStudents = TopicAssignment::getByEnterprise((int)$dnUser['id'], $periodId, false);
-    assertTest('Kết quả DN', 'Doanh nghiệp xem SV thực tập tiếp nhận', 'Doanh nghiệp', 
-        'Doanh nghiệp tra cứu danh sách sinh viên được giao về công ty thực tập', 
+    assertTest('Kết quả DN', 'Doanh nghiệp xem SV thực tập tiếp nhận', 'Doanh nghiệp',
+        'Doanh nghiệp tra cứu danh sách sinh viên được giao về công ty thực tập',
         is_array($dnStudents)
     );
 
     // 8. Hủy / Điều chỉnh phân công
     $cancelOk = TopicAssignment::cancelAssignment($manualAssignId, 'Hủy để điều chỉnh nguyện vọng');
-    assertTest('Điều chỉnh', 'Điều chỉnh / Hủy phân công', 'Phòng Đào tạo / TBM', 
-        'Hủy hoặc điều chỉnh phân công của một sinh viên thành công', 
+    assertTest('Điều chỉnh', 'Điều chỉnh / Hủy phân công', 'Trưởng bộ môn / TBM',
+        'Hủy hoặc điều chỉnh phân công của một sinh viên thành công',
         $cancelOk
     );
 

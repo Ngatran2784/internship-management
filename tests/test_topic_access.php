@@ -31,15 +31,14 @@ function assertTopicAccess(string $name, bool $condition): void
     }
 }
 
-$draft = ['status' => Topic::STATUS_DRAFT, 'proposer_id' => 7, 'period_status' => 'active'];
-$approved = ['status' => Topic::STATUS_APPROVED, 'proposer_id' => 8, 'period_status' => 'active'];
+$draft = ['status' => Topic::STATUS_DRAFT, 'proposer_id' => 7, 'period_status' => 'active', 'type' => Topic::TYPE_INTERNSHIP];
+$approved = ['status' => Topic::STATUS_APPROVED, 'proposer_id' => 8, 'period_status' => 'active', 'type' => Topic::TYPE_INTERNSHIP];
 $approvedClosed = ['status' => Topic::STATUS_APPROVED, 'proposer_id' => 8, 'period_status' => 'closed'];
 
 assertTopicAccess('Admin xem được đề tài nháp của người khác', Topic::canView($draft, 9, ['admin']));
-assertTopicAccess('Phòng đào tạo xem được đề tài nháp của người khác', Topic::canView($draft, 9, ['training_dept']));
 assertTopicAccess('Trưởng bộ môn xem được đề tài đã duyệt', Topic::canView($approved, 9, ['department_head']));
 assertTopicAccess('Giảng viên xem được đề tài đã duyệt', Topic::canView($approved, 9, ['lecturer']));
-assertTopicAccess('Doanh nghiệp xem được đề tài đã duyệt', Topic::canView($approved, 9, ['enterprise']));
+assertTopicAccess('Đại diện doanh nghiệp xem đề tài của mình', Topic::canView($approved, 8, ['enterprise']));
 assertTopicAccess('Người đề xuất xem được bản nháp của mình', Topic::canView($draft, 7, ['lecturer']));
 assertTopicAccess('Giảng viên không xem được bản nháp của người khác', !Topic::canView($draft, 9, ['lecturer']));
 assertTopicAccess('Sinh viên xem được đề tài đã duyệt thuộc đợt đang mở', Topic::canView($approved, 9, ['student']));

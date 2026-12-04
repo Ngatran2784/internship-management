@@ -1,7 +1,7 @@
 <?php
-$pageTitle = 'Sinh viên hướng dẫn';
-$pageHeading = 'Sinh viên hướng dẫn';
-$pageDescription = 'DANH SÁCH SINH VIÊN ĐƯỢC PHÂN CÔNG HƯỚNG DẪN';
+$pageTitle = 'Sinh viên hướng dẫn và phản biện';
+$pageHeading = 'Sinh viên hướng dẫn và phản biện';
+$pageDescription = 'DANH SÁCH SINH VIÊN ĐƯỢC PHÂN CÔNG HƯỚNG DẪN VÀ PHẢN BIỆN';
 $activePage = 'supervisor-students';
 $hidePageHeader = true;
 require dirname(__DIR__) . '/layouts/header.php';
@@ -11,16 +11,9 @@ $escape = static fn(mixed $value): string => htmlspecialchars(
     ENT_QUOTES,
     'UTF-8'
 );
-$hasStudentData = is_array($students ?? null);
 $students = is_array($students ?? null) ? $students : [];
 $periods = is_array($periods ?? null) ? $periods : [];
-$lecturerId = (int)($_SESSION['user_id'] ?? 0);
-$students = array_values(array_filter(
-    $students,
-    static fn(array $student): bool => $lecturerId > 0
-        && (int)($student['lecturer_id'] ?? 0) === $lecturerId
-));
-$selectedPeriod = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
+$selectedPeriod = (int)($selectedPeriod ?? 0);
 $keyword = is_string($_GET['keyword'] ?? null) ? trim($_GET['keyword']) : '';
 $periodById = [];
 foreach ($periods as $period) {
@@ -29,15 +22,12 @@ foreach ($periods as $period) {
 ?>
 <div class="container-xl assignment-page">
     <div class="mb-4">
-        <h2 class="h3 mb-1">Sinh viên hướng dẫn</h2>
+        <h2 class="h3 mb-1">Sinh viên hướng dẫn và phản biện</h2>
         <p class="text-secondary mb-0">Chỉ hiển thị sinh viên được phân công cho tài khoản giảng viên hiện tại.</p>
     </div>
 
     <?php if (!empty($error)): ?>
         <div class="alert alert-danger" role="alert"><?= $escape($error) ?></div>
-    <?php endif; ?>
-    <?php if (!$hasStudentData): ?>
-        <div class="alert alert-info" role="note">Backend chưa cung cấp dữ liệu sinh viên hướng dẫn cho trang này.</div>
     <?php endif; ?>
 
     <div class="card mb-4">
@@ -51,7 +41,6 @@ foreach ($periods as $period) {
                 <div class="assignment-filter-field assignment-filter-period">
                     <label class="form-label" for="supervisor-student-period">Đợt thực tập / đồ án</label>
                     <select class="form-select" name="period_id" id="supervisor-student-period">
-                        <option value="">Tất cả đợt</option>
                         <?php foreach ($periods as $period): ?>
                             <?php $periodId = (int)($period['id'] ?? 0); ?>
                             <option value="<?= $periodId ?>" <?= $selectedPeriod === $periodId ? 'selected' : '' ?>>
@@ -78,6 +67,7 @@ foreach ($periods as $period) {
                         <th>Họ và tên</th>
                         <th>Đề tài</th>
                         <th>Đợt</th>
+                        <th>Nhiệm vụ</th>
                         <th>Trạng thái</th>
                     </tr>
                 </thead>
@@ -108,7 +98,13 @@ foreach ($periods as $period) {
                         ?>
                         <tr>
                             <td class="text-nowrap fw-semibold"><?= $escape($student['student_code'] ?? '') ?></td>
-                            <td><?= $escape($student['student_name'] ?? '') ?></td>
+                            <td>
+                                <?php if (($student['status'] ?? '') === 'published'): ?>
+                                    <a href="<?= $escape($baseUrl) ?>/assignments/progress?period_id=<?= (int)$student['period_id'] ?>&amp;student_id=<?= (int)$student['student_id'] ?>"><?= $escape($student['student_name'] ?? '') ?></a>
+                                <?php else: ?>
+                                    <?= $escape($student['student_name'] ?? '') ?>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <div class="fw-semibold"><?= $escape($student['topic_name'] ?? '') ?></div>
                                 <div class="text-secondary small"><?= $escape($student['topic_code'] ?? '') ?></div>
@@ -117,6 +113,7 @@ foreach ($periods as $period) {
                                 <div><?= $escape($student['period_name'] ?? $period['name'] ?? '') ?></div>
                                 <div class="text-secondary small"><?= $escape($student['period_code'] ?? $period['code'] ?? '') ?></div>
                             </td>
+                            <td><?= !empty($student['is_supervisor']) ? 'Hướng dẫn' : 'Phản biện' ?></td>
                             <td>
                                 <span class="badge <?= $escape($statusBadges[$status] ?? 'bg-secondary-lt text-secondary') ?>">
                                     <?= $escape($statusLabels[$status] ?? $status) ?>
@@ -126,10 +123,10 @@ foreach ($periods as $period) {
                     <?php endforeach; ?>
                     <?php if ($visibleCount === 0): ?>
                         <tr>
-                            <td colspan="5" class="text-center text-secondary py-4">
+                            <td colspan="6" class="text-center text-secondary py-4">
                                 <?= $students
                                     ? 'Không có sinh viên phù hợp bộ lọc trong danh sách được phân công cho bạn.'
-                                    : 'Chưa có dữ liệu sinh viên hướng dẫn hoặc Backend chưa kết nối trang này.' ?>
+                                    : 'Chưa có sinh viên được phân công.' ?>
                             </td>
                         </tr>
                     <?php endif; ?>

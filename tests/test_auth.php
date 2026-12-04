@@ -164,7 +164,7 @@ try {
     t('Không token, không Origin/Referer: bị từ chối', AuthController::verifyCsrf() === false);
     $_SERVER['HTTP_HOST'] = 'localhost';
     $_SERVER['HTTP_ORIGIN'] = 'http://localhost';
-    t('Không token nhưng Origin cùng host: chấp nhận (tạm thời)', AuthController::verifyCsrf() === true);
+    t('Không token, Origin cùng host: bị từ chối', AuthController::verifyCsrf() === false);
     $_SERVER['HTTP_ORIGIN'] = 'http://evil.example';
     t('Không token, Origin khác host: bị từ chối', AuthController::verifyCsrf() === false);
 } catch (Throwable $e) {

@@ -12,6 +12,12 @@
 SET NAMES utf8mb4;
 SET CHARACTER SET utf8mb4;
 
--- Thêm cột avatar_path nếu chưa tồn tại
-ALTER TABLE `users` 
-    ADD COLUMN `avatar_path` VARCHAR(255) NULL DEFAULT NULL COMMENT 'Đường dẫn ảnh đại diện người dùng' AFTER `phone`;
+SET @avatar_ddl = IF(
+    EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'avatar_path'),
+    'SELECT 1',
+    'ALTER TABLE users ADD COLUMN avatar_path VARCHAR(255) NULL DEFAULT NULL AFTER phone'
+);
+PREPARE avatar_stmt FROM @avatar_ddl;
+EXECUTE avatar_stmt;
+DEALLOCATE PREPARE avatar_stmt;

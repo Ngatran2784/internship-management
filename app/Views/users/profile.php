@@ -15,16 +15,14 @@ $error   = $error   ?? null;
 
 $roleLabels = [
     'admin'           => 'Quản trị viên',
-    'training_dept'   => 'Phòng đào tạo',
     'department_head' => 'Trưởng bộ môn',
     'lecturer'        => 'Giảng viên',
     'student'         => 'Sinh viên',
-    'enterprise'      => 'Doanh nghiệp',
+    'enterprise'      => 'Đại diện doanh nghiệp',
 ];
 
 $roleBadgeClass = [
     'admin'           => 'bg-primary text-white',
-    'training_dept'   => 'bg-purple',
     'department_head' => 'bg-orange',
     'lecturer'        => 'bg-blue',
     'student'         => 'bg-green',
