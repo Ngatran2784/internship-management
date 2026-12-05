@@ -60,6 +60,7 @@ use App\Controllers\TopicApprovalController;
 use App\Controllers\TopicWishController;
 use App\Controllers\ProjectMatchingController;
 use App\Controllers\TopicAssignmentController;
+use App\Controllers\RubricEvaluationController;
 use App\Controllers\MilestoneController;
 use App\Controllers\InternshipLogController;
 use App\Controllers\InternshipReportController;
@@ -174,6 +175,8 @@ $router->get('/assignments/supervisor-students', [TopicAssignmentController::cla
 $router->get('/assignments/enterprise-students', [TopicAssignmentController::class, 'enterpriseStudents']);
 $router->get('/assignments/my-result',           [TopicAssignmentController::class, 'myResult']);
 $router->get('/assignments/result',              [TopicAssignmentController::class, 'myResult']);
+$router->get('/rubrics/supervisor', [RubricEvaluationController::class, 'showSupervisor']);
+$router->post('/rubrics/supervisor', [RubricEvaluationController::class, 'saveSupervisor']);
 
 // --- Quản lý Mốc tiến độ (Milestones) ---
 $router->get('/milestones',                     [MilestoneController::class, 'index']);

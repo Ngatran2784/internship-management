@@ -141,7 +141,8 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                             <span class="bg-primary text-white avatar me-3"><i class="ti ti-users fs-2"></i></span>
                             <div>
                                 <div class="text-secondary small">Tổng tài khoản</div>
-                                <div class="h2 m-0"><?= number_format($adm['total_users']) ?></div>
+                                <div class="h2 m-0"><?= number_format($adm['total_users'])
+                                 ?></div>
                             </div>
                         </div>
                     </div>
