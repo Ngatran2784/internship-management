@@ -22,3 +22,5 @@ Quản trị viên tạo đợt → Giảng viên hoặc Đại diện doanh ngh
 - [Thiết kế dữ liệu](docs/DATABASE_DESIGN.md)
 - [Kiến trúc ứng dụng](docs/SYSTEM_ARCHITECTURE.md)
 - [Kiểm thử và kết quả](docs/TEST_CASES.md)
+- [Đăng ký và phân công đồ án tốt nghiệp](docs/PROJECT_MATCHING.md)
+- [Cài đặt hồ sơ nghiệp vụ và kịch bản trình bày](docs/ACADEMIC_WORKFLOW.md)

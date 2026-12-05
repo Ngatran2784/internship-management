@@ -261,6 +261,7 @@ class MilestoneController extends Controller
 
         try {
             $newId = Milestone::create($data);
+            \App\Models\AuditLog::admin('create', 'milestone', $newId);
             AuthController::setFlash('success', 'Tạo mốc tiến độ thành công!');
             
             if ($this->wantsJson()) {
@@ -340,7 +341,8 @@ class MilestoneController extends Controller
         ];
 
         try {
-            Milestone::update($id, $data);
+            $operationResult = Milestone::update($id, $data);
+            \App\Models\AuditLog::admin('update', 'milestone', $id, $operationResult);
             AuthController::setFlash('success', 'Cập nhật mốc tiến độ thành công!');
 
             if ($this->wantsJson()) {
@@ -386,7 +388,8 @@ class MilestoneController extends Controller
         $periodId = (int)$milestone['period_id'];
 
         try {
-            Milestone::delete($id);
+            $operationResult = Milestone::delete($id);
+            \App\Models\AuditLog::admin('delete', 'milestone', $id, $operationResult);
             AuthController::setFlash('success', "Đã xóa mốc tiến độ \"{$milestone['title']}\" thành công.");
 
             if ($this->wantsJson()) {

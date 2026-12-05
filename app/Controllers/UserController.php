@@ -67,7 +67,8 @@ class UserController extends Controller
         $data = $result['data'];
 
         try {
-            User::createWithRoles($data, $data['role_ids']);
+            $newId = User::createWithRoles($data, $data['role_ids']);
+            \App\Models\AuditLog::admin('create', 'user', $newId);
         } catch (\PDOException $e) {
             // Hai người cùng tạo một lúc: CSDL chặn trùng bằng ràng buộc UNIQUE
             if ((string)$e->getCode() === '23000') {
@@ -155,10 +156,12 @@ class UserController extends Controller
         }
 
         try {
-            User::update($id, $result['data']);
+            $operationResult = User::update($id, $result['data']);
+            \App\Models\AuditLog::admin('update', 'user', $id, $operationResult);
 
             if ($newRoleIds !== null) {
                 User::assignRoles($id, $newRoleIds);
+                \App\Models\AuditLog::admin('roles', 'user', $id);
 
                 // Cập nhật session roles nếu admin tự sửa chính mình
                 if ($id === (int)($_SESSION['user_id'] ?? 0)) {
@@ -205,7 +208,8 @@ class UserController extends Controller
             AuthController::go('/users');
         }
 
-        User::updateStatus((int)$user['id'], $status);
+        $operationResult = User::updateStatus((int)$user['id'], $status);
+        \App\Models\AuditLog::admin('status', 'user', (int)$user['id'], $operationResult);
 
         AuthController::setFlash('success', $status === 1 ? 'Đã mở khóa tài khoản.' : 'Đã khóa tài khoản.');
         AuthController::go('/users');
@@ -545,6 +549,7 @@ class UserController extends Controller
         }
 
         User::assignRoles($userId, $roleIds);
+        \App\Models\AuditLog::admin('roles', 'user', $userId);
 
         if ($userId === (int)$_SESSION['user_id']) {
             $_SESSION['roles'] = User::getRoles($userId);

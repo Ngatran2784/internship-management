@@ -14,11 +14,15 @@ $menu = [
     ['/assignments/enterprise-students', 'Sinh viên tại doanh nghiệp', 'ti-building', ['enterprise']],
     ['/wishes', 'Đăng ký nguyện vọng', 'ti-list-numbers', ['student']],
     ['/assignments/my-result', 'Kết quả phân công', 'ti-award', ['student']],
+    ['/project-matching', 'Đồ án tốt nghiệp', 'ti-school', ['student', 'lecturer', 'department_head', 'admin']],
     ['/milestones', 'Mốc tiến độ', 'ti-flag', ['admin', 'department_head', 'lecturer', 'enterprise', 'student']],
     ['/internship-logs', 'Nhật ký', 'ti-notebook', ['lecturer', 'enterprise', 'student']],
     ['/internship-reports', 'Báo cáo và đánh giá', 'ti-file-description', ['lecturer', 'enterprise', 'student']],
     ['/report-reviews', 'Nhận xét báo cáo', 'ti-message', ['lecturer', 'enterprise']],
 ];
+$menu[] = ['/admin/audit-logs', 'Nhật ký hệ thống', 'ti-history', ['admin']];
+$menu[] = ['/admin/settings', 'Cấu hình hệ thống', 'ti-settings', ['admin']];
+$siteName = $sidebarSiteName ?? 'QUẢN LÝ THỰC TẬP & ĐỒ ÁN';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $basePath = parse_url($baseUrl ?? '', PHP_URL_PATH) ?: '';
 if ($basePath && str_starts_with($path, $basePath . '/')) {
@@ -45,7 +49,7 @@ foreach ($visibleMenu as [$href]) {
                      width="44" height="44">
                 <span class="app-brand-title text-white text-truncate">
                     <span class="d-block fw-bold text-uppercase brand-text-school">TRƯỜNG ĐẠI HỌC VINH</span>
-                    <small class="brand-text-system d-block text-uppercase">QUẢN LÝ THỰC TẬP &amp; ĐỒ ÁN</small>
+                    <small class="brand-text-system d-block text-uppercase"><?= $escape($siteName) ?></small>
                 </span>
             </a>
         </div>
@@ -62,6 +66,9 @@ foreach ($visibleMenu as [$href]) {
                 <ul class="navbar-nav pt-lg-2">
 
                     <?php foreach ($visibleMenu as [$href, $label, $icon]): ?>
+                        <?php if ($href === '/admin/audit-logs'): ?>
+                            <li class="nav-item"><span class="nav-link-title d-block px-3 pt-3 pb-1 small">Quản trị hệ thống</span></li>
+                        <?php endif; ?>
                         <li class="nav-item">
                             <a class="nav-link<?= $active === $href ? ' active' : '' ?>" href="<?= $escape($baseUrl . $href) ?>" <?= $active === $href ? 'aria-current="page"' : '' ?>>
                                 <span class="nav-link-icon"><i class="ti <?= $escape($icon) ?> fs-2"></i></span>

@@ -116,7 +116,6 @@ CREATE TABLE IF NOT EXISTS `topics` (
 -- - matchings (Kết quả ghép cặp sinh viên - đề tài qua thuật toán Gale-Shapley/Hungaria)
 -- - milestones & progress_reports (Kế hoạch công việc, nhật ký thực tập, báo cáo đợt)
 -- - rubrics & evaluations (Thư viện tiêu chí rubric và bảng chấm điểm)
--- - audit_logs (Nhật ký lưu vết thao tác hệ thống)
 -- ==============================================================================
 
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
@@ -138,3 +137,142 @@ WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'student');
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
 SELECT 'enterprise', 'Đại diện doanh nghiệp', 'Cán bộ hướng dẫn và tiếp nhận thực tập tại doanh nghiệp', NOW(), NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `roles` WHERE `name` = 'enterprise');
+
+CREATE TABLE IF NOT EXISTS `topic_assignments` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT 'Khóa chính tự tăng',
+    `period_id` INT UNSIGNED NOT NULL COMMENT 'Đợt thực tập / đồ án (internship_periods.id)',
+    `student_id` INT UNSIGNED NOT NULL COMMENT 'Sinh viên được phân công (users.id)',
+    `topic_id` INT UNSIGNED NOT NULL COMMENT 'Đề tài được phân công (topics.id)',
+    `lecturer_id` INT UNSIGNED NOT NULL COMMENT 'Giảng viên hướng dẫn (users.id)',
+    `matched_wish_priority` TINYINT UNSIGNED NULL COMMENT 'Thứ tự nguyện vọng trúng tuyển: 1, 2, 3 hoặc NULL nếu phân công chỉ định/thủ công',
+    `assignment_method` ENUM('auto', 'manual') NOT NULL DEFAULT 'auto' COMMENT 'Phương thức phân công: auto (thuật toán tự động), manual (cán bộ phân công thủ công)',
+    `status` ENUM('draft', 'published', 'cancelled') NOT NULL DEFAULT 'draft' COMMENT 'Trạng thái phân công: draft (dự thảo), published (đã công bố), cancelled (hủy)',
+    `assigned_by` INT UNSIGNED NULL COMMENT 'Người thực hiện / duyệt phân công (users.id, NULL nếu tự động)',
+    `notes` VARCHAR(255) NULL COMMENT 'Ghi chú phân công / lý do điều chỉnh',
+    `assigned_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Thời điểm phân công',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Thời điểm cập nhật cuối',
+    UNIQUE KEY `uk_period_student` (`period_id`, `student_id`),
+    INDEX `idx_topic_assignments_period` (`period_id`),
+    INDEX `idx_topic_assignments_student` (`student_id`),
+    INDEX `idx_topic_assignments_topic` (`topic_id`),
+    INDEX `idx_topic_assignments_lecturer` (`lecturer_id`),
+    INDEX `idx_topic_assignments_status` (`status`),
+    INDEX `idx_topic_assignments_method` (`assignment_method`),
+    INDEX `idx_topic_assignments_priority` (`matched_wish_priority`),
+    CONSTRAINT `fk_topic_assignments_period` FOREIGN KEY (`period_id`)
+        REFERENCES `internship_periods` (`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT `fk_topic_assignments_student` FOREIGN KEY (`student_id`)
+        REFERENCES `users` (`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT `fk_topic_assignments_topic` FOREIGN KEY (`topic_id`)
+        REFERENCES `topics` (`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT `fk_topic_assignments_lecturer` FOREIGN KEY (`lecturer_id`)
+        REFERENCES `users` (`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT `fk_topic_assignments_assigned_by` FOREIGN KEY (`assigned_by`)
+        REFERENCES `users` (`id`) ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Kết quả phân công đề tài và giảng viên hướng dẫn';
+
+-- Cấu hình và quy trình phân công riêng của đợt đồ án tốt nghiệp.
+CREATE TABLE IF NOT EXISTS project_profiles (
+    user_id INT UNSIGNED NOT NULL,
+    kind ENUM('student','lecturer') NOT NULL,
+    fields JSON NOT NULL,
+    PRIMARY KEY (user_id, kind),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_eligible_students (
+    period_id INT UNSIGNED NOT NULL,
+    student_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (period_id, student_id),
+    FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE RESTRICT,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_supervisor_quotas (
+    period_id INT UNSIGNED NOT NULL,
+    lecturer_id INT UNSIGNED NOT NULL,
+    slots SMALLINT UNSIGNED NOT NULL,
+    PRIMARY KEY (period_id, lecturer_id),
+    FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE RESTRICT,
+    FOREIGN KEY (lecturer_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_quota_requests (
+    period_id INT UNSIGNED NOT NULL,
+    lecturer_id INT UNSIGNED NOT NULL,
+    requested_slots SMALLINT UNSIGNED NOT NULL,
+    PRIMARY KEY (period_id, lecturer_id),
+    FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE RESTRICT,
+    FOREIGN KEY (lecturer_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_topic_details (
+    topic_id INT UNSIGNED PRIMARY KEY,
+    supervisor_id INT UNSIGNED NOT NULL,
+    fields JSON NOT NULL,
+    FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE RESTRICT,
+    FOREIGN KEY (supervisor_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_fallbacks (
+    period_id INT UNSIGNED NOT NULL,
+    student_id INT UNSIGNED NOT NULL,
+    topic_id INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (period_id, student_id, topic_id),
+    FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE RESTRICT,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_preferences (
+    topic_id INT UNSIGNED NOT NULL,
+    student_id INT UNSIGNED NOT NULL,
+    lecturer_id INT UNSIGNED NOT NULL,
+    decision ENUM('accepted','low','rejected','confirmed') NOT NULL,
+    preference_rank SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    reason VARCHAR(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (topic_id, student_id),
+    FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE RESTRICT,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (lecturer_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_assignment_locks (
+    assignment_id INT UNSIGNED PRIMARY KEY,
+    FOREIGN KEY (assignment_id) REFERENCES topic_assignments(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_matching_runs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    period_id INT UNSIGNED NOT NULL,
+    created_by INT UNSIGNED NOT NULL,
+    snapshot_hash CHAR(64) NOT NULL,
+    result JSON NOT NULL,
+    state ENUM('preview','approved','published') NOT NULL DEFAULT 'preview',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (period_id) REFERENCES internship_periods(id) ON DELETE RESTRICT,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    INDEX (period_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nhật ký và cấu hình quản trị
+CREATE TABLE IF NOT EXISTS system_settings (
+    setting_key VARCHAR(64) PRIMARY KEY,
+    setting_value VARCHAR(150) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_id BIGINT UNSIGNED NULL,
+    actor_name VARCHAR(255) NOT NULL,
+    actor_role VARCHAR(32) NOT NULL,
+    action VARCHAR(64) NOT NULL,
+    target_type VARCHAR(32) NOT NULL,
+    target_id BIGINT UNSIGNED NULL,
+    result ENUM('success', 'failure') NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_audit_date (created_at, id),
+    INDEX idx_audit_actor (actor_id, created_at),
+    INDEX idx_audit_action (action, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
