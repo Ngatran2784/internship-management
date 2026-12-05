@@ -14,7 +14,7 @@ function checkSidebar(string $name, bool $ok): void
 }
 
 $routes = [
-    'admin' => ['/users', '/periods', '/milestones'],
+    'admin' => ['/users', '/periods', '/milestones', '/admin/audit-logs', '/admin/settings'],
     'department_head' => ['/topics/pending', '/assignments'],
     'lecturer' => ['/topics/create', '/assignments/my-students', '/report-reviews'],
     'student' => ['/wishes', '/assignments/my-result', '/internship-reports'],
@@ -39,11 +39,34 @@ foreach ([...array_map(static fn(string $role): array => [$role], array_keys($ro
     checkSidebar("$label có duy nhất một mục đang chọn", substr_count($html, 'aria-current="page"') === 1);
     $navigationLinks = array_filter($links[1], static fn(string $link): bool => $link !== $escapedBase . '/dashboard');
     checkSidebar("$label không có mục trùng", count($navigationLinks) === count(array_unique($navigationLinks)));
-    foreach (['/users' => 'admin', '/topics/pending' => 'department_head', '/wishes' => 'student'] as $path => $required) {
+    $restricted = [
+        '/users' => 'admin',
+        '/admin/audit-logs' => 'admin',
+        '/admin/settings' => 'admin',
+        '/topics/pending' => 'department_head',
+        '/wishes' => 'student',
+    ];
+    foreach ($restricted as $path => $required) {
         if (!in_array($required, $roles, true)) {
             checkSidebar("$label không thấy $path", !in_array($escapedBase . $path, $links[1], true));
         }
     }
+}
+
+$_SESSION['roles'] = ['admin'];
+$sidebarSiteName = 'Cổng quản lý & đào tạo';
+foreach (['/admin/audit-logs?q=period&page=2', '/admin/settings?return=dashboard'] as $request) {
+    $_SERVER['REQUEST_URI'] = $baseUrl . $request;
+    ob_start();
+    require dirname(__DIR__) . '/app/Views/layouts/sidebar.php';
+    $html = ob_get_clean();
+    $href = $escapedBase . parse_url($request, PHP_URL_PATH);
+    checkSidebar("active theo đường dẫn $request", str_contains($html, 'href="' . $href . '" aria-current="page"')
+        && substr_count($html, 'aria-current="page"') === 1);
+    checkSidebar('hiển thị tên đã cấu hình và escape ký tự', str_contains($html, 'Cổng quản lý &amp; đào tạo'));
+    checkSidebar('nhóm quản trị ở cuối, sau Mốc tiến độ', preg_match(
+        '~Mốc tiến độ.*Quản trị hệ thống.*Nhật ký hệ thống.*Cấu hình hệ thống(?!.*nav-link-icon)~s', $html
+    ) === 1);
 }
 echo "$passed PASS, $failed FAIL\n";
 exit($failed ? 1 : 0);

@@ -203,7 +203,7 @@ $canManagePeriods = $isAdmin;
 </head>
 <body>
 <div class="page">
-    <?php require __DIR__ . '/sidebar.php'; ?>
+    <?php $sidebarSiteName = \App\Models\SystemSetting::all()['site_name']; require __DIR__ . '/sidebar.php'; ?>
 
     <div class="page-wrapper app-page-wrapper">
         <header class="navbar navbar-expand-md app-topbar d-print-none bg-white border-bottom">

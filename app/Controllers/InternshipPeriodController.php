@@ -141,6 +141,7 @@ class InternshipPeriodController extends Controller
 
         try {
             $newId = InternshipPeriod::create($data);
+            \App\Models\AuditLog::admin('create', 'period', $newId);
             AuthController::setFlash('success', "Tạo mới đợt '{$data['name']}' thành công.");
 
             if ($this->wantsJson()) {
@@ -258,7 +259,8 @@ class InternshipPeriodController extends Controller
         }
 
         try {
-            InternshipPeriod::update($id, $data);
+            $operationResult = InternshipPeriod::update($id, $data);
+            \App\Models\AuditLog::admin('update', 'period', $id, $operationResult);
             AuthController::setFlash('success', "Cập nhật đợt '{$data['name']}' thành công.");
 
             if ($this->wantsJson()) {
@@ -320,7 +322,8 @@ class InternshipPeriodController extends Controller
         }
 
         try {
-            InternshipPeriod::updateStatus($id, $status);
+            $operationResult = InternshipPeriod::updateStatus($id, $status);
+            \App\Models\AuditLog::admin('update', 'period', $id, $operationResult);
             $statusName = InternshipPeriod::STATUS_LABELS[$status] ?? $status;
             AuthController::setFlash('success', "Đã chuyển trạng thái đợt sang '{$statusName}'.");
 
@@ -394,7 +397,8 @@ class InternshipPeriodController extends Controller
         $periodName = $period['name'] ?? "ID #{$id}";
 
         try {
-            InternshipPeriod::delete($id);
+            $operationResult = InternshipPeriod::delete($id);
+            \App\Models\AuditLog::admin('delete', 'period', $id, $operationResult);
             AuthController::setFlash('success', "Đã xóa đợt bản nháp '{$periodName}' thành công.");
 
             if ($this->wantsJson()) {

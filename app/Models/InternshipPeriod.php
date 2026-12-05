@@ -388,7 +388,8 @@ class InternshipPeriod
         try {
             $fkSql = "SELECT TABLE_NAME, COLUMN_NAME
                         FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-                       WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+                       WHERE TABLE_SCHEMA = DATABASE()
+                         AND REFERENCED_TABLE_SCHEMA = DATABASE()
                          AND REFERENCED_TABLE_NAME = 'internship_periods'
                          AND REFERENCED_COLUMN_NAME = 'id'";
             $fkStmt = $pdo->query($fkSql);

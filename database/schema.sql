@@ -116,7 +116,6 @@ CREATE TABLE IF NOT EXISTS `topics` (
 -- - matchings (Kết quả ghép cặp sinh viên - đề tài qua thuật toán Gale-Shapley/Hungaria)
 -- - milestones & progress_reports (Kế hoạch công việc, nhật ký thực tập, báo cáo đợt)
 -- - rubrics & evaluations (Thư viện tiêu chí rubric và bảng chấm điểm)
--- - audit_logs (Nhật ký lưu vết thao tác hệ thống)
 -- ==============================================================================
 
 INSERT INTO `roles` (`name`, `display_name`, `description`, `created_at`, `updated_at`)
@@ -256,3 +255,24 @@ CREATE TABLE IF NOT EXISTS project_matching_runs (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
     INDEX (period_id,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nhật ký và cấu hình quản trị
+CREATE TABLE IF NOT EXISTS system_settings (
+    setting_key VARCHAR(64) PRIMARY KEY,
+    setting_value VARCHAR(150) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_id BIGINT UNSIGNED NULL,
+    actor_name VARCHAR(255) NOT NULL,
+    actor_role VARCHAR(32) NOT NULL,
+    action VARCHAR(64) NOT NULL,
+    target_type VARCHAR(32) NOT NULL,
+    target_id BIGINT UNSIGNED NULL,
+    result ENUM('success', 'failure') NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_audit_date (created_at, id),
+    INDEX idx_audit_actor (actor_id, created_at),
+    INDEX idx_audit_action (action, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

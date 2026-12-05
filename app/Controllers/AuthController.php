@@ -164,12 +164,14 @@ class AuthController extends Controller
         }
 
         if (!$result['ok']) {
+            \App\Models\AuditLog::login(false);
             self::setFlash('error', $result['error']);
             self::setFlash('old_username', trim($identifier));
             self::go('/login');
         }
 
         self::signIn($result['user']);
+        \App\Models\AuditLog::login(true);
         self::go('/dashboard');
     }
 

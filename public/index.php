@@ -51,6 +51,7 @@ spl_autoload_register(function (string $class) {
 });
 
 use App\Core\Router;
+use App\Controllers\AdminSystemController;
 use App\Controllers\AuthController;
 use App\Controllers\UserController;
 use App\Controllers\InternshipPeriodController;
@@ -94,6 +95,9 @@ $router->get('/logout', function () {
 
 // Sau khi đăng nhập chuyển về /dashboard (đồng bộ dữ liệu thực tế)
 $router->get('/dashboard', [DashboardController::class, 'index']);
+$router->get('/admin/audit-logs', [AdminSystemController::class, 'audit']);
+$router->get('/admin/settings', [AdminSystemController::class, 'settings']);
+$router->post('/admin/settings', [AdminSystemController::class, 'updateSettings']);
 
 
 // --- Quản lý Người dùng & Hồ sơ cá nhân ---

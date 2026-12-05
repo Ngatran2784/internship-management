@@ -309,6 +309,7 @@ class TopicController extends Controller
 
         try {
             $newId = Topic::create($data);
+            \App\Models\AuditLog::admin('create', 'topic', $newId);
             AuthController::setFlash('success', "Thêm đề tài '{$name}' (Mã: {$code}) thành công.");
 
             if ($this->wantsJson()) {
@@ -477,7 +478,8 @@ class TopicController extends Controller
         }
 
         try {
-            Topic::update($id, $data);
+            $operationResult = Topic::update($id, $data);
+            \App\Models\AuditLog::admin('update', 'topic', $id, $operationResult);
             AuthController::setFlash('success', "Cập nhật đề tài '{$name}' thành công.");
 
             if ($this->wantsJson()) {
