@@ -28,6 +28,18 @@ class TopicAssignmentController extends Controller
     /**
      * Kiểm tra quyền quản lý / phân công đề tài (Trưởng bộ môn)
      */
+    private function redirectProject(int $period): bool
+    {
+        if (!$period || (InternshipPeriod::findById($period)['type'] ?? '') !== 'graduation_project') {
+            return false;
+        }
+        if ($this->wantsJson()) {
+            $this->sendJson(['ok' => false, 'error' => 'Sử dụng quy trình phân công đồ án.'], 409);
+            return true;
+        }
+        AuthController::go('/project-matching?mode=department_head&period_id=' . $period);
+    }
+
     public static function canManage(array $roles): bool
     {
         $allowed = ['department_head'];
@@ -63,6 +75,10 @@ class TopicAssignmentController extends Controller
         $periodId = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$periodId) {
             $this->fail('Vui lòng chọn đợt thực tập / đồ án cần phân công.', 422, '/dashboard');
+            return;
+        }
+
+        if ($this->redirectProject((int)$periodId)) {
             return;
         }
 
@@ -123,6 +139,10 @@ class TopicAssignmentController extends Controller
             return;
         }
 
+        if ($this->redirectProject((int)$periodId)) {
+            return;
+        }
+
         $maxPerLecturer = filter_var($_GET['max_per_lecturer'] ?? 5, FILTER_VALIDATE_INT);
 
         try {
@@ -166,6 +186,10 @@ class TopicAssignmentController extends Controller
             if (!$periodId) {
                 $periodId = (int)$periods[0]['id'];
             }
+        }
+
+        if ($this->redirectProject((int)$periodId)) {
+            return;
         }
 
         // Thu nhận và kiểm tra tính hợp lệ của các bộ lọc đầu vào
@@ -266,6 +290,10 @@ class TopicAssignmentController extends Controller
             }
         }
 
+        if ($this->redirectProject((int)$selectedPeriodId)) {
+            return;
+        }
+
         $students = $selectedPeriodId ? TopicAssignment::getUnassignedStudents($selectedPeriodId) : [];
 
         $topics = $selectedPeriodId ? Topic::all(['period_id' => $selectedPeriodId, 'status' => 'approved']) : [];
@@ -322,6 +350,10 @@ class TopicAssignmentController extends Controller
             return;
         }
 
+        if ($this->redirectProject((int)$periodId)) {
+            return;
+        }
+
         if (!in_array('student', User::getRoles($studentId), true)
             || !in_array('lecturer', User::getRoles($lecturerId), true)
             || (int)(User::findById($studentId)['status'] ?? 0) !== 1
@@ -367,6 +399,10 @@ class TopicAssignmentController extends Controller
         }
 
         $userId = (int)($_SESSION['user_id'] ?? 0);
+        if ($this->redirectProject((int)$periodId)) {
+            return;
+        }
+
         try {
             $count = TopicAssignment::publishPeriodAssignments((int)$periodId, $userId);
             AuthController::setFlash('success', "Công bố kết quả phân công thành công cho {$count} sinh viên.");
@@ -399,6 +435,10 @@ class TopicAssignmentController extends Controller
         $periodId = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$periodId) {
             $this->fail('Vui lòng chọn đợt thực tập / đồ án.', 422, '/assignments');
+            return;
+        }
+
+        if ($this->redirectProject((int)$periodId)) {
             return;
         }
 
@@ -441,6 +481,11 @@ class TopicAssignmentController extends Controller
         }
 
         try {
+            $stmt = Database::getConnection()->prepare('SELECT period_id FROM topic_assignments WHERE id = ?');
+            $stmt->execute([$assignmentId]);
+            if ((int)$stmt->fetchColumn() === $periodId && $this->redirectProject($periodId)) {
+                return;
+            }
             if (!TopicAssignment::cancelAssignment($assignmentId, $reason ?: 'Hủy bởi người quản lý', $periodId)) {
                 $this->fail('Phân công không thuộc đợt đã chọn hoặc đã hủy.', 422, '/assignments?period_id=' . $periodId);
                 return;

@@ -14,6 +14,7 @@ $menu = [
     ['/assignments/enterprise-students', 'Sinh viên tại doanh nghiệp', 'ti-building', ['enterprise']],
     ['/wishes', 'Đăng ký nguyện vọng', 'ti-list-numbers', ['student']],
     ['/assignments/my-result', 'Kết quả phân công', 'ti-award', ['student']],
+    ['/project-matching', 'Đồ án tốt nghiệp', 'ti-school', ['student', 'lecturer', 'department_head', 'admin']],
     ['/milestones', 'Mốc tiến độ', 'ti-flag', ['admin', 'department_head', 'lecturer', 'enterprise', 'student']],
     ['/internship-logs', 'Nhật ký', 'ti-notebook', ['lecturer', 'enterprise', 'student']],
     ['/internship-reports', 'Báo cáo và đánh giá', 'ti-file-description', ['lecturer', 'enterprise', 'student']],

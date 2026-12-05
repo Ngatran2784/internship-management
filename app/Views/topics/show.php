@@ -129,6 +129,16 @@ $isReviewer     = !empty($isReviewer);
                     </div>
                     <h4 class="subheader">Mô tả</h4>
                     <div class="text-secondary text-break"><?= nl2br($escape($topic['description'] ?: 'Chưa có mô tả.')) ?></div>
+                    <?php if (!empty($projectDetails)): ?>
+                        <dl class="mt-3">
+                            <dt>Giảng viên hướng dẫn chính</dt><dd><?= $escape($projectDetails['supervisor']) ?></dd>
+                            <?php foreach (['fields'=>'Lĩnh vực','keywords'=>'Từ khóa','skills'=>'Kỹ năng','requirements'=>'Yêu cầu bắt buộc','technology'=>'Công nghệ','difficulty'=>'Mức độ khó'] as $key=>$label):
+                                if (empty($projectDetails['fields'][$key])) continue;
+                            ?>
+                                <dt><?= $label ?></dt><dd><?= $escape(implode(', ', $projectDetails['fields'][$key])) ?></dd>
+                            <?php endforeach ?>
+                        </dl>
+                    <?php endif ?>
                 </div>
                 <div class="card-footer text-secondary small">
                     Tạo lúc <?= $escape($topic['created_at'] ?? '') ?> · Cập nhật <?= $escape($topic['updated_at'] ?? '') ?>

@@ -58,6 +58,7 @@ use App\Controllers\DashboardController;
 use App\Controllers\TopicController;
 use App\Controllers\TopicApprovalController;
 use App\Controllers\TopicWishController;
+use App\Controllers\ProjectMatchingController;
 use App\Controllers\TopicAssignmentController;
 use App\Controllers\MilestoneController;
 use App\Controllers\InternshipLogController;
@@ -144,6 +145,9 @@ $router->get('/topics/history',  [TopicApprovalController::class, 'history']);
 $router->post('/topics/submit',  [TopicApprovalController::class, 'submit']);
 $router->post('/topics/approve', [TopicApprovalController::class, 'approve']);
 $router->post('/topics/reject',  [TopicApprovalController::class, 'reject']);
+
+$router->get('/project-matching', [ProjectMatchingController::class, 'index']);
+$router->post('/project-matching', [ProjectMatchingController::class, 'store']);
 
 // --- Đăng ký nguyện vọng đề tài (Sinh viên) ---
 $router->get('/wishes',          [TopicWishController::class, 'index']);

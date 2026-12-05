@@ -97,6 +97,10 @@ class TopicWishController extends Controller
             AuthController::go('/wishes');
         }
 
+        if ((InternshipPeriod::findById($periodId)['type'] ?? '') === 'graduation_project') {
+            AuthController::go('/project-matching?mode=student&period_id=' . $periodId);
+        }
+
         if (!TopicWish::isPeriodOpenForRegistration($periodId)) {
             AuthController::setFlash('error', 'Đợt này hiện không mở hoặc đã kết thúc thời hạn đăng ký nguyện vọng.');
             AuthController::go('/wishes');
@@ -153,6 +157,10 @@ class TopicWishController extends Controller
         if ($periodId <= 0) {
             AuthController::setFlash('error', 'Vui lòng chọn đợt thực tập / đồ án hợp lệ.');
             AuthController::go('/wishes');
+        }
+
+        if ((InternshipPeriod::findById($periodId)['type'] ?? '') === 'graduation_project') {
+            AuthController::go('/project-matching?mode=student&period_id=' . $periodId);
         }
 
         // Thu thập danh sách nguyện vọng từ form
@@ -236,6 +244,10 @@ class TopicWishController extends Controller
         if ($periodId <= 0) {
             AuthController::setFlash('error', 'Đợt thực tập / đồ án không hợp lệ.');
             AuthController::go('/wishes');
+        }
+
+        if ((InternshipPeriod::findById($periodId)['type'] ?? '') === 'graduation_project') {
+            AuthController::go('/project-matching?mode=student&period_id=' . $periodId);
         }
 
         try {

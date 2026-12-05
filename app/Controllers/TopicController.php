@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Database;
 use App\Models\Topic;
 use App\Models\InternshipPeriod;
 use App\Models\TopicApproval;
@@ -158,7 +159,19 @@ class TopicController extends Controller
         $latestApproval  = $approvals[0] ?? null;
         $latestRejection = TopicApproval::latestRejection((int)$topic['id']);
 
+        $projectDetails = [];
+        if ($topic['type'] === Topic::TYPE_GRADUATION_PROJECT) {
+            $stmt = Database::getConnection()->prepare('SELECT d.fields, u.full_name AS supervisor
+                FROM project_topic_details d JOIN users u ON u.id=d.supervisor_id WHERE d.topic_id=?');
+            $stmt->execute([$id]);
+            $projectDetails = $stmt->fetch() ?: [];
+            if ($projectDetails) {
+                $projectDetails['fields'] = json_decode($projectDetails['fields'], true, 512, JSON_THROW_ON_ERROR);
+            }
+        }
+
         $this->respond('topics/show', [
+            'projectDetails'  => $projectDetails,
             'topic'           => $topic,
             'canEdit'         => $canEdit,
             'canSubmit'       => $canSubmit,
