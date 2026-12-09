@@ -69,6 +69,7 @@ foreach ($periods as $period) {
                         <th>Đợt</th>
                         <th>Nhiệm vụ</th>
                         <th>Trạng thái</th>
+                        <th class="text-end">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -119,11 +120,31 @@ foreach ($periods as $period) {
                                     <?= $escape($statusLabels[$status] ?? $status) ?>
                                 </span>
                             </td>
+                            <td class="text-end text-nowrap">
+                                <?php if ($status === 'published'): ?>
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="<?= $escape($baseUrl) ?>/assignments/progress?period_id=<?= (int)$student['period_id'] ?>&amp;student_id=<?= (int)$student['student_id'] ?>"
+                                           class="btn btn-sm btn-outline-info">
+                                            <i class="ti ti-timeline me-1"></i>Tiến độ
+                                        </a>
+                                        <?php if (!empty($student['is_supervisor'])): ?>
+                                            <a href="<?= $escape($baseUrl) ?>/rubrics/supervisor?assignment_id=<?= (int)$student['id'] ?>"
+                                               class="btn btn-sm btn-primary">
+                                                <i class="ti ti-award me-1"></i>Chấm GVHD
+                                            </a>
+                                        <?php else: ?>
+                                            <span class="badge bg-secondary-lt text-secondary align-self-center">Chờ tích hợp chấm GVPB</span>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php else: ?>
+                                    <span class="text-secondary small">Chờ công bố</span>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     <?php if ($visibleCount === 0): ?>
                         <tr>
-                            <td colspan="6" class="text-center text-secondary py-4">
+                            <td colspan="7" class="text-center text-secondary py-4">
                                 <?= $students
                                     ? 'Không có sinh viên phù hợp bộ lọc trong danh sách được phân công cho bạn.'
                                     : 'Chưa có sinh viên được phân công.' ?>

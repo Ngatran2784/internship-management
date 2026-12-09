@@ -29,7 +29,11 @@ if ($basePath && str_starts_with($path, $basePath . '/')) {
     $path = substr($path, strlen($basePath));
 }
 $path = preg_replace('~^/index\.php(?=/|$)~', '', $path);
-$path = str_replace(['/assignments/supervisor-students', '/assignments/result'], ['/assignments/my-students', '/assignments/my-result'], $path);
+$path = str_replace(
+    ['/assignments/supervisor-students', '/assignments/result', '/rubrics/supervisor'],
+    ['/assignments/my-students', '/assignments/my-result', '/assignments/my-students'],
+    $path
+);
 $visibleMenu = array_filter($menu, static fn (array $item): bool => !$item[3] || (bool)array_intersect($item[3], $currentRoles));
 $active = '';
 foreach ($visibleMenu as [$href]) {
