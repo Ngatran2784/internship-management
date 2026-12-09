@@ -66,6 +66,7 @@ use App\Controllers\MilestoneController;
 use App\Controllers\InternshipLogController;
 use App\Controllers\InternshipReportController;
 use App\Controllers\ReportReviewController;
+use App\Controllers\StatisticsController;
 
 // 2. KHỞI TẠO ROUTER
 $router = new Router();
@@ -98,6 +99,7 @@ $router->get('/dashboard', [DashboardController::class, 'index']);
 $router->get('/admin/audit-logs', [AdminSystemController::class, 'audit']);
 $router->get('/admin/settings', [AdminSystemController::class, 'settings']);
 $router->post('/admin/settings', [AdminSystemController::class, 'updateSettings']);
+$router->post('/admin/settings/reset', [AdminSystemController::class, 'resetSettings']);
 
 
 // --- Quản lý Người dùng & Hồ sơ cá nhân ---
@@ -215,6 +217,11 @@ $router->get('/internship-reports/download',     [InternshipReportController::cl
 $router->get('/report-reviews',                  [ReportReviewController::class, 'index']);
 $router->get('/report-reviews/create',           [ReportReviewController::class, 'create']);
 $router->post('/report-reviews/store',           [ReportReviewController::class, 'store']);
+
+// --- Thống kê và xuất Excel ---
+$router->get('/statistics',        [StatisticsController::class, 'index']);
+$router->get('/statistics/data',   [StatisticsController::class, 'data']);
+$router->get('/statistics/export', [StatisticsController::class, 'export']);
 
 // Hỗ trợ alias trực tiếp /topics/{id} sang xem chi tiết đề tài
 if (preg_match('#/topics/(\d+)$#', $reqPath, $topicMatches)) {

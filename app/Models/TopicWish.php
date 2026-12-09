@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * TopicWish Model - Quản lý nguyện vọng đăng ký đề tài của sinh viên
  *
- * Nghiệp vụ theo Product Backlog:
+ * Nghiệp vụ:
  * - Sinh viên đăng ký tối đa 3 nguyện vọng (NV1, NV2, NV3) trong một đợt thực tập / đồ án đang mở.
  * - Chỉ được đăng ký các đề tài đã được duyệt (status = 'approved').
  * - Đợt thực tập / đồ án phải ở trạng thái đang diễn ra (status = 'active') và trong thời hạn đăng ký.

@@ -344,7 +344,7 @@ try {
 
     // Khi gọi với quyền quản lý ($onlyPublished = false), lấy được bản ghi dự thảo
     $sv3Assignment = TopicAssignment::getByStudent($studentIds['SV-TEST-03'], $testPeriodId, false);
-    t("Tích hợp (S4-06): getByStudent trả về thông tin đề tài và GV của sinh viên khi xem nội bộ",
+    t("Tích hợp: getByStudent trả về thông tin đề tài và GV của sinh viên khi xem nội bộ",
         $sv3Assignment !== null && (int)$sv3Assignment['topic_id'] === $topic1Id
     );
 
@@ -380,7 +380,7 @@ try {
 
     // 6.8. getByLecturer
     $gv1Students = TopicAssignment::getByLecturer($lecturer1Id, $testPeriodId);
-    t("Tích hợp (S4-06): getByLecturer trả về danh sách sinh viên GV hướng dẫn", count($gv1Students) >= 1);
+    t("Tích hợp: getByLecturer trả về danh sách sinh viên GV hướng dẫn", count($gv1Students) >= 1);
 
     // 6.9. publishPeriodAssignments
     $publishedCount = TopicAssignment::publishPeriodAssignments($testPeriodId, $lecturer1Id);

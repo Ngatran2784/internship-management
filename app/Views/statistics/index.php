@@ -1,6 +1,6 @@
 <?php
 /**
- * S7-05: Dashboard thống kê và bộ lọc (tích hợp /statistics, /statistics/data, /statistics/export).
+ * Dashboard thống kê và bộ lọc (tích hợp /statistics, /statistics/data, /statistics/export).
  *
  * Biến kỳ vọng từ StatisticsController::index():
  * - array $reports   [key => ['title' => ..., 'roles' => [...]]]
@@ -95,7 +95,7 @@ $summaryMeta = [
     ],
 ];
 
-$safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+$safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
 
 <div class="container-xl my-3 stats-dashboard"
@@ -156,13 +156,11 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
                        href="<?= $escape($baseUrl . '/statistics?report=' . rawurlencode($report)) ?>">
                         <i class="ti ti-rotate-clockwise me-1"></i>Đặt lại
                     </a>
-                    <?php if ($data !== null): ?>
-                        <a class="btn btn-success ms-auto"
-                           id="btn-export-excel"
-                           href="<?= $escape($baseUrl . '/statistics/export?' . $queryFor(['report' => $report])) ?>">
-                            <i class="ti ti-file-spreadsheet me-1"></i>Xuất Excel
-                        </a>
-                    <?php endif; ?>
+                    <a class="btn btn-success ms-auto<?= $data === null ? ' d-none' : '' ?>"
+                       id="btn-export-excel"
+                       href="<?= $escape($baseUrl . '/statistics/export?' . $queryFor(['report' => $report])) ?>">
+                        <i class="ti ti-file-spreadsheet me-1"></i>Xuất Excel
+                    </a>
                 </div>
             </div>
         </div>
@@ -246,7 +244,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
                 <div>
                     <h2 class="card-title h4 mb-0" id="stats-table-title"><?= $escape($data['title'] ?? '') ?></h2>
                     <div class="text-secondary small mt-1" id="stats-generated-at">
-                        <?= !empty($data['generated_at']) ? 'Cập nhật lúc: ' . $escape($data['generated_at']) : '' ?>
+                        <?= !empty($data['generated_at']) ? 'Cập nhật lúc: ' . $escape($format($data['generated_at'], 'datetime')) : '' ?>
                     </div>
                 </div>
                 <?php
@@ -359,8 +357,8 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
     const defsCard = document.getElementById('stats-definitions-card');
     const defsList = document.getElementById('stats-definitions-list');
 
-    const SUMMARY_META = <?= json_encode($summaryMeta, $safeJsonFlags) ?>;
-    const INITIAL_DATA = <?= json_encode($data, $safeJsonFlags) ?>;
+    const SUMMARY_META = <?= json_encode($summaryMeta, $safeJsonFlags) ?: '{}' ?>;
+    const INITIAL_DATA = <?= json_encode($data, $safeJsonFlags) ?: 'null' ?>;
 
     const CHART_SERIES = {
         students: {
@@ -433,7 +431,8 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
         if (type === 'datetime') {
             const dt = new Date(String(value).replace(' ', 'T'));
             if (!Number.isNaN(dt.getTime())) {
-                return dt.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                const pad = (n) => String(n).padStart(2, '0');
+                return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
             }
         }
         return String(value);
@@ -454,6 +453,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
         clearStaleContent();
         if (errorText) errorText.textContent = message || 'Không thể tải dữ liệu thống kê.';
         errorBox?.classList.remove('d-none');
+        exportBtn?.classList.add('d-none');
     };
 
     const renderChart = (payload) => {
@@ -646,7 +646,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
 
         if (chartTitle) chartTitle.textContent = 'Biểu đồ: ' + (payload.title || '');
         if (tableTitle) tableTitle.textContent = payload.title || '';
-        if (generatedAt) generatedAt.textContent = payload.generated_at ? 'Cập nhật lúc: ' + payload.generated_at : '';
+        if (generatedAt) generatedAt.textContent = payload.generated_at ? 'Cập nhật lúc: ' + formatCell(payload.generated_at, 'datetime') : '';
 
         if (stateBadge) {
             const [cls, txt] = STATE_META[payload.state] || ['bg-secondary-lt text-secondary', payload.state];

@@ -349,7 +349,8 @@ class InternshipLogController extends Controller
         }
 
         return (AuthController::hasRole('lecturer') && (int)($log['lecturer_id'] ?? 0) === $userId)
-            || (AuthController::hasRole('enterprise') && (int)($log['enterprise_id'] ?? 0) === $userId);
+            || (AuthController::hasRole('enterprise') && ((int)($log['enterprise_id'] ?? 0) === $userId
+                || \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($log['assignment_id'] ?? 0))));
     }
 
     private function validatedInput(): array

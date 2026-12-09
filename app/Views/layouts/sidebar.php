@@ -19,6 +19,7 @@ $menu = [
     ['/internship-logs', 'Nhật ký', 'ti-notebook', ['lecturer', 'enterprise', 'student']],
     ['/internship-reports', 'Báo cáo và đánh giá', 'ti-file-description', ['lecturer', 'enterprise', 'student']],
     ['/report-reviews', 'Nhận xét báo cáo', 'ti-message', ['lecturer', 'enterprise']],
+    ['/statistics', 'Thống kê', 'ti-chart-bar', ['admin', 'department_head', 'lecturer', 'enterprise']],
 ];
 $menu[] = ['/admin/audit-logs', 'Nhật ký hệ thống', 'ti-history', ['admin']];
 $menu[] = ['/admin/settings', 'Cấu hình hệ thống', 'ti-settings', ['admin']];

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Core\Database;
+
+require_once __DIR__ . '/EnterpriseAccess.php';
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -10,7 +12,7 @@ use RuntimeException;
 /**
  * TopicAssignment Model - Quản lý kết quả phân công đề tài và giảng viên hướng dẫn
  *
- * Nghiệp vụ theo Product Backlog:
+ * Nghiệp vụ:
  * - Lưu trữ kết quả phân công giữa sinh viên, đề tài và giảng viên theo đợt.
  * - Bảo đảm toàn vẹn: 1 sinh viên chỉ được phân công tối đa 1 đề tài trong cùng 1 đợt (uk_period_student).
  * - Trạng thái: draft (dự thảo), published (đã công bố), cancelled (hủy).
@@ -286,7 +288,7 @@ class TopicAssignment
             JOIN topics t ON a.topic_id = t.id
             JOIN users u_l ON a.lecturer_id = u_l.id
             JOIN internship_periods p ON a.period_id = p.id
-            WHERE t.proposer_id = :enterprise_id AND t.type = 'internship' AND p.type = 'internship'
+            WHERE (t.proposer_id = :enterprise_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ") AND t.type = 'internship' AND p.type = 'internship'
               AND a.status != :cancelled_status
         ";
 
@@ -294,6 +296,9 @@ class TopicAssignment
             ':enterprise_id'    => $enterpriseId,
             ':cancelled_status' => self::STATUS_CANCELLED,
         ];
+        if (EnterpriseAccess::placementsReady()) {
+            $params[':enterprise_user'] = $enterpriseId;
+        }
 
         if ($periodId !== null) {
             $sql .= " AND a.period_id = :period_id";
