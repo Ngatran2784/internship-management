@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Core\Database;
+
+require_once __DIR__ . '/EnterpriseAccess.php';
 use InvalidArgumentException;
 use PDO;
 
@@ -106,7 +108,7 @@ class InternshipLog
     }
 
     /**
-     * Lấy nhật ký thuộc các đề tài do một doanh nghiệp đề xuất
+     * Lấy nhật ký của sinh viên thuộc phạm vi doanh nghiệp (đề tài do tài khoản đề xuất hoặc tiếp nhận vào vị trí)
      */
     public static function getByEnterprise(int $enterpriseId, ?int $periodId = null, ?string $status = null): array
     {
@@ -129,9 +131,12 @@ class InternshipLog
             INNER JOIN `users` u_s ON l.student_id = u_s.id
             LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
             INNER JOIN `internship_periods` p ON l.period_id = p.id
-            WHERE t.proposer_id = :enterprise_id AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' AND l.status <> 'draft'
+            WHERE (t.proposer_id = :enterprise_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ") AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' AND l.status <> 'draft'
         ";
         $params = [':enterprise_id' => $enterpriseId];
+        if (EnterpriseAccess::placementsReady()) {
+            $params[':enterprise_user'] = $enterpriseId;
+        }
 
         if ($periodId !== null) {
             $sql .= " AND l.period_id = :period_id";

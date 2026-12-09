@@ -186,7 +186,8 @@ class ReportReviewController extends Controller
             return false;
         }
         return (AuthController::hasRole('lecturer') && (int)($report['lecturer_id'] ?? 0) === $userId)
-            || (AuthController::hasRole('enterprise') && (int)($report['enterprise_id'] ?? 0) === $userId);
+            || (AuthController::hasRole('enterprise') && ((int)($report['enterprise_id'] ?? 0) === $userId
+                || \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($report['assignment_id'] ?? 0))));
     }
 
     private function isReviewable(array $report): bool

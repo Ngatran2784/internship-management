@@ -10,6 +10,11 @@ declare(strict_types=1);
 
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
+if (PHP_SAPI !== 'cli' || !preg_match('/^internship_roles_[a-z0-9_]+$/D', getenv('INTERNSHIP_TEST_DB') ?: '')) {
+    fwrite(STDERR, "Cần INTERNSHIP_TEST_DB trỏ đến CSDL kiểm thử riêng (internship_roles_*).\n");
+    exit(1);
+}
+
 spl_autoload_register(function (string $class) {
     $prefix = 'App\\';
     $baseDir = dirname(__DIR__) . '/app/';
@@ -48,29 +53,52 @@ $pdo = Database::getConnection();
 $pdo->beginTransaction();
 
 try {
-    $periodId = (int)$pdo->query("SELECT id FROM internship_periods WHERE code = 'HK1-2026-TT'")->fetchColumn();
-    $studentId = (int)$pdo->query("SELECT id FROM users WHERE username = 'sv001'")->fetchColumn();
-    $adminId = (int)$pdo->query("SELECT id FROM users WHERE username = 'admin'")->fetchColumn();
-    $lecturerId = (int)$pdo->query("SELECT id FROM users WHERE username = 'gv001'")->fetchColumn();
-    $fixture = $pdo->query("SELECT id FROM milestones WHERE period_id = {$periodId} ORDER BY order_index")->fetchAll(PDO::FETCH_COLUMN);
-    if (count($fixture) !== 4) {
-        throw new RuntimeException('Nạp dữ liệu mẫu mốc tiến độ trước khi chạy kiểm thử.');
-    }
-    [$firstId, $secondId, $lateId, $earlyId] = array_map('intval', $fixture);
-    $assignmentId = (int)$pdo->query("SELECT id FROM topic_assignments WHERE period_id = {$periodId} AND student_id = {$studentId}")->fetchColumn();
-    $pdo->exec("UPDATE milestones SET due_date = NOW() - INTERVAL 1 DAY, status = 'active' WHERE id = {$lateId}");
-    $pdo->exec("UPDATE milestones SET due_date = NOW() + INTERVAL 1 DAY WHERE id = {$earlyId}");
+    // Dữ liệu tiền đề riêng: đợt, tài khoản, đề tài, phân công và 4 mốc, chỉ tồn tại trong giao dịch.
+    // Không đọc hay sửa đợt, mốc, báo cáo có sẵn trong CSDL.
+    $key = 'MS' . strtoupper(bin2hex(random_bytes(4)));
+    $insert = static function (string $sql, array $params) use ($pdo): int {
+        $pdo->prepare($sql)->execute($params);
+        return (int)$pdo->lastInsertId();
+    };
+    $roleId = static fn(string $name): int => (int)$pdo->query("SELECT id FROM roles WHERE name = " . $pdo->quote($name))->fetchColumn();
+    $account = static function (string $suffix, string $role) use ($insert, $roleId, $key): int {
+        $id = $insert('INSERT INTO users (username, email, password, full_name, status) VALUES (?, ?, ?, ?, 1)', [
+            strtolower($key . '_' . $suffix), strtolower($key . '_' . $suffix) . '@example.com',
+            password_hash(bin2hex(random_bytes(8)), PASSWORD_DEFAULT), 'Tài khoản ' . $suffix . ' ' . $key,
+        ]);
+        $insert('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [$id, $roleId($role)]);
+        return $id;
+    };
+    $adminId = $account('qt', 'admin');
+    $lecturerId = $account('gv', 'lecturer');
+    $studentId = $account('sv', 'student');
+    $periodId = $insert("INSERT INTO internship_periods (code, name, type, start_date, end_date, status)
+        VALUES (?, ?, 'internship', CURDATE() - INTERVAL 60 DAY, CURDATE() + INTERVAL 60 DAY, 'active')", [$key, 'Đợt mốc tiến độ ' . $key]);
+    $topicId = $insert("INSERT INTO topics (code, name, description, type, period_id, proposer_id, max_students, status)
+        VALUES (?, 'Đề tài theo dõi mốc', 'Đề tài dùng cho bộ kiểm tra mốc tiến độ.', 'internship', ?, ?, 1, 'approved')",
+        [$key, $periodId, $lecturerId]);
+    $assignmentId = $insert("INSERT INTO topic_assignments (period_id, student_id, topic_id, lecturer_id, assignment_method, status, assigned_by)
+        VALUES (?, ?, ?, ?, 'manual', 'published', ?)", [$periodId, $studentId, $topicId, $lecturerId, $adminId]);
+    $milestone = static fn(string $title, string $start, string $due, int $order, string $status): int => $insert(
+        'INSERT INTO milestones (period_id, title, description, start_date, due_date, order_index, status, is_mandatory, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)',
+        [$periodId, $title, 'Yêu cầu nộp cho mốc ' . $order, $start, $due, $order, $status, $adminId]
+    );
+    $firstId = $milestone('Nộp đề cương thực tập', date('Y-m-d', strtotime('-50 days')), date('Y-m-d 23:59:59', strtotime('-40 days')), 1, 'completed');
+    $secondId = $milestone('Báo cáo tiến độ giữa kỳ', date('Y-m-d', strtotime('-35 days')), date('Y-m-d 23:59:59', strtotime('-20 days')), 2, 'completed');
+    $lateId = $milestone('Nộp bản thảo báo cáo', date('Y-m-d', strtotime('-10 days')), date('Y-m-d H:i:s', strtotime('-1 day')), 3, 'active');
+    $earlyId = $milestone('Nộp báo cáo chính thức', date('Y-m-d'), date('Y-m-d H:i:s', strtotime('+1 day')), 4, 'active');
 
     // --- 1. KIỂM THỬ TRUY VẤN VÀ LỌC DANH SÁCH MILESTONE ---
     echo "--- 1. Kiểm thử Xem & Lọc danh sách Milestone ---\n";
     $allMs = Milestone::all();
-    t("Lấy toàn bộ danh sách milestone", count($allMs) >= 8);
+    t("Lấy toàn bộ danh sách milestone, gồm các mốc của đợt kiểm tra", count(array_intersect([$firstId, $secondId, $lateId, $earlyId], array_map('intval', array_column($allMs, 'id')))) === 4);
 
     $p11Ms = Milestone::all($periodId);
-    t("Lọc milestone theo Đợt 11", count($p11Ms) === 4);
+    t("Lọc milestone theo đợt", count($p11Ms) === 4);
 
     $completedMs = Milestone::all($periodId, Milestone::STATUS_COMPLETED);
-    t("Lọc milestone theo trạng thái 'completed' trong Đợt 11", count($completedMs) === 2);
+    t("Lọc milestone theo trạng thái 'completed' trong đợt", count($completedMs) === 2);
 
     $searchMs = Milestone::all($periodId, null, 'đề cương');
     t("Tìm kiếm milestone theo từ khóa 'đề cương'", count($searchMs) >= 1 && str_contains(mb_strtolower($searchMs[0]['title']), 'đề cương'));
@@ -159,14 +187,15 @@ try {
 
     // --- 4. KIỂM THỬ ĐỒNG BỘ MỐC QUÁ HẠN (OVERDUE SYNC) ---
     echo "\n--- 4. Kiểm thử Đồng bộ Mốc quá hạn (Overdue Sync) ---\n";
-    // Mốc 3 trong seed có due_date là 2026-11-20 (đã qua so với hiện tại 2026-11-26)
+    // Mốc 3 có hạn nộp ở quá khứ và đang ở trạng thái active.
     $overdueRows = Milestone::syncOverdueStatus($periodId);
     $m3 = Milestone::findById($lateId);
     t("Tự động đồng bộ mốc có due_date trong quá khứ sang trạng thái 'overdue'", $m3['status'] === Milestone::STATUS_OVERDUE);
+    t("Mốc chưa đến hạn giữ trạng thái active", Milestone::findById($earlyId)['status'] === Milestone::STATUS_ACTIVE);
 
     // --- 5. KIỂM THỬ XÓA VÀ RÀNG BUỘC TOÀN VẸN BẢO VỆ DỮ LIỆU ---
     echo "\n--- 5. Kiểm thử Xóa Milestone & Ràng buộc bảo vệ dữ liệu ---\n";
-    // Mốc 1 đã có báo cáo nộp trong `internship_reports` -> PHẢI CHẶN XÓA!
+    // Mốc 1 có báo cáo nộp của sinh viên trong đợt kiểm tra -> phải chặn xóa.
     $pdo->prepare("INSERT INTO internship_reports (milestone_id, assignment_id, student_id, period_id, title, status)
         VALUES (?, ?, ?, ?, 'Báo cáo kiểm thử', 'submitted')")->execute([$firstId, $assignmentId, $studentId, $periodId]);
     $reason = '';
@@ -212,3 +241,4 @@ try {
 echo "==============================================================================\n";
 echo "TỔNG KẾT: {$passed} PASS, {$failed} FAIL / TỔNG SỐ " . ($passed + $failed) . " TIÊU CHÍ.\n";
 echo "==============================================================================\n";
+exit($failed > 0 ? 1 : 0);

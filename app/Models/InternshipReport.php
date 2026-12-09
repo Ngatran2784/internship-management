@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Core\Database;
+
+require_once __DIR__ . '/EnterpriseAccess.php';
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PDO;
@@ -156,7 +158,8 @@ class InternshipReport
 
         $ownerCondition = $role === 'lecturer'
             ? ':reviewer_id IN (a.lecturer_id, ar.lecturer_id)'
-            : "t.proposer_id = :reviewer_id AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published'";
+            : "(t.proposer_id = :reviewer_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ")
+                AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published'";
 
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare("
@@ -196,7 +199,11 @@ class InternshipReport
               AND a.status = 'published'
             ORDER BY r.submitted_at DESC, r.id DESC
         ");
-        $stmt->execute([':reviewer_id' => $reviewerId]);
+        $params = [':reviewer_id' => $reviewerId];
+        if ($role === 'enterprise' && EnterpriseAccess::placementsReady()) {
+            $params[':enterprise_user'] = $reviewerId;
+        }
+        $stmt->execute($params);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }

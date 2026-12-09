@@ -6,7 +6,12 @@
  */
 
 $baseUrl = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/\\');
-$pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án sinh viên";
+try {
+    $systemName = \App\Models\SystemSetting::all()['system_name'];
+} catch (\Throwable) {
+    $systemName = \App\Models\SystemSetting::DEFAULTS['system_name'];
+}
+$pageTitle = 'Đăng nhập | ' . $systemName;
 ?>
 <!doctype html>
 <html lang="vi">
@@ -96,7 +101,7 @@ $pageTitle = "Đăng nhập - Hệ thống quản lý thực tập và đồ án
             <span class="d-block text-uppercase fw-bold auth-school-name mb-1">
               TRƯỜNG ĐẠI HỌC VINH
             </span>
-            <h1 class="auth-system-name fw-bold mb-1">HỆ THỐNG QUẢN LÝ THỰC TẬP VÀ ĐỒ ÁN</h1>
+            <h1 class="auth-system-name fw-bold mb-1"><?= htmlspecialchars($systemName, ENT_QUOTES, 'UTF-8') ?></h1>
             <span class="auth-sub-title text-secondary small d-block">Cổng thông tin quản lý &amp; theo dõi tiến độ sinh viên</span>
           </a>
         </div>

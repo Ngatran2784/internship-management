@@ -1,6 +1,6 @@
 <?php
 /**
- * TOÀN DIỆN KIỂM THỬ TÍCH HỢP & NGHIỆM THU SPRINT 5 (TASKS 1-7)
+ * Kiểm thử tích hợp luồng mốc tiến độ, nhật ký, nộp báo cáo và nhận xét.
  */
 
 namespace App\Tests;
@@ -62,7 +62,7 @@ function check(string $id, string $title, bool $condition, string $detail = ''):
 
 try {
     echo "==============================================================================\n";
-    echo "   BẮT ĐẦU KIỂM THỬ NGHIỆM THU TÍCH HỢP SPRINT 5 (7 TASKS)\n";
+    echo "   KIỂM THỬ TÍCH HỢP TIẾN ĐỘ VÀ BÁO CÁO THỰC TẬP\n";
     echo "==============================================================================\n\n";
 
     // -------------------------------------------------------------------------
@@ -71,12 +71,12 @@ try {
     echo "--- 0. THIẾT LẬP MÔI TRƯỜNG DỮ LIỆU THỬ NGHIỆM ---\n";
     $periodId = InternshipPeriod::create([
         'code' => 'TEST-SP5-P01',
-        'name' => 'Đợt nghiệm thu Sprint 5',
+        'name' => 'Đợt kiểm tra tiến độ và báo cáo',
         'type' => 'internship',
         'start_date' => date('Y-m-d', strtotime('-14 days')),
         'end_date' => date('Y-m-d', strtotime('+30 days')),
         'status' => 'active',
-        'description' => 'Đợt phục vụ kiểm thử tích hợp toàn diện Sprint 5'
+        'description' => 'Đợt phục vụ kiểm thử tích hợp tiến độ và báo cáo'
     ]);
     check("SETUP-01", "Tạo đợt thực tập thử nghiệm", $periodId > 0);
 
@@ -128,15 +128,15 @@ try {
         $topicId,
         $gvId,
         $adminId,
-        'Phân công thử nghiệm Sprint 5'
+        'Phân công kiểm tra tiến độ và báo cáo'
     );
     TopicAssignment::publishPeriodAssignments($periodId, $adminId);
     check("SETUP-03", "Thiết lập phân công đề tài chính thức cho sinh viên", $assignmentId > 0);
 
     // -------------------------------------------------------------------------
-    // 1. TASK 1: CSDL 5 BẢNG (MILESTONES, LOGS, REPORTS, SUBMISSIONS, REVIEWS)
+    // 1. PHẦN 1: CSDL 5 BẢNG (MILESTONES, LOGS, REPORTS, SUBMISSIONS, REVIEWS)
     // -------------------------------------------------------------------------
-    echo "\n--- 1. TASK 1: KIỂM THỬ CƠ SỞ DỮ LIỆU & RÀNG BUỘC KHÓA NGOẠI ---\n";
+    echo "\n--- 1. PHẦN 1: KIỂM THỬ CƠ SỞ DỮ LIỆU & RÀNG BUỘC KHÓA NGOẠI ---\n";
     $tables = ['milestones', 'internship_logs', 'internship_reports', 'report_submissions', 'report_reviews'];
     foreach ($tables as $tbl) {
         $q = $pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME = '$tbl'");
@@ -148,9 +148,9 @@ try {
     }
 
     // -------------------------------------------------------------------------
-    // 2. TASK 2: QUẢN LÝ MILESTONE
+    // 2. PHẦN 2: QUẢN LÝ MILESTONE
     // -------------------------------------------------------------------------
-    echo "\n--- 2. TASK 2: QUẢN LÝ MILESTONE (MỐC TIẾN ĐỘ) ---\n";
+    echo "\n--- 2. PHẦN 2: QUẢN LÝ MILESTONE (MỐC TIẾN ĐỘ) ---\n";
     $m1Id = Milestone::create([
         'period_id' => $periodId,
         'title' => 'Mốc 1: Đề cương chi tiết & Kế hoạch thực tập',
@@ -179,9 +179,9 @@ try {
     check("T2-FILTER-01", "Lọc mốc tiến độ theo đợt", count($allMs) >= 1);
 
     // -------------------------------------------------------------------------
-    // 3. TASK 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO
+    // 3. PHẦN 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO
     // -------------------------------------------------------------------------
-    echo "\n--- 3. TASK 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO NHIỀU PHIÊN BẢN ---\n";
+    echo "\n--- 3. PHẦN 3: NHẬT KÝ THỰC TẬP & NỘP BÁO CÁO NHIỀU PHIÊN BẢN ---\n";
     // 3.1 Nhật ký tuần
     $log1Id = InternshipLog::create([
         'assignment_id' => $assignmentId,
@@ -235,9 +235,9 @@ try {
     check("T3-SUB-01", "Ghi nhận phiên bản v1 trong report_submissions", count($subv1) === 1 && (int)$subv1[0]['version'] === 1);
 
     // -------------------------------------------------------------------------
-    // 4. TASK 4: NHẬN XÉT, DUYỆT & YÊU CẦU NỘP LẠI
+    // 4. PHẦN 4: NHẬN XÉT, DUYỆT & YÊU CẦU NỘP LẠI
     // -------------------------------------------------------------------------
-    echo "\n--- 4. TASK 4: NHẬN XÉT, DUYỆT & QUY TRÌNH NỘP LẠI BÁO CÁO ---\n";
+    echo "\n--- 4. PHẦN 4: NHẬN XÉT, DUYỆT & QUY TRÌNH NỘP LẠI BÁO CÁO ---\n";
     // GVHD yêu cầu nộp lại v1
     $rev1Id = ReportReview::create([
         'report_id'         => $report1Id,
@@ -291,9 +291,9 @@ try {
     check("T4-APPR-02", "Trạng thái báo cáo chuyển sang approved", $rAfterRev2['status'] === 'approved');
 
     // -------------------------------------------------------------------------
-    // 5. TASK 5 & 6: GIAO DIỆN TIẾN ĐỘ, MILESTONES, LOGS, REVIEWS
+    // 5. PHẦN 5-6: GIAO DIỆN TIẾN ĐỘ, MILESTONES, LOGS, REVIEWS
     // -------------------------------------------------------------------------
-    echo "\n--- 5. TASK 5 & 6: GIAO DIỆN & TÍCH HỢP VIEW CHỨC NĂNG ---\n";
+    echo "\n--- 5. PHẦN 5-6: GIAO DIỆN & TÍCH HỢP VIEW CHỨC NĂNG ---\n";
     // Kiểm tra dữ liệu tiến độ của sinh viên
     $stats = Milestone::getProgressStats($periodId, $svId);
     check("T5-STAT-01", "Thống kê tổng số mốc của đợt", (int)$stats['total_milestones'] === 1);
@@ -318,9 +318,9 @@ try {
     }
 
     // -------------------------------------------------------------------------
-    // 6. TASK 7: KIỂM THỬ UPLOAD, HẠN NỘP, BẢO MẬT & PHÂN QUYỀN
+    // 6. PHẦN 7: KIỂM THỬ UPLOAD, HẠN NỘP, BẢO MẬT & PHÂN QUYỀN
     // -------------------------------------------------------------------------
-    echo "\n--- 6. TASK 7: KIỂM THỬ AN TOÀN UPLOAD, QUYỀN HẠN & HẠN NỘP ---\n";
+    echo "\n--- 6. PHẦN 7: KIỂM THỬ AN TOÀN UPLOAD, QUYỀN HẠN & HẠN NỘP ---\n";
     // Upload Service check
     $fakePdf = ['name' => 'bao_cao.pdf', 'size' => 1024 * 1024, 'error' => UPLOAD_ERR_OK];
     $valPdf = ReportUploadService::validateFile($fakePdf);

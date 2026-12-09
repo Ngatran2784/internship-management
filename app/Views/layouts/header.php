@@ -60,7 +60,14 @@ $canManagePeriods = $isAdmin;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="Hệ thống quản lý thực tập và đồ án sinh viên">
-    <title><?= $escape($pageTitle) ?></title>
+    <?php
+    try {
+        $systemName = \App\Models\SystemSetting::all()['system_name'];
+    } catch (\Throwable) {
+        $systemName = \App\Models\SystemSetting::DEFAULTS['system_name'];
+    }
+    ?>
+    <title><?= $escape($pageTitle . ' | ' . $systemName) ?></title>
     <link rel="icon" type="image/x-icon" href="<?= $escape($baseUrl) ?>/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="<?= $escape($baseUrl) ?>/assets/images/vinhuni-logo.png">
     <link href="<?= $escape($baseUrl) ?>/assets/tabler/css/tabler.min.css" rel="stylesheet">
