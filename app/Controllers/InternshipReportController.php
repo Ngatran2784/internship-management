@@ -306,7 +306,8 @@ class InternshipReportController extends Controller
         }
 
         return (AuthController::hasRole('lecturer') && (int)($record['lecturer_id'] ?? 0) === $userId)
-            || (AuthController::hasRole('enterprise') && (int)($record['enterprise_id'] ?? 0) === $userId);
+            || (AuthController::hasRole('enterprise') && ((int)($record['enterprise_id'] ?? 0) === $userId
+                || \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($record['assignment_id'] ?? 0))));
     }
 
     private function checkCsrf(string $redirect): bool

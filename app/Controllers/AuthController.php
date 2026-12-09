@@ -5,6 +5,9 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Models\User;
 use App\Models\Role;
+use App\Models\AuditLog;
+use App\Models\LoginThrottle;
+use App\Models\SystemSetting;
 
 /**
  * AuthController - Xác thực người dùng (Login, Logout, Session, CSRF, kiểm tra quyền)
@@ -156,6 +159,16 @@ class AuthController extends Controller
         $identifier = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
         $password   = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
+        $throttled = trim($identifier) !== '';
+        $locked = $throttled ? self::throttle(static fn(): int => LoginThrottle::lockedSeconds($identifier)) : 0;
+        if ($locked > 0) {
+            AuditLog::login(false, 'Từ chối đăng nhập vì định danh đang bị khóa tạm thời.');
+            self::setFlash('error', 'Đăng nhập tạm thời bị khóa do nhập sai nhiều lần. Vui lòng thử lại sau '
+                . max(1, (int)ceil($locked / 60)) . ' phút.');
+            self::setFlash('old_username', trim($identifier));
+            self::go('/login');
+        }
+
         try {
             $result = self::attempt($identifier, $password);
         } catch (\Throwable $e) {
@@ -164,14 +177,24 @@ class AuthController extends Controller
         }
 
         if (!$result['ok']) {
-            \App\Models\AuditLog::login(false);
+            AuditLog::login(false);
+            if ($throttled && self::throttle(static fn(): int => (int)LoginThrottle::fail($identifier)) === 1) {
+                AuditLog::loginLocked();
+                $result['error'] .= ' Đăng nhập tạm thời bị khóa ' . SystemSetting::int('login_lock_minutes') . ' phút.';
+            }
             self::setFlash('error', $result['error']);
             self::setFlash('old_username', trim($identifier));
             self::go('/login');
         }
 
+        if ($throttled) {
+            self::throttle(static function () use ($identifier): int {
+                LoginThrottle::clear($identifier);
+                return 0;
+            });
+        }
         self::signIn($result['user']);
-        \App\Models\AuditLog::login(true);
+        AuditLog::login(true);
         self::go('/dashboard');
     }
 
@@ -187,8 +210,26 @@ class AuthController extends Controller
             self::go('/dashboard');
         }
 
+        AuditLog::logout();
         self::clearSession();
         self::go('/login');
+    }
+
+    /**
+     * Chạy thao tác khóa đăng nhập. Nếu CSDL chưa có bảng login_attempts (chưa chạy migration
+     * upgrade_admin_audit_security.sql) thì ghi error_log và bỏ qua để không chặn toàn bộ đăng nhập.
+     */
+    private static function throttle(callable $operation): int
+    {
+        try {
+            return (int)$operation();
+        } catch (\PDOException $e) {
+            if ($e->getCode() !== '42S02') {
+                throw $e;
+            }
+            error_log('Login throttle unavailable: run database/migrations/upgrade_admin_audit_security.sql');
+            return 0;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -244,6 +285,7 @@ class AuthController extends Controller
         $_SESSION['avatar_path'] = $user['avatar_path'] ?? $user['avatar'] ?? null;
         $_SESSION['roles']      = User::getRoles((int)$user['id']);
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        $_SESSION['last_activity'] = time();
     }
 
     /**
@@ -270,6 +312,12 @@ class AuthController extends Controller
     {
         if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
             session_name('INTERNSHIP_SESSID'); // tránh trùng cookie với dự án khác trên localhost
+            try {
+                // Bộ dọn phiên của PHP không được xóa phiên sớm hơn thời gian hết hạn đã cấu hình.
+                ini_set('session.gc_maxlifetime', (string)max(1440, SystemSetting::int('session_timeout_minutes') * 60));
+            } catch (\Throwable) {
+                // CSDL chưa sẵn sàng: giữ cấu hình PHP mặc định.
+            }
             session_set_cookie_params([
                 'lifetime' => 0,
                 'path'     => '/',
@@ -279,6 +327,29 @@ class AuthController extends Controller
             ]);
             session_start();
         }
+    }
+
+    /**
+     * Hết hạn phiên khi không thao tác quá session_timeout_minutes (Cấu hình hệ thống).
+     * Phiên hết hạn bị xóa và người dùng nhận thông báo ở trang đăng nhập.
+     */
+    private static function enforceIdleTimeout(): void
+    {
+        if (PHP_SAPI === 'cli' || session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['user_id'])) {
+            return;
+        }
+        $timeout = SystemSetting::int('session_timeout_minutes') * 60;
+        $last = (int)($_SESSION['last_activity'] ?? time());
+        if (time() - $last > $timeout) {
+            self::clearSession();
+            if (session_status() === PHP_SESSION_NONE) {
+                session_id(session_create_id()); // phiên mới, không dùng lại ID vừa hủy
+            }
+            self::startSession();
+            self::setFlash('error', 'Phiên đăng nhập đã hết hạn do không thao tác. Vui lòng đăng nhập lại.');
+            return;
+        }
+        $_SESSION['last_activity'] = time();
     }
 
     private static function refreshAccount(): void
@@ -302,6 +373,7 @@ class AuthController extends Controller
     public static function check(): bool
     {
         self::startSession();
+        self::enforceIdleTimeout();
 
         self::refreshAccount();
 

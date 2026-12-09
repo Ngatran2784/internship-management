@@ -1,5 +1,5 @@
 -- ==============================================================================
--- MIGRATION S6-01: BỘ RUBRIC, TIÊU CHÍ TRỌNG SỐ VÀ PHIẾU CHẤM ĐIỂM
+-- MIGRATION: BỘ RUBRIC, TIÊU CHÍ TRỌNG SỐ VÀ PHIẾU CHẤM ĐIỂM
 -- Động cơ lưu trữ: InnoDB | Bộ mã ký tự: utf8mb4 | Đối chiếu: utf8mb4_unicode_ci
 -- ==============================================================================
 -- NGUYÊN TẮC THIẾT KẾ & AN TOÀN DỮ LIỆU:

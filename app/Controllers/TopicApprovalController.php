@@ -196,13 +196,16 @@ class TopicApprovalController extends Controller
         try {
             TopicApproval::review($id, (int)($_SESSION['user_id'] ?? 0), $decision, $comments);
         } catch (InvalidArgumentException $e) {
+            \App\Models\AuditLog::event($decision === TopicApproval::DECISION_APPROVED ? 'approve' : 'reject', 'topic', $id, false, 'Xét duyệt không hợp lệ: ' . $e->getMessage(), 'department_head');
             $this->fail($e->getMessage(), 422, $redirectBack);
             return;
         } catch (Throwable $e) {
             error_log('TopicApprovalController review error: ' . $e->getMessage());
+            \App\Models\AuditLog::event($decision === TopicApproval::DECISION_APPROVED ? 'approve' : 'reject', 'topic', $id, false, 'Lỗi hệ thống khi xét duyệt đề tài.', 'department_head');
             $this->fail('Lỗi hệ thống khi xét duyệt đề tài.', 500, $redirectBack);
             return;
         }
+        \App\Models\AuditLog::event($decision === TopicApproval::DECISION_APPROVED ? 'approve' : 'reject', 'topic', $id, true, 'Đề tài ' . (string)($topic['code'] ?? ''), 'department_head');
 
         $message = $decision === TopicApproval::DECISION_APPROVED
             ? 'Đã duyệt đề tài.'
