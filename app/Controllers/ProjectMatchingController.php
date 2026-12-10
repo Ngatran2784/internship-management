@@ -41,6 +41,11 @@ final class ProjectMatchingController extends Controller
             $profile = json_decode($row['fields'] ?? '{}', true);
         }
         $this->render('project_matching/index', compact('periods','period','role','s','input','run','actor','profile','requests') + [
+            'exceptionIds' => $role === 'department_head' && $period ? $service->exceptionIds($period) : [],
+            'exceptionsReady' => $service->exceptionsReady(),
+            'reviewerForms' => $role === 'department_head' && $period
+                ? \App\Models\TopicAssignment::reviewerEvaluationStatuses($pdo, $period)
+                : [],
             'csrf' => AuthController::csrfToken(),
             'error' => AuthController::pullFlash('error'),
             'success' => AuthController::pullFlash('success'),
@@ -248,6 +253,14 @@ final class ProjectMatchingController extends Controller
             return;
         }
         $student = $this->integer('student_id');
+        if ($action === 'exception') {
+            $reason = is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '';
+            $id = $service->assignException($s, $input, $period, $student, $this->integer('topic_id'),
+                $this->integer('lecturer_id'), $reason, $actor);
+            \App\Models\AuditLog::event('assignment_exception', 'assignment', $id, true,
+                'Phân công ngoại lệ (không theo nguyện vọng): ' . mb_substr(trim($reason), 0, 200), 'department_head');
+            return;
+        }
         if ($action === 'manual') {
             $topic = $this->integer('topic_id');
             $row = $input['details'][$student][$topic] ?? null;

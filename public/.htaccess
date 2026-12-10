@@ -6,6 +6,9 @@ Options -Indexes
     RewriteEngine On
     RewriteRule ^uploads/reports(?:/|$) - [F,NC,L]
 
+    # Không phục vụ tệp/thư mục ẩn (.git, .env, .gitkeep...) trong public/
+    RewriteRule (?:^|/)\. - [F,L]
+
     # Nếu file hoặc thư mục tồn tại thực tế trên đĩa thì phục vụ trực tiếp (CSS, JS, Images, ...)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

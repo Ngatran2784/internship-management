@@ -54,6 +54,10 @@ $isReviewer     = !empty($isReviewer);
                 </button>
             <?php endif; ?>
 
+            <?php if (!empty($isSelfReview) && $isReviewer && $topic['status'] === 'pending'): ?>
+                <span class="badge bg-secondary-lt text-secondary align-self-center">Đề tài của bạn – chờ Trưởng bộ môn khác xét duyệt</span>
+            <?php endif; ?>
+
             <?php if ($isReviewer && $topic['status'] === 'pending'): ?>
                 <a class="btn btn-warning" href="<?= $escape($baseUrl) ?>/topics/pending">
                     <i class="ti ti-list-check me-1"></i>Danh sách chờ duyệt
@@ -139,6 +143,31 @@ $isReviewer     = !empty($isReviewer);
                             <?php endforeach ?>
                         </dl>
                     <?php endif ?>
+                    <?php if (!empty($supervisorInfo)): ?>
+                        <dl class="mt-3 mb-0">
+                            <dt>Giảng viên hướng dẫn</dt>
+                            <dd>
+                                <?php if (!empty($supervisorInfo['name'])): ?>
+                                    <?= $escape($supervisorInfo['name']) ?>
+                                <?php else: ?>
+                                    <span class="text-danger">Chưa chỉ định – đề tài do doanh nghiệp đề xuất cần Trưởng bộ môn chọn giảng viên hướng dẫn</span>
+                                <?php endif; ?>
+                            </dd>
+                        </dl>
+                        <?php if (!empty($supervisorInfo['can_manage']) && !empty($supervisorInfo['needs_assignment'])): ?>
+                            <form method="POST" action="<?= $escape($baseUrl) ?>/topics/supervisor" class="d-flex gap-2 mt-2">
+                                <input type="hidden" name="_csrf" value="<?= $escape($csrfToken) ?>">
+                                <input type="hidden" name="id" value="<?= (int)$topic['id'] ?>">
+                                <select class="form-select form-select-sm" name="supervisor_id" required aria-label="Giảng viên hướng dẫn">
+                                    <option value="">Chọn giảng viên hướng dẫn</option>
+                                    <?php foreach (($lecturers ?? []) as $lecturer): ?>
+                                        <option value="<?= (int)$lecturer['id'] ?>" <?= (int)($supervisorInfo['id'] ?? 0) === (int)$lecturer['id'] ? 'selected' : '' ?>><?= $escape($lecturer['full_name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button class="btn btn-sm btn-primary text-nowrap" type="submit">Lưu GVHD</button>
+                            </form>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </div>
                 <div class="card-footer text-secondary small">
                     Tạo lúc <?= $escape($topic['created_at'] ?? '') ?> · Cập nhật <?= $escape($topic['updated_at'] ?? '') ?>
@@ -239,6 +268,17 @@ $isReviewer     = !empty($isReviewer);
                 <input type="hidden" name="redirect_to" value="/topics/detail?id=<?= (int)$topic['id'] ?>">
                 <div class="modal-body">
                     <p class="mb-3">Bạn có chắc chắn muốn phê duyệt đề tài <strong><?= $escape($topic['name']) ?></strong> (Mã: <code><?= $escape($topic['code']) ?></code>)?</p>
+                    <?php if (!empty($needsSupervisorOnApprove)): ?>
+                        <div class="mb-3">
+                            <label class="form-label required" for="approve-supervisor-detail">Giảng viên hướng dẫn (đề tài doanh nghiệp)</label>
+                            <select class="form-select" id="approve-supervisor-detail" name="supervisor_id" required>
+                                <option value="">Chọn giảng viên</option>
+                                <?php foreach (($lecturers ?? []) as $lecturer): ?>
+                                    <option value="<?= (int)$lecturer['id'] ?>"><?= $escape($lecturer['full_name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
                     <div class="mb-3">
                         <label class="form-label" for="approve-comments">Nhận xét / ghi chú thêm (không bắt buộc):</label>
                         <textarea class="form-control" id="approve-comments" name="comments" rows="3" maxlength="1000" placeholder="Nhập ghi chú hoặc nhận xét (nếu có)..."></textarea>

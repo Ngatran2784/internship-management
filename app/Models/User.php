@@ -58,7 +58,8 @@ class User
         );
         $stmt->execute(['user_id' => $userId]);
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        // Bỏ qua vai trò không thuộc 5 vai trò hợp lệ (ví dụ training_dept còn sót trong CSDL).
+        return array_values(array_filter($stmt->fetchAll(PDO::FETCH_COLUMN), [Role::class, 'isValid']));
     }
 
     /**

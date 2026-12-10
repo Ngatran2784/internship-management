@@ -78,13 +78,8 @@ class AuthController extends Controller
             self::go('/forgot-password');
         }
 
-        $email = trim((string)($_POST['email'] ?? ''));
-        if ($email === '') {
-            self::setFlash('error', 'Vui lòng nhập địa chỉ email hoặc mã định danh của bạn.');
-            self::go('/forgot-password');
-        }
-
-        self::setFlash('success', 'Yêu cầu đã được tiếp nhận. Vui lòng kiểm tra email hoặc liên hệ Quản trị viên để đặt lại mật khẩu.');
+        // Chưa có quy trình gửi email đặt lại mật khẩu an toàn: không tiếp nhận yêu cầu, không báo đã gửi email.
+        self::setFlash('error', 'Hệ thống chưa hỗ trợ đặt lại mật khẩu qua email. Vui lòng liên hệ Quản trị viên để được đặt lại mật khẩu.');
         self::go('/forgot-password');
     }
 
@@ -267,6 +262,10 @@ class AuthController extends Controller
             return ['ok' => false, 'error' => 'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên.'];
         }
 
+        if (User::getRoles((int)$user['id']) === []) {
+            return ['ok' => false, 'error' => 'Tài khoản chưa được gán vai trò hợp lệ. Vui lòng liên hệ Quản trị viên.'];
+        }
+
         return ['ok' => true, 'user' => $user];
     }
 
@@ -446,10 +445,22 @@ class AuthController extends Controller
 
         if (!self::hasRole(...$roles)) {
             http_response_code(403);
-            echo '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>403</title></head>'
-               . '<body style="font-family:sans-serif;text-align:center;padding:60px">'
-               . '<h1>403</h1><p>Bạn không có quyền truy cập chức năng này.</p>'
-               . '<a href="' . self::escape(self::url('/dashboard')) . '">Về trang chủ</a></body></html>';
+            $accept = (string)($_SERVER['HTTP_ACCEPT'] ?? '');
+            if (str_contains($accept, 'application/json') || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest') {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => false, 'error' => 'Bạn không có quyền truy cập chức năng này.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $home = self::escape(self::url('/dashboard'));
+            echo '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+               . '<title>403 - Không có quyền truy cập</title>'
+               . '<link rel="stylesheet" href="' . self::escape(self::url('/assets/tabler/css/tabler.min.css')) . '"></head>'
+               . '<body class="d-flex flex-column"><div class="page page-center"><div class="container-tight py-4"><div class="empty">'
+               . '<div class="empty-header">403</div><p class="empty-title">Không có quyền truy cập</p>'
+               . '<p class="empty-subtitle text-secondary">Tài khoản của bạn không có quyền sử dụng chức năng này. '
+               . 'Nếu cần quyền, vui lòng liên hệ Quản trị viên.</p>'
+               . '<div class="empty-action"><a class="btn btn-primary" href="' . $home . '">Về trang chủ</a></div>'
+               . '</div></div></div></body></html>';
             exit;
         }
     }

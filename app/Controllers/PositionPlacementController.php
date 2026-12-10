@@ -53,7 +53,7 @@ final class PositionPlacementController extends Controller
         $placementModel = new PositionPlacement(Database::getConnection());
         $assignable = $selectedPosition
             ? array_values(array_filter(
-                $placementModel->assignableForPosition($positionId),
+                $placementModel->assignableForPosition($positionId, $scope !== null),
                 static fn(array $assignment): bool => ($assignment['status'] ?? '') === 'published'
             ))
             : [];
@@ -89,14 +89,17 @@ final class PositionPlacementController extends Controller
             http_response_code(404);
             return;
         }
+        $enterpriseTopicsOnly = $this->enterpriseScope() !== null;
         $placements = new PositionPlacement(Database::getConnection());
         $eligible = array_filter(
-            $placements->assignableForPosition($positionId),
+            $placements->assignableForPosition($positionId, $enterpriseTopicsOnly),
             static fn(array $assignment): bool => (int)$assignment['assignment_id'] === $assignmentId
                 && ($assignment['status'] ?? '') === 'published'
         );
         if ($assignmentId <= 0 || $eligible === []) {
-            AuthController::setFlash('error', 'Sinh viên không thuộc danh sách đã công bố đủ điều kiện tiếp nhận.');
+            AuthController::setFlash('error', $enterpriseTopicsOnly
+                ? 'Doanh nghiệp chỉ được tiếp nhận sinh viên đã được công bố phân công vào đề tài do doanh nghiệp đề xuất.'
+                : 'Sinh viên không thuộc danh sách đã công bố đủ điều kiện tiếp nhận.');
             $this->redirect('/placements?position_id=' . $positionId);
         }
         try {
@@ -104,7 +107,8 @@ final class PositionPlacementController extends Controller
                 $positionId,
                 $assignmentId,
                 AuthController::id(),
-                is_string($_POST['note'] ?? null) ? $_POST['note'] : null
+                is_string($_POST['note'] ?? null) ? $_POST['note'] : null,
+                $enterpriseTopicsOnly
             );
             AuthController::setFlash('success', 'Đã tiếp nhận sinh viên vào vị trí thực tập.');
         } catch (DomainException $exception) {

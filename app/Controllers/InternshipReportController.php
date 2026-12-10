@@ -15,7 +15,7 @@ class InternshipReportController extends Controller
 {
     public function index(): void
     {
-        AuthController::requireRole('student', 'lecturer', 'enterprise');
+        AuthController::requireRole('student', 'lecturer', 'enterprise', 'admin');
 
         $userId = (int)AuthController::id();
         $reportsById = [];
@@ -46,7 +46,7 @@ class InternshipReportController extends Controller
                 }
             }
 
-            foreach (['lecturer', 'enterprise'] as $role) {
+            foreach (['lecturer', 'enterprise', 'admin'] as $role) {
                 if (!AuthController::hasRole($role)) {
                     continue;
                 }
@@ -68,7 +68,8 @@ class InternshipReportController extends Controller
             'submissionMilestones' => $submissionMilestones,
             'assignment' => $assignment,
             'isStudent' => AuthController::hasRole('student'),
-            'canReview' => AuthController::hasRole('lecturer', 'enterprise'),
+            // Ở trang danh sách, cờ này chỉ dùng để hiện cột Sinh viên (Admin xem chỉ đọc cũng cần cột này).
+            'canReview' => AuthController::hasRole('lecturer', 'enterprise', 'admin'),
             'statusLabels' => InternshipReport::STATUS_LABELS,
             'statusBadges' => InternshipReport::STATUS_BADGES,
             'success' => AuthController::pullFlash('success'),
@@ -184,7 +185,7 @@ class InternshipReportController extends Controller
 
     public function show(): void
     {
-        AuthController::requireRole('student', 'lecturer', 'enterprise');
+        AuthController::requireRole('student', 'lecturer', 'enterprise', 'admin');
         $reportId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$reportId || $reportId < 1) {
             $this->fail('Mã báo cáo không hợp lệ.', '/internship-reports', 400);
@@ -220,7 +221,7 @@ class InternshipReportController extends Controller
 
     public function download(): void
     {
-        AuthController::requireRole('student', 'lecturer', 'enterprise');
+        AuthController::requireRole('student', 'lecturer', 'enterprise', 'admin');
         $submissionId = filter_var($_GET['submission_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$submissionId || $submissionId < 1) {
             $this->fail('Mã phiên bản báo cáo không hợp lệ.', '/internship-reports', 400);
@@ -300,6 +301,10 @@ class InternshipReportController extends Controller
             AuthController::hasRole('student')
             && (int)($record['student_id'] ?? 0) === $userId
         ) || $this->canReview($record) || (
+            // Quản trị viên: chỉ đọc báo cáo của phân công đã công bố.
+            AuthController::hasRole('admin')
+            && ($record['assignment_status'] ?? null) === 'published'
+        ) || (
             AuthController::hasRole('lecturer')
             && ($record['assignment_status'] ?? null) === 'published'
             && (int)($record['assignment_reviewer_id'] ?? 0) === $userId

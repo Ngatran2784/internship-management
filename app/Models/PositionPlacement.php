@@ -16,6 +16,9 @@ use Throwable;
  * - Vị trí 'open', doanh nghiệp 'active', còn chỉ tiêu (khóa dòng vị trí FOR UPDATE).
  * - Phân công cùng đợt với vị trí và không ở trạng thái 'cancelled'.
  * - Nếu vị trí gắn đề tài, phân công phải thuộc đúng đề tài đó.
+ * - Khi người thao tác là đại diện doanh nghiệp ($enterpriseTopicsOnly = true), phân công phải thuộc
+ *   đề tài thực tập do chính doanh nghiệp sở hữu vị trí đề xuất (người đề xuất là đại diện của doanh nghiệp đó).
+ *   Admin/Trưởng bộ môn không bị giới hạn bởi điều kiện này.
  * - Mỗi phân công chỉ có một tiếp nhận 'active' (UNIQUE active_assignment_key).
  *
  * Kết thúc (end) chuyển sang completed/withdrawn/cancelled, giữ bản ghi làm lịch sử.
@@ -30,9 +33,16 @@ final class PositionPlacement
     {
     }
 
-    public function place(int $positionId, int $assignmentId, ?int $actorId, ?string $note = null): int
-    {
-        return $this->transaction(fn(): int => $this->placeInTransaction($positionId, $assignmentId, $actorId, $note));
+    public function place(
+        int $positionId,
+        int $assignmentId,
+        ?int $actorId,
+        ?string $note = null,
+        bool $enterpriseTopicsOnly = false
+    ): int {
+        return $this->transaction(
+            fn(): int => $this->placeInTransaction($positionId, $assignmentId, $actorId, $note, $enterpriseTopicsOnly)
+        );
     }
 
     public function end(int $placementId, string $status, ?int $actorId, ?string $reason = null): void
@@ -134,10 +144,14 @@ final class PositionPlacement
     /**
      * Phân công trong đợt chưa có vị trí đang hoạt động, để chọn khi tiếp nhận.
      * Nếu vị trí gắn đề tài thì chỉ trả phân công thuộc đề tài đó.
+     * Nếu $enterpriseTopicsOnly thì chỉ trả phân công thuộc đề tài do doanh nghiệp sở hữu vị trí đề xuất.
      */
-    public function assignableForPosition(int $positionId): array
+    public function assignableForPosition(int $positionId, bool $enterpriseTopicsOnly = false): array
     {
-        $position = $this->one('SELECT period_id, topic_id FROM internship_positions WHERE id = ?', [$positionId]);
+        $position = $this->one(
+            'SELECT period_id, topic_id, enterprise_id FROM internship_positions WHERE id = ?',
+            [$positionId]
+        );
         if ($position === null) {
             return [];
         }
@@ -151,15 +165,36 @@ final class PositionPlacement
             $sql .= ' AND a.topic_id = ?';
             $params[] = (int)$position['topic_id'];
         }
+        if ($enterpriseTopicsOnly) {
+            $sql .= ' AND ' . self::enterpriseTopicCondition('t');
+            $params[] = (int)$position['enterprise_id'];
+        }
         $statement = $this->pdo->prepare($sql . ' ORDER BY s.username');
         $statement->execute($params);
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function placeInTransaction(int $positionId, int $assignmentId, ?int $actorId, ?string $note): int
+    /**
+     * Điều kiện SQL: đề tài (alias $topicAlias) là đề tài thực tập do một đại diện của doanh nghiệp
+     * (tham số vị trí kế tiếp) đề xuất. Không lọc trạng thái liên kết đại diện: đề tài do người từng đại diện
+     * doanh nghiệp đề xuất vẫn thuộc doanh nghiệp đó.
+     */
+    private static function enterpriseTopicCondition(string $topicAlias): string
     {
+        return "{$topicAlias}.type = 'internship' AND EXISTS (
+                    SELECT 1 FROM enterprise_representatives pp_er
+                     WHERE pp_er.enterprise_id = ? AND pp_er.user_id = {$topicAlias}.proposer_id)";
+    }
+
+    private function placeInTransaction(
+        int $positionId,
+        int $assignmentId,
+        ?int $actorId,
+        ?string $note,
+        bool $enterpriseTopicsOnly = false
+    ): int {
         $position = $this->one(
-            'SELECT p.id, p.period_id, p.topic_id, p.capacity, p.status, e.status AS enterprise_status
+            'SELECT p.id, p.period_id, p.topic_id, p.capacity, p.status, p.enterprise_id, e.status AS enterprise_status
              FROM internship_positions p JOIN enterprises e ON e.id = p.enterprise_id
              WHERE p.id = ? FOR UPDATE',
             [$positionId]
@@ -185,6 +220,12 @@ final class PositionPlacement
         }
         if ($position['topic_id'] !== null && (int)$position['topic_id'] !== (int)$assignment['topic_id']) {
             throw new DomainException('Vị trí gắn đề tài khác với đề tài được phân công.');
+        }
+        if ($enterpriseTopicsOnly && $this->one(
+            'SELECT 1 FROM topics t WHERE t.id = ? AND ' . self::enterpriseTopicCondition('t'),
+            [(int)$assignment['topic_id'], (int)$position['enterprise_id']]
+        ) === null) {
+            throw new DomainException('Doanh nghiệp chỉ được tiếp nhận sinh viên thuộc đề tài do doanh nghiệp đề xuất.');
         }
         $occupied = (new InternshipPosition($this->pdo))->occupiedCount($positionId);
         if ($occupied >= (int)$position['capacity']) {

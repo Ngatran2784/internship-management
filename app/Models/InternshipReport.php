@@ -152,14 +152,15 @@ class InternshipReport
      */
     public static function getByReviewer(int $reviewerId, string $role): array
     {
-        if (!in_array($role, ['lecturer', 'enterprise'], true)) {
+        if (!in_array($role, ['lecturer', 'enterprise', 'admin'], true)) {
             throw new InvalidArgumentException('Vai trò người nhận xét không hợp lệ.');
         }
 
-        $ownerCondition = $role === 'lecturer'
+        // admin: xem toàn bộ báo cáo của phân công đã công bố (chỉ đọc).
+        $ownerCondition = $role === 'admin' ? ':reviewer_id > 0' : ($role === 'lecturer'
             ? ':reviewer_id IN (a.lecturer_id, ar.lecturer_id)'
             : "(t.proposer_id = :reviewer_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ")
-                AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published'";
+                AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published'");
 
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare("

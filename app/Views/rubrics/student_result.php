@@ -150,7 +150,7 @@ $formatScore = static function (mixed $score): string {
                         </div>
                         <div class="small text-secondary">
                             <?= isset($publishedResult['final_score']) && $publishedResult['final_score'] !== null
-                                ? 'Kết quả tổng hợp chính thức từ hệ thống'
+                                ? \App\Models\RubricEvaluation::FINAL_SCORE_RULE
                                 : 'Chưa chốt công thức/điểm tổng hợp' ?>
                         </div>
                     </div>

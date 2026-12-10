@@ -114,6 +114,8 @@ try {
     $roleStudent = Role::findByName('student');
 
     $gv1Id = User::createWithRoles(['username' => "e2e_gv1_{$suffix}", 'email' => "gv1_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'ThS. Nguyễn Văn GV1'], [(int)$roleLecturer['id']]);
+    // GVHD do TBM chỉ định cho đề tài doanh nghiệp (DN không được làm GVHD).
+    $gvDnId = User::createWithRoles(['username' => "e2e_gvdn_{$suffix}", 'email' => "gvdn_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'ThS. GVHD đề tài DN'], [(int)$roleLecturer['id']]);
     $dn1Id = User::createWithRoles(['username' => "e2e_dn1_{$suffix}", 'email' => "dn1_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Công ty Phần mềm F-Test'], [(int)$roleEnterprise['id']]);
     $tbmId = User::createWithRoles(['username' => "e2e_tbm_{$suffix}", 'email' => "tbm_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'TS. Trưởng Bộ Môn CNPM'], [(int)$roleDeptHead['id'], (int)$roleLecturer['id']]);
     $pdtId = User::createWithRoles(['username' => "e2e_pdt_{$suffix}", 'email' => "pdt_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Cán bộ Trưởng bộ môn'], [(int)$roleTraining['id']]);
@@ -166,7 +168,8 @@ try {
     t("Lịch sử xét duyệt ghi nhận đúng nhận xét", str_contains($hist1[0]['comments'], "đạt chuẩn khối lượng"));
 
     // 2.5. Trưởng bộ môn xét duyệt Đề tài 2
-    TopicApproval::review($topic2Id, $pdtId, TopicApproval::DECISION_APPROVED, "Đơn vị thực tập uy tín, chấp thuận chỉ tiêu");
+    // Đề tài doanh nghiệp: TBM phải chỉ định GVHD là giảng viên khi duyệt; DN không được làm GVHD.
+    TopicApproval::review($topic2Id, $pdtId, TopicApproval::DECISION_APPROVED, "Đơn vị thực tập uy tín, chấp thuận chỉ tiêu", $gvDnId);
     $t2Approved = Topic::findById($topic2Id);
     t("Trưởng bộ môn phê duyệt Đề tài 2: Trạng thái chuyển thành APPROVED", $t2Approved['status'] === Topic::STATUS_APPROVED);
 
@@ -283,7 +286,7 @@ try {
     $sv4Id = User::createWithRoles(['username' => "e2e_sv4_{$suffix}", 'email' => "sv4_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Sinh Viên 4'], [(int)$roleStudent['id']]);
     $overCapacityBlocked = false;
     try {
-        TopicAssignment::assignManual($periodId, $sv4Id, $topic2Id, $dn1Id, $pdtId);
+        TopicAssignment::assignManual($periodId, $sv4Id, $topic2Id, $gvDnId, $pdtId);
     } catch (RuntimeException $e) {
         $overCapacityBlocked = str_contains($e->getMessage(), 'đủ chỉ tiêu');
     }
@@ -293,7 +296,7 @@ try {
     $uniqueEnforced = false;
     try {
         $stmtDup = $pdo->prepare("INSERT INTO topic_assignments (period_id, student_id, topic_id, lecturer_id, status, assigned_at) VALUES (?, ?, ?, ?, 'draft', NOW())");
-        $stmtDup->execute([$periodId, $sv1Id, $topic2Id, $dn1Id]);
+        $stmtDup->execute([$periodId, $sv1Id, $topic2Id, $gvDnId]);
     } catch (\PDOException $e) {
         $uniqueEnforced = str_contains($e->getMessage(), 'Duplicate entry') || $e->getCode() == 23000;
     }
@@ -318,8 +321,9 @@ try {
     // 5.3. Doanh nghiệp chỉ xem đề tài và sinh viên của doanh nghiệp mình
     $dnTopics = Topic::all(['proposer_id' => $dn1Id, 'period_id' => $periodId]);
     t("Doanh nghiệp DN1 chỉ thấy đề tài của chính mình", count($dnTopics) === 1 && (int)$dnTopics[0]['id'] === $topic2Id);
-    $dnStudents = TopicAssignment::getByLecturer($dn1Id, $periodId);
-    t("Doanh nghiệp DN1 chỉ thấy sinh viên (SV3) hướng dẫn tại doanh nghiệp", count($dnStudents) === 1 && (int)$dnStudents[0]['student_id'] === $sv3Id);
+    $dnStudents = TopicAssignment::getByEnterprise($dn1Id, $periodId);
+    t("Doanh nghiệp DN1 chỉ thấy sinh viên (SV3) thực tập tại doanh nghiệp", count($dnStudents) === 1 && (int)$dnStudents[0]['student_id'] === $sv3Id);
+    t("Tài khoản doanh nghiệp không được ghi làm GVHD", TopicAssignment::getByLecturer($dn1Id, $periodId) === []);
 
     // 5.4. Trưởng bộ môn kiểm tra đề tài còn chỗ trong đợt
     $approvedWithSlots = TopicAssignment::getApprovedTopicsWithSlots($periodId);

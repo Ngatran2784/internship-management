@@ -23,6 +23,9 @@ require_once __DIR__ . '/../app/Models/Topic.php';
 require_once __DIR__ . '/../app/Models/TopicApproval.php';
 require_once __DIR__ . '/../app/Models/InternshipPeriod.php';
 require_once __DIR__ . '/../app/Models/User.php';
+require_once __DIR__ . '/../app/Models/Role.php';
+require_once __DIR__ . '/../app/Models/TopicAssignment.php';
+require_once __DIR__ . '/../app/Models/TopicSupervisor.php';
 require_once __DIR__ . '/../app/Controllers/AuthController.php';
 require_once __DIR__ . '/../app/Controllers/TopicController.php';
 require_once __DIR__ . '/../app/Controllers/TopicApprovalController.php';
@@ -69,6 +72,8 @@ try {
     $stmtGv = $pdo->prepare("INSERT INTO `users` (`username`, `email`, `password`, `full_name`, `status`) VALUES ('gv_nguyen_van_a', 'nva@vinhuni.edu.vn', 'hash123', 'TS. Nguyễn Văn A', 1)");
     $stmtGv->execute();
     $lecturerId = (int)$pdo->lastInsertId();
+    // Người đề xuất là giảng viên (có vai trò lecturer) nên không cần chỉ định GVHD riêng khi duyệt.
+    $pdo->prepare("INSERT INTO `user_roles` (`user_id`, `role_id`) SELECT ?, `id` FROM `roles` WHERE `name` = 'lecturer'")->execute([$lecturerId]);
 
     $stmtTbm = $pdo->prepare("INSERT INTO `users` (`username`, `email`, `password`, `full_name`, `status`) VALUES ('tbm_tran_thi_b', 'ttb@vinhuni.edu.vn', 'hash123', 'PGS.TS. Trần Thị B', 1)");
     $stmtTbm->execute();

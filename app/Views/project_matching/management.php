@@ -60,6 +60,42 @@
             <div><button class="btn btn-primary">Lưu phân công nháp</button></div>
         </div>
     </form>
+    <?php
+    // Sinh viên đủ điều kiện, chưa có phân công cố định và không còn lựa chọn hợp lệ.
+    $exceptionStudents = array_values(array_filter($input['eligible'] ?? [], static fn(int $id): bool =>
+        isset($users['student'][$id]) && !isset($input['protected'][$id]) && empty($input['details'][$id])));
+    ?>
+    <form class="col-md-6" method="post" action="<?= $escape($url) ?>">
+        <div class="card card-body">
+            <?php $hidden('exception') ?>
+            <div class="form-label">Phân công ngoại lệ (sinh viên không có nguyện vọng hợp lệ)</div>
+            <?php if (empty($exceptionsReady)): ?>
+                <div class="text-secondary small">Chưa cài đặt bảng phân công ngoại lệ (database/migrations/create_assignment_exceptions.sql).</div>
+            <?php elseif ($exceptionStudents === []): ?>
+                <div class="text-secondary small">Không có sinh viên đủ điều kiện nào thiếu nguyện vọng hợp lệ.</div>
+            <?php else: ?>
+                <select name="student_id" class="form-select mb-2" aria-label="Sinh viên cần phân công ngoại lệ" required>
+                    <option value="">Chọn sinh viên</option><?php $userOptions('student', $exceptionStudents) ?>
+                </select>
+                <select name="topic_id" class="form-select mb-2" aria-label="Đề tài phân công ngoại lệ" required>
+                    <option value="">Chọn đề tài (còn suất)</option>
+                    <?php foreach ($topics as $id=>$topic): if (($input['topicRemaining'][$id] ?? 0) <= 0) continue; ?>
+                        <option value="<?= $id ?>"><?= $escape($topic['name']) ?> — GVHD: <?= $escape($name('lecturer',(int)$topic['supervisor_id'])) ?> · còn <?= (int)$input['topicRemaining'][$id] ?> suất</option>
+                    <?php endforeach ?>
+                </select>
+                <select name="lecturer_id" class="form-select mb-2" aria-label="Giảng viên hướng dẫn" required>
+                    <option value="">Chọn giảng viên hướng dẫn</option>
+                    <?php foreach ($input['quota'] ?? [] as $id=>$slots): if (!isset($users['lecturer'][$id])) continue; ?>
+                        <option value="<?= (int)$id ?>"><?= $escape($name('lecturer',(int)$id)) ?> · còn <?= max(0, (int)($input['remaining'][$id] ?? 0)) ?>/<?= (int)$slots ?></option>
+                    <?php endforeach ?>
+                </select>
+                <textarea name="reason" class="form-control mb-2" rows="2" minlength="10" maxlength="255" required
+                          placeholder="Lý do phân công ngoại lệ (bắt buộc, 10–255 ký tự)" aria-label="Lý do phân công ngoại lệ"></textarea>
+                <div class="text-secondary small mb-2">Giảng viên phải là GVHD của đề tài. Hệ thống kiểm tra suất đề tài, chỉ tiêu giảng viên và phân công trùng; bản nháp được khóa và không tạo nguyện vọng thay sinh viên.</div>
+                <div><button class="btn btn-warning">Lưu phân công ngoại lệ</button></div>
+            <?php endif ?>
+        </div>
+    </form>
 </div>
 <div class="card mb-3">
     <h2 class="card-header h3">Phân công đã lưu</h2>
@@ -68,7 +104,7 @@
         <tbody>
         <?php foreach ($s['assignments'] as $row): ?>
             <tr><td><?= $escape($name('student',(int)$row['student_id'])) ?></td><td><?= $escape($topicName((int)$row['topic_id'])) ?></td>
-                <td><?= ['draft'=>'Bản nháp','published'=>'Đã công bố','cancelled'=>'Đã hủy'][$row['status']] ?><?= $row['locked'] ? ' · Đã khóa' : '' ?></td>
+                <td><?= ['draft'=>'Bản nháp','published'=>'Đã công bố','cancelled'=>'Đã hủy'][$row['status']] ?><?= $row['locked'] ? ' · Đã khóa' : '' ?><?= isset($exceptionIds[(int)$row['id']]) ? ' · Ngoại lệ' : '' ?></td>
                 <td><?php if ($row['status']==='draft'): ?>
                     <form method="post" action="<?= $escape($url) ?>">
                         <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
@@ -82,10 +118,16 @@
                             <button class="btn btn-sm btn-outline-danger" name="action" value="cancel">Hủy bản nháp</button>
                         <?php endif ?>
                     </form>
+                <?php endif ?>
+                <?php if (in_array($row['status'], ['draft','published'], true)): ?>
+                    <?php if ($row['reviewer'] && isset($reviewerForms[(int)$row['id']])): ?>
+                        <div class="text-secondary small mt-2">Phản biện: <?= $escape($users['lecturer'][(int)$row['reviewer']]['full_name'] ?? '') ?> · Đã lập phiếu phản biện</div>
+                    <?php else: ?>
                     <form class="d-flex gap-1 mt-2" method="post" action="<?= $escape($baseUrl) ?>/assignments/reviewer">
                         <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
                         <input type="hidden" name="period_id" value="<?= $period ?>">
                         <input type="hidden" name="assignment_id" value="<?= (int)$row['id'] ?>">
+                        <input type="hidden" name="return_to" value="project-matching">
                         <select class="form-select form-select-sm" name="reviewer_id" aria-label="Giảng viên phản biện" required>
                             <option value="">Chọn phản biện</option>
                             <?php foreach ($users['lecturer'] as $id=>$lecturer): if ($id === (int)$row['lecturer_id']) continue; ?>
@@ -94,6 +136,7 @@
                         </select>
                         <button class="btn btn-sm btn-outline-primary">Lưu phản biện</button>
                     </form>
+                    <?php endif ?>
                 <?php endif ?></td></tr>
         <?php endforeach ?>
         </tbody>

@@ -169,10 +169,11 @@ class TopicMatchingService
                 $people[(int)$p['id']] = $p;
             }
         }
-        // Giữ quy ước hiện có của luồng thực tập: người đề xuất đề tài (giảng viên hoặc đại diện doanh nghiệp)
-        // là người hướng dẫn, trừ khi đề tài đã chỉ định người hướng dẫn riêng. Tài khoản bị khóa không nhận thêm sinh viên.
+        // GVHD là giảng viên được chỉ định riêng cho đề tài (project_topic_details.supervisor_id), hoặc người đề xuất
+        // nếu người đó có vai trò giảng viên. Tài khoản doanh nghiệp/không phải giảng viên không được làm GVHD;
+        // đề tài doanh nghiệp chưa có GVHD bị loại khỏi phân công. Tài khoản bị khóa không nhận thêm sinh viên.
         $canSupervise = static fn(?array $person): bool => $person !== null && (int)$person['status'] === 1
-            && !in_array('student', $person['roles'], true);
+            && in_array('lecturer', $person['roles'], true);
 
         $positions = TopicAssignment::positionLimits($this->pdo, $periodId, $lock);
         $configured = TopicAssignment::configuredLecturerQuotas($this->pdo, $periodId);
@@ -194,8 +195,13 @@ class TopicMatchingService
                 $topicCode[$id] = 'no_suitable';
                 continue;
             }
+            if ($t['supervisor_id'] === null && !in_array('lecturer', $people[$supervisor]['roles'] ?? [], true)) {
+                $topicIssue[$id] = 'Đề tài do doanh nghiệp đề xuất chưa được chỉ định giảng viên hướng dẫn';
+                $topicCode[$id] = 'no_supervisor';
+                continue;
+            }
             if (!$canSupervise($people[$supervisor] ?? null)) {
-                $topicIssue[$id] = 'Người hướng dẫn của đề tài không còn hoạt động';
+                $topicIssue[$id] = 'Người hướng dẫn của đề tài không còn hoạt động hoặc không có vai trò giảng viên';
                 $topicCode[$id] = 'no_supervisor';
                 continue;
             }

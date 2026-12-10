@@ -27,6 +27,7 @@ if ($selectedStatus !== 'unassigned' && !array_key_exists($selectedStatus, $stat
     $selectedStatus = '';
 }
 $isManager = !empty($isManager);
+$canEdit = !isset($canEdit) || !empty($canEdit);
 $currentPeriod = (int)($currentPeriod ?? 0);
 $keyword = is_string($filters['keyword'] ?? null) ? trim($filters['keyword']) : '';
 $searchKeyword = mb_strtolower($keyword, 'UTF-8');
@@ -101,8 +102,11 @@ foreach ($periods as $period) {
             <div>
                 <h2 class="h3 mb-1">Phân công đề tài</h2>
                 <p class="text-secondary mb-0">Tra cứu kết quả phân công và đối sánh nguyện vọng theo đợt.</p>
+                <?php if (!$canEdit): ?>
+                    <span class="badge bg-secondary-lt text-secondary mt-2"><i class="ti ti-eye me-1"></i>Chế độ chỉ đọc</span>
+                <?php endif; ?>
             </div>
-            <?php if ($currentPeriod > 0): ?>
+            <?php if ($currentPeriod > 0 && $canEdit): ?>
                 <div class="assignment-action-form d-flex flex-column flex-sm-row flex-wrap gap-2">
                     <a class="btn btn-outline-primary" href="#assignment-results">
                         <i class="ti ti-list-check me-1"></i>Xem kết quả

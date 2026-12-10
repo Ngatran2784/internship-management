@@ -38,6 +38,8 @@ final class AuditLog
         'unpublish' => 'Rút lại công bố phân công',
         'cancel' => 'Hủy phân công',
         'assign_reviewer' => 'Gán giảng viên phản biện',
+        'assignment_exception' => 'Phân công ngoại lệ',
+        'topic_supervisor' => 'Chỉ định giảng viên hướng dẫn',
     ];
 
     public const SECURITY_ACTIONS = [
