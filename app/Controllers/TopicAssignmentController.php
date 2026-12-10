@@ -119,6 +119,11 @@ class TopicAssignmentController extends Controller
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Phân công tự động không hợp lệ.', 'department_head');
             $this->fail($e->getMessage(), 422, '/dashboard');
         } catch (Throwable $e) {
+            if ($e instanceof \RuntimeException && $e->getCode() === 409) {
+                \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Từ chối chạy tự động trên đợt đã công bố.', 'department_head');
+                $this->fail($e->getMessage(), 409, '/assignments?period_id=' . $periodId);
+                return;
+            }
             error_log('AutoMatch error: ' . $e->getMessage());
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Lỗi hệ thống khi phân công tự động.', 'department_head');
             $this->fail('Không thể thực hiện phân công tự động: ' . $e->getMessage(), 500, '/dashboard');
@@ -230,6 +235,7 @@ class TopicAssignmentController extends Controller
         if ($periodId) {
             $assignments    = TopicAssignment::getByPeriod($periodId, $filters);
             $unassigned     = TopicAssignment::getUnassignedStudents($periodId);
+            $unassigned     = $this->withDiagnosis((int)$periodId, $unassigned);
             $statistics     = TopicAssignment::getStatistics($periodId);
             $approvedTopics = TopicAssignment::getApprovedTopicsWithSlots($periodId);
         }
@@ -381,6 +387,37 @@ class TopicAssignmentController extends Controller
     }
 
     /**
+     * Gắn nguyên nhân chưa phân công và gợi ý từ một lần mô phỏng (không ghi CSDL) cho người quản lý.
+     */
+    private function withDiagnosis(int $periodId, array $unassigned): array
+    {
+        if (!$unassigned || !self::canManage(AuthController::roles())) {
+            return $unassigned;
+        }
+        try {
+            $result = (new TopicMatchingService())->matchPeriod($periodId, ['dry_run' => true]);
+        } catch (Throwable $e) {
+            error_log('Assignment diagnosis error: ' . $e->getMessage());
+            return $unassigned;
+        }
+        $byStudent = array_column($result['unassigned'], null, 'student_id');
+        $placeable = array_column($result['assigned'], null, 'student_id');
+        foreach ($unassigned as &$student) {
+            $id = (int)$student['student_id'];
+            if (isset($byStudent[$id])) {
+                $student['diagnosis'] = $byStudent[$id];
+            } elseif (isset($placeable[$id])) {
+                $student['diagnosis'] = ['primary_reason' => ['code' => 'placeable', 'label' => 'Có thể xếp khi chạy lại phân công tự động'],
+                    'related_reasons' => [], 'suggestions' => [[
+                        'topic_code' => $placeable[$id]['topic_code'], 'topic_name' => $placeable[$id]['topic_name'],
+                        'lecturer_name' => $placeable[$id]['lecturer_name'], 'free' => 1]]];
+            }
+        }
+        unset($student);
+        return $unassigned;
+    }
+
+    /**
      * POST /assignments/publish - Công bố kết quả phân công cho toàn đợt
      */
     public function publish(): void
@@ -455,7 +492,7 @@ class TopicAssignmentController extends Controller
         try {
             $count = TopicAssignment::unpublishPeriodAssignments((int)$periodId);
             \App\Models\AuditLog::event('unpublish', 'period', (int)$periodId, true, "Rút lại công bố phân công của $count sinh viên.", 'department_head');
-            AuthController::setFlash('success', "Đã rút lại công bố kết quả phân công về bản dự thảo cho {$count} sinh viên. Các phân công đã có nhật ký hoặc báo cáo được giữ nguyên.");
+            AuthController::setFlash('success', "Đã rút lại công bố kết quả phân công về bản dự thảo cho {$count} sinh viên. Các phân công đã có nhật ký, báo cáo, phiếu chấm hoặc lịch sử tiếp nhận được giữ nguyên.");
             AuthController::go('/assignments?period_id=' . $periodId);
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('unpublish', 'period', (int)$periodId, false, 'Rút lại công bố không thành công.', 'department_head');
@@ -505,6 +542,9 @@ class TopicAssignmentController extends Controller
             \App\Models\AuditLog::event('cancel', 'assignment', (int)$assignmentId, true, 'Hủy phân công.', 'department_head');
             AuthController::setFlash('success', 'Đã hủy phân công thành công.');
             AuthController::go('/assignments?period_id=' . ($periodId ?: ''));
+        } catch (InvalidArgumentException $e) {
+            \App\Models\AuditLog::event('cancel', 'assignment', (int)$assignmentId, false, 'Từ chối hủy phân công đã có lịch sử.', 'department_head');
+            $this->fail($e->getMessage(), 422, '/assignments?period_id=' . ($periodId ?: ''));
         } catch (Throwable $e) {
             $this->fail('Lỗi hủy phân công: ' . $e->getMessage(), 500, '/assignments?period_id=' . ($periodId ?: ''));
         }

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\TopicAssignment;
 use InvalidArgumentException;
 use PDO;
 use Throwable;
@@ -55,8 +56,7 @@ final class ProjectMatchingService
             'preferences' => 'SELECT p.* FROM project_preferences p JOIN topics t ON t.id=p.topic_id WHERE t.period_id=? ORDER BY p.topic_id,p.student_id',
             'assignments' => 'SELECT a.id,a.student_id,a.topic_id,a.lecturer_id,a.status,a.assignment_method,a.matched_wish_priority,
                 l.assignment_id AS locked, r.lecturer_id AS reviewer,
-                EXISTS(SELECT 1 FROM internship_logs x WHERE x.assignment_id=a.id) AS has_logs,
-                EXISTS(SELECT 1 FROM internship_reports x WHERE x.assignment_id=a.id) AS has_reports
+                ' . TopicAssignment::historyCondition($this->pdo, 'a') . ' AS has_history
                 FROM topic_assignments a LEFT JOIN project_assignment_locks l ON l.assignment_id=a.id
                 LEFT JOIN assignment_reviewers r ON r.assignment_id=a.id WHERE a.period_id=? ORDER BY a.student_id',
         ];
@@ -65,19 +65,119 @@ final class ProjectMatchingService
         foreach ($tables as $key => $sql) {
             $snapshot[$key] = $this->rows($sql . $lock, [$period]);
         }
+        // Danh sách người dùng và hồ sơ đọc đầy đủ để hiển thị, nhưng chỉ khóa các dòng liên quan đến đợt.
+        // Người ngoài đợt sửa hồ sơ không làm phương án mất hiệu lực và không bị chặn chờ khóa.
         $snapshot['users'] = $this->rows("SELECT u.id,u.username,u.full_name,u.status,r.name AS role
             FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
-            WHERE r.name IN ('student','lecturer') ORDER BY u.id,r.name" . $lock);
-        $snapshot['profiles'] = $this->rows('SELECT user_id,kind,fields FROM project_profiles ORDER BY user_id,kind' . $lock);
+            WHERE r.name IN ('student','lecturer') ORDER BY u.id,r.name");
+        $snapshot['profiles'] = $this->rows('SELECT user_id,kind,fields FROM project_profiles ORDER BY user_id,kind');
+        $related = self::relatedUsers($snapshot);
+        if ($lock !== '' && $related) {
+            $marks = implode(',', array_fill(0, count($related), '?'));
+            $this->rows("SELECT id FROM users WHERE id IN ($marks) ORDER BY id FOR UPDATE", $related);
+            $this->rows("SELECT user_id FROM project_profiles WHERE user_id IN ($marks) ORDER BY user_id,kind FOR UPDATE", $related);
+            // Đọc lại sau khi khóa để dữ liệu liên quan là bản mới nhất.
+            $fresh = $this->rows("SELECT u.id,u.username,u.full_name,u.status,r.name AS role
+                FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+                WHERE r.name IN ('student','lecturer') AND u.id IN ($marks) ORDER BY u.id,r.name", $related);
+            $freshProfiles = $this->rows("SELECT user_id,kind,fields FROM project_profiles WHERE user_id IN ($marks) ORDER BY user_id,kind", $related);
+            $keep = array_flip($related);
+            $snapshot['users'] = array_merge(array_filter($snapshot['users'], static fn(array $r): bool => !isset($keep[(int)$r['id']])), $fresh);
+            $snapshot['profiles'] = array_merge(array_filter($snapshot['profiles'], static fn(array $r): bool => !isset($keep[(int)$r['user_id']])), $freshProfiles);
+            usort($snapshot['users'], static fn(array $a, array $b): int => [(int)$a['id'], $a['role']] <=> [(int)$b['id'], $b['role']]);
+            usort($snapshot['profiles'], static fn(array $a, array $b): int => [(int)$a['user_id'], $a['kind']] <=> [(int)$b['user_id'], $b['kind']]);
+        }
         return $snapshot;
     }
 
+    /**
+     * Người dùng liên quan đến đợt: sinh viên đủ điều kiện, đã đăng ký, có phân công; giảng viên hướng dẫn,
+     * có chỉ tiêu, đã xét duyệt nguyện vọng hoặc có phân công.
+     * @return int[]
+     */
+    public static function relatedUsers(array $snapshot): array
+    {
+        $ids = [];
+        foreach ($snapshot['eligible'] as $row) {
+            $ids[(int)$row['student_id']] = true;
+        }
+        foreach ($snapshot['quotas'] as $row) {
+            $ids[(int)$row['lecturer_id']] = true;
+        }
+        foreach ($snapshot['topics'] as $row) {
+            if ($row['supervisor_id'] !== null) {
+                $ids[(int)$row['supervisor_id']] = true;
+            }
+        }
+        foreach (array_merge($snapshot['wishes'], $snapshot['fallbacks']) as $row) {
+            $ids[(int)$row['student_id']] = true;
+        }
+        foreach ($snapshot['preferences'] as $row) {
+            $ids[(int)$row['student_id']] = true;
+            $ids[(int)$row['lecturer_id']] = true;
+        }
+        foreach ($snapshot['assignments'] as $row) {
+            $ids[(int)$row['student_id']] = true;
+            $ids[(int)$row['lecturer_id']] = true;
+            if ($row['reviewer'] !== null) {
+                $ids[(int)$row['reviewer']] = true;
+            }
+        }
+        $ids = array_keys($ids);
+        sort($ids);
+        return $ids;
+    }
+
+    /**
+     * Tách danh sách nhãn (lĩnh vực, kỹ năng...) do người dùng nhập.
+     * Giữ nguyên cách viết gốc (chỉ chuẩn hóa Unicode NFC và khoảng trắng); bỏ nhãn trùng không phân biệt hoa thường.
+     */
     public static function labels(string $value): array
     {
-        $parts = preg_split('/[,;\r\n]+/u', mb_strtolower($value, 'UTF-8')) ?: [];
-        $parts = array_values(array_unique(array_filter(array_map('trim', $parts), static fn(string $part): bool => $part !== '')));
-        sort($parts, SORT_STRING);
-        return $parts;
+        $parts = preg_split('/[,;\r\n]+/u', self::nfc($value)) ?: [];
+        $labels = [];
+        foreach ($parts as $part) {
+            $part = trim(preg_replace('/[\s\p{Z}]+/u', ' ', $part) ?? '');
+            $key = self::labelKey($part);
+            if ($key !== '' && !isset($labels[$key])) {
+                $labels[$key] = $part;
+            }
+        }
+        ksort($labels, SORT_STRING);
+        return array_values($labels);
+    }
+
+    /**
+     * Khóa so khớp của một nhãn: NFC, gộp khoảng trắng (kể cả khoảng trắng không ngắt), chữ thường.
+     * Không bỏ dấu tiếng Việt và không gộp các từ khác nhau (ví dụ "C" và "C#", "Java" và "JavaScript").
+     */
+    public static function labelKey(string $label): string
+    {
+        static $cache = [];
+        if (!isset($cache[$label])) {
+            if (count($cache) > 50000) {
+                $cache = [];
+            }
+            $cache[$label] = mb_strtolower(trim(preg_replace('/[\s\p{Z}]+/u', ' ', self::nfc($label)) ?? ''), 'UTF-8');
+        }
+        return $cache[$label];
+    }
+
+    /** @return string[] khóa so khớp duy nhất của danh sách nhãn */
+    public static function labelKeys(array $labels): array
+    {
+        $keys = [];
+        foreach ($labels as $label) {
+            if (is_string($label) && ($key = self::labelKey($label)) !== '') {
+                $keys[$key] = $key;
+            }
+        }
+        return array_values($keys);
+    }
+
+    private static function nfc(string $value): string
+    {
+        return class_exists(\Normalizer::class) ? (\Normalizer::normalize($value, \Normalizer::FORM_C) ?: $value) : $value;
     }
 
     public static function similarity(array $student, array $topic, array $lecturer, array $record): array
@@ -89,10 +189,12 @@ final class ProjectMatchingService
             [25, 'kỹ năng', $student['skills'] ?? [], $topic['skills'] ?? []],
             [20, 'công nghệ', $student['technology'] ?? [], $topic['technology'] ?? []],
             [15, 'từ khóa và hướng nghiên cứu', array_merge($student['keywords'] ?? [], $student['research'] ?? []),
-                array_merge($topic['keywords'] ?? [], preg_split('/[^\pL\pN]+/u', mb_strtolower($record['description'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [])],
+                array_merge($topic['keywords'] ?? [], preg_split('/[^\pL\pM\pN]+/u', self::nfc((string)($record['description'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [])],
             [5, 'chuyên môn giảng viên', $student['fields'] ?? [], $lecturer['fields'] ?? []],
         ];
         foreach ($components as [$weight, $label, $left, $right]) {
+            $left = self::labelKeys($left);
+            $right = self::labelKeys($right);
             $common = array_intersect($left, $right);
             $union = array_unique(array_merge($left, $right));
             if ($common) {
@@ -107,7 +209,11 @@ final class ProjectMatchingService
         return [$score, $matches];
     }
 
-    public static function inputs(array $s): array
+    /**
+     * @param bool $releaseManual true khi trưởng bộ môn đã chọn và xác nhận đưa các bản nháp thủ công
+     *                            chưa khóa vào tái tối ưu. Mặc định giữ nguyên bản nháp thủ công.
+     */
+    public static function inputs(array $s, bool $releaseManual = false): array
     {
         $users = ['student' => [], 'lecturer' => []];
         foreach ($s['users'] as $row) {
@@ -130,18 +236,28 @@ final class ProjectMatchingService
             }
         }
         $fixed = [];
+        $protected = [];
+        $manual = [];
         $cancelled = [];
         $topicRemaining = array_map('intval', array_column($topics, 'max_students', 'id'));
         $remaining = $quota;
         foreach ($s['assignments'] as $row) {
             $student = (int)$row['student_id'];
             if ($row['status'] === 'cancelled') {
-                if ($row['has_logs'] || $row['has_reports'] || $row['reviewer'] || $row['locked']) {
+                if ($row['has_history'] || $row['reviewer'] || $row['locked']) {
                     $cancelled[$student] = true;
                 }
                 continue;
             }
-            if ($row['status'] === 'published' || $row['locked'] || $row['reviewer'] || $row['has_logs'] || $row['has_reports']) {
+            $isProtected = $row['status'] === 'published' || $row['locked'] || $row['reviewer'] || $row['has_history'];
+            $isManual = !$isProtected && $row['assignment_method'] === 'manual';
+            if ($isProtected) {
+                $protected[$student] = true;
+            }
+            if ($isManual) {
+                $manual[$student] = $row;
+            }
+            if ($isProtected || ($isManual && !$releaseManual)) {
                 $fixed[$student] = $row;
                 $topic = (int)$row['topic_id'];
                 $lecturer = (int)$row['lecturer_id'];
@@ -162,12 +278,16 @@ final class ProjectMatchingService
         foreach ($s['preferences'] as $row) {
             $preferences[$row['student_id']][$row['topic_id']] = $row;
         }
+        $codes = $status = [];
         foreach ($s['wishes'] as $row) {
             $registered[(int)$row['student_id']] = true;
             if ($row['status'] !== 'rejected') {
                 $selection[$row['student_id']][$row['topic_id']] = (int)$row['priority'];
+            } else {
+                $codes[(int)$row['student_id']][(int)$row['topic_id']] = 'rejected';
             }
         }
+        $rawTopics = array_column($s['topics'], null, 'id');
         foreach ($s['fallbacks'] as $row) {
             $selection[$row['student_id']][$row['topic_id']] ??= 0;
         }
@@ -189,18 +309,32 @@ final class ProjectMatchingService
         foreach ($students as $studentOrder => $student) {
             if (!isset($users['student'][$student]) || isset($cancelled[$student])) {
                 $reasons[$student] = 'Tài khoản không hoạt động hoặc phân công đã hủy có lịch sử cần giữ.';
+                $status[$student] = isset($users['student'][$student]) ? 'cancelled' : 'inactive';
                 continue;
             }
             foreach ($selection[$student] ?? [] as $id => $priority) {
                 if (!isset($topics[$id])) {
+                    $raw = $rawTopics[$id] ?? null;
+                    $codes[$student][(int)$id] = $raw && $raw['status'] === 'approved' && $raw['type'] === 'graduation_project' ? 'no_supervisor' : 'no_suitable';
                     continue;
                 }
                 $topic = $topics[$id];
                 $lecturer = (int)$topic['supervisor_id'];
                 $review = $preferences[$student][$id] ?? [];
-                if (!isset($quota[$lecturer]) || (int)($review['lecturer_id'] ?? 0) !== $lecturer
-                    || !in_array($review['decision'] ?? '', ['accepted','low','confirmed'], true)
-                    || array_diff($topic['metadata']['requirements'] ?? [], $profile[$student]['skills'] ?? [])) {
+                $code = null;
+                if (!isset($quota[$lecturer])) {
+                    $code = 'no_quota';
+                } elseif ((int)($review['lecturer_id'] ?? 0) !== $lecturer) {
+                    $code = 'pending';
+                } elseif (($review['decision'] ?? '') === 'rejected') {
+                    $code = 'rejected';
+                } elseif (!in_array($review['decision'] ?? '', ['accepted','low','confirmed'], true)) {
+                    $code = 'pending';
+                } elseif (array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []), self::labelKeys($profile[$student]['skills'] ?? []))) {
+                    $code = 'requirement';
+                }
+                if ($code !== null) {
+                    $codes[$student][(int)$id] = $code;
                     continue;
                 }
                 [$score] = self::similarity($profile[$student] ?? [], $topic['metadata'], $profiles['lecturer'][$lecturer] ?? [], $topic);
@@ -221,17 +355,22 @@ final class ProjectMatchingService
                 continue;
             }
             $reasons[$student] = isset($options[$student]) ? 'Thiếu suất trong nhóm lựa chọn hợp lệ.' :
-                (isset($selection[$student]) ? 'Thiếu xác nhận, điều kiện phù hợp hoặc chỉ tiêu giảng viên.' : 'Chưa đăng ký nguyện vọng hoặc phương án dự phòng.');
+                (isset($codes[$student]) ? implode('; ', array_unique(array_map(static fn(string $c): string => AssignmentDiagnostics::LABELS[$c],
+                    $codes[$student]))) . '.' : 'Chưa đăng ký nguyện vọng hoặc phương án dự phòng.');
         }
-        return compact('users','profiles','eligible','topics','quota','remaining','topicRemaining','registered',
-            'fixed','supervisors','options','details','reasons','preferences');
+        return compact('users','profiles','eligible','topics','quota','remaining','topicRemaining','registered','selection','codes','status',
+            'fixed','protected','manual','releaseManual','supervisors','options','details','reasons','preferences');
     }
 
-    public function run(int $period, int $actor): int
+    /**
+     * Mô phỏng phương án. $releaseManual chỉ được bật khi trưởng bộ môn đã chọn và xác nhận
+     * đưa bản nháp thủ công chưa khóa vào tái tối ưu; lựa chọn được lưu cùng bản chạy.
+     */
+    public function run(int $period, int $actor, bool $releaseManual = false): int
     {
-        return $this->transaction($period, function () use ($period, $actor): int {
+        return $this->transaction($period, function () use ($period, $actor, $releaseManual): int {
             $s = $this->snapshot($period);
-            $input = self::inputs($s);
+            $input = self::inputs($s, $releaseManual);
             $rows = [];
             $missing = array_diff_key($input['reasons'], $input['fixed']);
             $stats = [0 => 0, 1 => 0, 2 => 0, 3 => 0];
@@ -240,8 +379,28 @@ final class ProjectMatchingService
                 unset($missing[$student]);
                 $stats[$rows[$student]['priority']]++;
             }
+            $changes = self::changes($s['assignments'], $input['fixed'], $rows);
+            $diagnostics = self::diagnose($input, array_map(static fn(array $r): int => (int)$r['topic_id'], $rows));
+            $diagnosis = $diagnostics['diagnosis'];
+            $bottleneck = $diagnostics['bottleneck'];
+            $suggestions = $diagnostics['suggestions'];
+            foreach ($diagnosis as $student => $d) {
+                $missing[$student] = $d['primary']['label'] . ($d['related'] ? ' (liên quan: ' . implode('; ', array_column($d['related'], 'label')) . ')' : '');
+            }
+            $previous = $this->rows('SELECT id, result FROM project_matching_runs WHERE period_id=? ORDER BY id DESC LIMIT 1', [$period])[0] ?? null;
+            $compare = null;
+            if ($previous) {
+                $old = json_decode($previous['result'], true, 512, JSON_THROW_ON_ERROR);
+                $oldRows = array_map(static fn(array $r): int => (int)$r['topic_id'], $old['rows'] ?? []);
+                $newRows = array_map(static fn(array $r): int => (int)$r['topic_id'], $rows);
+                $compare = ['previous_run' => (int)$previous['id'], 'before' => count($oldRows), 'after' => count($newRows),
+                    'added' => array_keys(array_diff_key($newRows, $oldRows)), 'removed' => array_keys(array_diff_key($oldRows, $newRows)),
+                    'moved' => array_keys(array_filter($newRows, static fn(int $t, int $st): bool => isset($oldRows[$st]) && $oldRows[$st] !== $t, ARRAY_FILTER_USE_BOTH))];
+            }
+            $release_manual = $releaseManual;
             $this->write('INSERT INTO project_matching_runs (period_id,created_by,snapshot_hash,result) VALUES (?,?,?,?)', [
-                $period, $actor, self::hash($s), json_encode(compact('rows','missing','stats'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $period, $actor, self::hash($s),
+                json_encode(compact('rows','missing','stats','changes','release_manual','diagnosis','bottleneck','suggestions','compare'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             ]);
             return (int)$this->pdo->lastInsertId();
         });
@@ -257,7 +416,8 @@ final class ProjectMatchingService
                 || !hash_equals($run['snapshot_hash'], self::hash($s))) {
                 throw new InvalidArgumentException('Phương án không còn hiệu lực. Hãy mô phỏng lại.');
             }
-            $input = self::inputs($s);
+            $result = json_decode($run['result'], true, 512, JSON_THROW_ON_ERROR);
+            $input = self::inputs($s, (bool)($result['release_manual'] ?? false));
             if (min([0, ...$input['remaining'], ...$input['topicRemaining']]) < 0) {
                 throw new InvalidArgumentException('Kết quả giữ lại vượt chỉ tiêu hoặc chưa có cấu hình. Cần rà soát trước khi duyệt.');
             }
@@ -269,7 +429,6 @@ final class ProjectMatchingService
             }
 
             if ($action === 'approve') {
-                $result = json_decode($run['result'], true, 512, JSON_THROW_ON_ERROR);
                 foreach ($s['assignments'] as $row) {
                     if ($row['status'] === 'draft' && !isset($input['fixed'][(int)$row['student_id']])) {
                         $this->write("UPDATE topic_assignments SET status='cancelled' WHERE id=?", [(int)$row['id']]);
@@ -289,6 +448,74 @@ final class ProjectMatchingService
         });
     }
 
+    /**
+     * Phân loại nguyên nhân chưa phân công, điểm nghẽn (lát cắt cực tiểu) và gợi ý đề tài còn suất.
+     * @param array<int,int> $match studentId => topicId
+     */
+    public static function diagnose(array $input, array $match): array
+    {
+        $analysis = AssignmentDiagnostics::analyze($input['topicRemaining'], $input['supervisors'], $input['options'], $match);
+        $diagnosis = [];
+        foreach (array_diff_key($input['reasons'], $input['fixed'], $match) as $student => $_) {
+            $diagnosis[$student] = AssignmentDiagnostics::classify($input['status'][$student] ?? null,
+                isset($input['selection'][$student]) || isset($input['codes'][$student]), $input['codes'][$student] ?? [],
+                array_keys($input['options'][$student] ?? []), $analysis);
+        }
+        $topicNames = array_map(static fn(array $t): string => $t['name'], $input['topics']);
+        $lecturerNames = array_map(static fn(array $u): string => $u['full_name'], $input['users']['lecturer']);
+        $bottleneck = ['exact' => $analysis['exact'],
+            'proposals' => AssignmentDiagnostics::proposals($analysis, $input['options'], $topicNames, $lecturerNames)];
+
+        // Gợi ý: đề tài còn suất (cả đề tài và giảng viên), đạt điều kiện bắt buộc, giảng viên chưa từ chối sinh viên.
+        $suggestions = [];
+        foreach ($diagnosis as $student => $d) {
+            if (in_array($d['primary']['code'], ['inactive', 'cancelled'], true)) {
+                continue;
+            }
+            $list = [];
+            foreach ($input['topics'] as $id => $topic) {
+                $lecturer = (int)$topic['supervisor_id'];
+                $review = $input['preferences'][$student][$id] ?? [];
+                if (($analysis['topic_free'][$id] ?? 0) <= 0 || ($analysis['lecturer_free'][$lecturer] ?? 0) <= 0
+                    || ($review['decision'] ?? '') === 'rejected'
+                    || array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []), self::labelKeys($input['profiles']['student'][$student]['skills'] ?? []))) {
+                    continue;
+                }
+                [$score, $why] = self::similarity($input['profiles']['student'][$student] ?? [], $topic['metadata'],
+                    $input['profiles']['lecturer'][$lecturer] ?? [], $topic);
+                $list[] = ['topic_id' => (int)$id, 'lecturer_id' => $lecturer, 'score' => $score, 'why' => $why,
+                    'in_choices' => isset($input['selection'][$student][$id])];
+            }
+            usort($list, static fn(array $a, array $b): int => [$b['score'], $a['topic_id']] <=> [$a['score'], $b['topic_id']]);
+            $suggestions[$student] = array_slice($list, 0, 3);
+        }
+        return compact('diagnosis', 'bottleneck', 'suggestions');
+    }
+
+    /**
+     * Danh sách thay đổi so với phân công hiện có (để trưởng bộ môn xem trước khi duyệt).
+     * Mỗi phần tử: student_id => ['before' => ?{topic_id,status,method}, 'after' => ?{topic_id,priority}].
+     */
+    public static function changes(array $assignments, array $fixed, array $rows): array
+    {
+        $before = [];
+        foreach ($assignments as $row) {
+            if ($row['status'] === 'draft' && !isset($fixed[(int)$row['student_id']])) {
+                $before[(int)$row['student_id']] = ['topic_id' => (int)$row['topic_id'], 'status' => $row['status'], 'method' => $row['assignment_method']];
+            }
+        }
+        $changes = [];
+        foreach ($before + array_fill_keys(array_keys($rows), null) as $student => $_) {
+            $old = $before[$student] ?? null;
+            $new = isset($rows[$student]) ? ['topic_id' => (int)$rows[$student]['topic_id'], 'priority' => $rows[$student]['priority']] : null;
+            if (($old['topic_id'] ?? null) !== ($new['topic_id'] ?? null) || ($old !== null && $old['method'] === 'manual')) {
+                $changes[$student] = ['before' => $old, 'after' => $new];
+            }
+        }
+        ksort($changes);
+        return $changes;
+    }
+
     public function saveDraft(int $period, int $student, array $row, int $actor, string $method): void
     {
         $this->write("INSERT INTO topic_assignments (period_id,student_id,topic_id,lecturer_id,matched_wish_priority,assignment_method,status,assigned_by,notes)
@@ -299,8 +526,12 @@ final class ProjectMatchingService
             $row['priority'] ? 'Nguyện vọng ' . $row['priority'] . ' đã xác nhận.' : 'Phương án dự phòng do sinh viên xác nhận.']);
     }
 
-    private static function hash(array $snapshot): string
+    /** Băm dữ liệu của đợt; chỉ tính người dùng và hồ sơ liên quan đến đợt. */
+    public static function hash(array $snapshot): string
     {
+        $keep = array_flip(self::relatedUsers($snapshot));
+        $snapshot['users'] = array_values(array_filter($snapshot['users'], static fn(array $r): bool => isset($keep[(int)$r['id']])));
+        $snapshot['profiles'] = array_values(array_filter($snapshot['profiles'], static fn(array $r): bool => isset($keep[(int)$r['user_id']])));
         return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 }

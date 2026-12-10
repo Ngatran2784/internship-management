@@ -45,8 +45,9 @@ try {
     foreach ($accounts as $account) {
         $source = $account['role'];
         $target = $mapping[$source][$account['username']] ?? null;
-        if (!is_string($target) || !isset(Role::LABELS[$target])
-            || ($source === 'training_dept' && $target !== 'admin')) {
+        // "disable": giữ tài khoản và dữ liệu, gỡ vai trò cũ, tạm khóa đăng nhập để cấp đúng vai trò sau (không nâng quyền).
+        if (!is_string($target) || (!isset(Role::LABELS[$target]) && $target !== 'disable')
+            || ($source === 'training_dept' && !in_array($target, ['admin', 'disable'], true))) {
             throw new RuntimeException("Chưa xác nhận vai trò đích hợp lệ cho {$account['username']} ({$source}).");
         }
     }
@@ -60,11 +61,17 @@ try {
     $assign = $pdo->prepare('INSERT INTO user_roles (user_id, role_id, assigned_at) VALUES (?, ?, ?)
         ON DUPLICATE KEY UPDATE assigned_at = LEAST(assigned_at, VALUES(assigned_at))');
     $unlink = $pdo->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?');
+    $disable = $pdo->prepare('UPDATE users SET status = 0 WHERE id = ?');
     foreach ($accounts as $account) {
         $source = $account['role'];
         $target = $mapping[$source][$account['username']];
-        $assign->execute([$account['id'], $roleIds[$target], $account['assigned_at']]);
+        if ($target === 'disable') {
+            $disable->execute([$account['id']]);
+        } else {
+            $assign->execute([$account['id'], $roleIds[$target], $account['assigned_at']]);
+        }
         $unlink->execute([$account['id'], $roleIds[$source]]);
+        printf("%s: %s -> %s\n", $account['username'], $source, $target === 'disable' ? 'tạm khóa, chờ cấp vai trò' : $target);
     }
     $remove = $pdo->prepare('DELETE FROM roles WHERE id = ?');
     foreach (array_keys($legacy) as $id) {

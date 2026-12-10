@@ -155,6 +155,7 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                         <th>Đợt thực tập / đồ án</th>
                         <th>Số nguyện vọng</th>
                         <th>Trạng thái</th>
+                        <th>Nguyên nhân và đề xuất</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -174,10 +175,24 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                             </td>
                             <td><?= (int)($student['wishes_count'] ?? 0) ?></td>
                             <td><span class="badge bg-warning-lt text-warning">Chưa phân công</span></td>
+                            <td>
+                                <?php $diag = $student['diagnosis'] ?? null; ?>
+                                <?php if ($diag): ?>
+                                    <div class="fw-semibold"><?= $escape($diag['primary_reason']['label'] ?? '') ?></div>
+                                    <?php if (!empty($diag['related_reasons'])): ?>
+                                        <div class="text-secondary small">Liên quan: <?= $escape(implode('; ', array_column($diag['related_reasons'], 'label'))) ?></div>
+                                    <?php endif; ?>
+                                    <?php foreach ($diag['suggestions'] ?? [] as $hint): ?>
+                                        <div class="small">Đề xuất: <?= $escape(($hint['topic_code'] ?? '') . ' - ' . ($hint['topic_name'] ?? '') . ' · ' . ($hint['lecturer_name'] ?? '')) ?></div>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <span class="text-secondary">—</span>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     <tr id="unassigned-empty-filter" <?= $unassigned ? 'hidden' : '' ?>>
-                        <td colspan="5" class="text-center text-secondary py-4">
+                        <td colspan="6" class="text-center text-secondary py-4">
                             <?= $unassigned ? 'Không có sinh viên phù hợp bộ lọc.' : 'Không có sinh viên chưa được phân công.' ?>
                         </td>
                     </tr>

@@ -107,7 +107,7 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
             $catalog[$id] = $topic + compact('score','why');
         }
         uasort($catalog, static fn(array $a,array $b): int => [$b['score'],$a['code']] <=> [$a['score'],$b['code']]);
-        $canSave = in_array($actor, $input['eligible'], true) && !isset($input['fixed'][$actor]) && TopicWish::isPeriodOpenForRegistration($period);
+        $canSave = in_array($actor, $input['eligible'], true) && !isset($input['protected'][$actor]) && TopicWish::isPeriodOpenForRegistration($period);
         ?>
         <div class="card mb-3">
             <h2 class="card-header h3">Danh mục đề tài và gợi ý</h2>
