@@ -93,6 +93,7 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
                 $priorities[(int)$row['priority']] = (int)$row['topic_id'];
             }
         }
+        $legacyWishes = array_map(static fn(int $priority): array => ['priority' => $priority], array_keys($priorities));
         foreach ($s['fallbacks'] as $row) {
             if ((int)$row['student_id'] === $actor) {
                 $fallbacks[(int)$row['topic_id']] = true;
@@ -141,13 +142,16 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
                 </tbody></table>
             </div>
         </div>
+        <?php if (!\App\Models\TopicWish::hasConsecutivePriorities($legacyWishes)): ?>
+            <div class="alert alert-warning" role="alert">Dữ liệu nguyện vọng cũ bị thiếu thứ tự. Hệ thống giữ nguyên dữ liệu; hãy chọn lại NV1 → NV2 → NV3 liên tiếp rồi bấm Lưu.</div>
+        <?php endif ?>
         <?php if ($canSave): ?>
-        <form id="project-choices" class="card card-body" method="post" action="<?= $escape($url) ?>">
+        <form data-wish-order id="project-choices" class="card card-body" method="post" action="<?= $escape($url) ?>">
             <?php $hidden('choices') ?>
             <h2 class="h3">Ba nguyện vọng theo thứ tự ưu tiên</h2>
             <?php for ($i=1; $i<=3; $i++): ?>
                 <label class="form-label">NV<?= $i ?>
-                    <select name="wish_<?= $i ?>" class="form-select" data-project-wish>
+                    <select name="wish_<?= $i ?>" class="form-select" data-project-wish data-wish-slot>
                         <option value="0">Chưa chọn</option>
                         <?php foreach ($catalog as $id=>$topic): ?><option value="<?= $id ?>" <?= ($priorities[$i] ?? 0) === $id ? 'selected' : '' ?>><?= $escape($topic['name']) ?></option><?php endforeach ?>
                     </select>
@@ -169,7 +173,7 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
                 const id = button.dataset.pickTopic;
                 let slot = projectWishes.find(select => select.value === id);
                 slot ??= projectWishes.find(select => select.value === '0');
-                if (slot) slot.value = id;
+                if (slot) { slot.value = id; slot.dispatchEvent(new Event('change', {bubbles: true})); }
                 (slot ?? projectWishes[0]).focus();
             });
         }
@@ -203,4 +207,5 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
         <?php endif ?>
     <?php endif ?>
 </div>
+<script src="<?= $escape($baseUrl) ?>/assets/js/wish-order.js"></script>
 <?php require dirname(__DIR__) . '/layouts/footer.php'; ?>

@@ -160,3 +160,25 @@ check("exactly two results published once", sql(
     f"SELECT COUNT(*) FROM topic_assignments WHERE period_id={period} AND status='published'") == "2")
 check("student sees published result", "Nguyện vọng 1 đã xác nhận." in student.call(f"/assignments/my-result?period_id={period}")[1])
 check("legacy HTTP routes cannot bypass project workflow", head.call("/assignments/publish", {"period_id":period})[0] == 409)
+
+# An eligible student without valid wishes needs an explicit, recorded exception.
+head.action("quota", "department_head", period, lecturer_id=ids["gv001"], slots=3)
+head.action("exception", "department_head", period, status=422, student_id=unregistered,
+            topic_id=z, lecturer_id=ids["gv001"], reason="ngắn")
+head.action("exception", "department_head", period, status=422, student_id=unregistered,
+            topic_id=z, lecturer_id=ids["dn001"], reason="Bổ sung theo quyết định của bộ môn")
+head.action("exception", "department_head", period, student_id=unregistered,
+            topic_id=z, lecturer_id=ids["gv001"], reason="Bổ sung theo quyết định của bộ môn")
+check("exception records reason, actor and lock without inventing wishes", sql(f"""
+    SELECT COUNT(*) FROM assignment_exceptions e
+    JOIN topic_assignments a ON a.id=e.assignment_id
+    JOIN project_assignment_locks l ON l.assignment_id=a.id
+    WHERE a.period_id={period} AND a.student_id={unregistered} AND a.status='draft'
+      AND e.created_by={ids['tbm001']} AND LENGTH(e.reason)>10
+      AND NOT EXISTS (SELECT 1 FROM topic_wishes w WHERE w.period_id=a.period_id AND w.student_id=a.student_id)
+""") == "1")
+head.action("preview", "department_head", period)
+head.action("approve", "department_head", period, run_id=run())
+head.action("publish", "department_head", period, run_id=run())
+check("exception can be published without changing the two existing results", sql(
+    f"SELECT COUNT(*) FROM topic_assignments WHERE period_id={period} AND status='published'") == "3")

@@ -174,6 +174,9 @@ class Topic
     {
         $where = ' WHERE 1=1';
         $params = [];
+        if (!empty($filters['exclude_draft_periods'])) {
+            $where .= " AND p.status <> 'draft'";
+        }
 
         if (!empty($filters['period_id']) && (int)$filters['period_id'] > 0) {
             $where .= ' AND t.period_id = :period_id';
@@ -226,6 +229,9 @@ class Topic
     {
         if (array_intersect(['admin', 'department_head'], $userRoles)) {
             return true;
+        }
+        if (($topic['period_status'] ?? '') === InternshipPeriod::STATUS_DRAFT) {
+            return false;
         }
 
         if (in_array('student', $userRoles, true)

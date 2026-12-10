@@ -11,8 +11,14 @@ $openPeriods = $openPeriods ?? [];
 $lockedPeriods = $lockedPeriods ?? [];
 $statusLabels = $statusLabels ?? [];
 $statusBadges = $statusBadges ?? [];
+$wishesPerPeriod = [];
+foreach ($wishes as $wish) $wishesPerPeriod[(int)$wish['period_id']][] = $wish;
+$hasLegacyGap = (bool)array_filter($wishesPerPeriod, static fn(array $rows): bool => !\App\Models\TopicWish::hasConsecutivePriorities($rows));
 ?>
 <div class="container-xl">
+    <?php if ($hasLegacyGap): ?>
+        <div class="alert alert-warning" role="alert">Dữ liệu nguyện vọng cũ bị thiếu thứ tự. Hệ thống giữ nguyên dữ liệu; chỉ chỉnh sửa khi đợt còn mở và chưa khóa sau công bố.</div>
+    <?php endif; ?>
     <!-- Tabs điều hướng Đăng ký / Nguyện vọng của tôi -->
     <ul class="nav nav-tabs mb-4" role="tablist">
         <li class="nav-item">

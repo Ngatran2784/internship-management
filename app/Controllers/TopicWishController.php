@@ -38,9 +38,12 @@ class TopicWishController extends Controller
         try {
             // Lấy danh sách nguyện vọng của sinh viên
             $wishes = TopicWish::getByStudent($studentId);
+            if (!InternshipPeriod::canViewDrafts($roles)) {
+                $wishes = array_values(array_filter($wishes, static fn(array $wish): bool => $wish['period_status'] !== InternshipPeriod::STATUS_DRAFT));
+            }
 
             // Lấy danh sách các đợt đang mở tiếp nhận đăng ký
-            $activePeriods = InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE]);
+            $activePeriods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
             $openPeriods = [];
             foreach ($activePeriods as $p) {
                 if (TopicWish::isPeriodOpenForRegistration((int)$p['id'])) {
@@ -92,7 +95,7 @@ class TopicWishController extends Controller
 
         // Nếu không truyền period_id, tự động lấy đợt active đầu tiên
         if ($periodId <= 0) {
-            $activePeriods = InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE]);
+            $activePeriods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
             foreach ($activePeriods as $p) {
                 if (TopicWish::isPeriodOpenForRegistration((int)$p['id'])) {
                     $periodId = (int)$p['id'];

@@ -186,7 +186,7 @@ class TopicAssignmentController extends Controller
         $canEdit = AuthController::hasRole('department_head');
 
         $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
-        $periods  = InternshipPeriod::all();
+        $periods  = InternshipPeriod::visibleTo(AuthController::roles());
 
         if (!$periodId && !empty($periods)) {
             // Mặc định chọn đợt active đầu tiên hoặc đợt mới nhất
@@ -294,7 +294,7 @@ class TopicAssignmentController extends Controller
             return;
         }
 
-        $periods = InternshipPeriod::all();
+        $periods = InternshipPeriod::visibleTo(AuthController::roles());
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$selectedPeriodId && !empty($periods)) {
             foreach ($periods as $p) {
@@ -673,19 +673,16 @@ class TopicAssignmentController extends Controller
         AuthController::requireRole('lecturer');
 
         $lecturerId = (int)($_SESSION['user_id'] ?? 0);
-        $periods    = InternshipPeriod::all();
+        $periods    = InternshipPeriod::visibleTo(AuthController::roles());
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
 
-        if (!$selectedPeriodId && !empty($periods)) {
-            foreach ($periods as $p) {
-                if (($p['status'] ?? '') === 'active') {
-                    $selectedPeriodId = (int)$p['id'];
-                    break;
-                }
-            }
-            if (!$selectedPeriodId) {
-                $selectedPeriodId = (int)$periods[0]['id'];
-            }
+        if ($selectedPeriodId && !in_array((int)$selectedPeriodId, array_map('intval', array_column($periods, 'id')), true)) {
+            http_response_code(404);
+            return;
+        }
+        if (!$selectedPeriodId) {
+            $selected = InternshipPeriod::defaultFor($periods, $lecturerId, AuthController::roles());
+            $selectedPeriodId = $selected ? (int)$selected['id'] : null;
         }
 
         $students = [];
@@ -714,8 +711,12 @@ class TopicAssignmentController extends Controller
         AuthController::requireRole('enterprise');
 
         $enterpriseId = (int)($_SESSION['user_id'] ?? 0);
-        $periods      = InternshipPeriod::all(['type' => InternshipPeriod::TYPE_INTERNSHIP]);
+        $periods      = InternshipPeriod::visibleTo(AuthController::roles(), ['type' => InternshipPeriod::TYPE_INTERNSHIP]);
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($selectedPeriodId && !in_array((int)$selectedPeriodId, array_map('intval', array_column($periods, 'id')), true)) {
+            http_response_code(404);
+            return;
+        }
 
         if (!$selectedPeriodId && !empty($periods)) {
             foreach ($periods as $p) {
@@ -752,7 +753,7 @@ class TopicAssignmentController extends Controller
         AuthController::requireRole('student');
 
         $studentId = (int)AuthController::id();
-        $allPeriods = InternshipPeriod::all();
+        $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
         $isStudentOnly = !AuthController::hasRole('admin');
 
         if ($isStudentOnly) {

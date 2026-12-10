@@ -15,7 +15,7 @@ Options -Indexes
     RewriteEngine On
 
     # Tự động điều hướng từ thư mục gốc vào thư mục public/
-    RewriteRule ^$ public/ [L,R=301]
+    RewriteRule ^$ %{REQUEST_URI}public/ [L,R=302]
 
     # Danh sách trắng: chỉ thư mục public/ được phục vụ qua HTTP.
     # Mọi đường dẫn khác (.git, tmp, app, config, database, tests, docs,

@@ -156,7 +156,7 @@ final class RubricEvaluationController extends Controller
 
         $this->render('rubrics/results', [
             'results' => $results,
-            'periods' => InternshipPeriod::all(),
+            'periods' => InternshipPeriod::visibleTo(AuthController::roles()),
             'filters' => $filters,
             'csrf' => AuthController::csrfToken(),
             'filterPath' => '/rubrics/results',

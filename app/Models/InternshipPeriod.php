@@ -82,6 +82,61 @@ class InternshipPeriod
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public static function canViewDrafts(array $roles): bool
+    {
+        return (bool)array_intersect(['admin', 'department_head'], $roles);
+    }
+
+    /** Danh sách đợt được phép hiển thị trong các màn hình nghiệp vụ. */
+    public static function visibleTo(array $roles, array $filters = []): array
+    {
+        return array_values(array_filter(self::all($filters), static fn(array $period): bool =>
+            $period['status'] !== self::STATUS_DRAFT || self::canViewDrafts($roles)));
+    }
+
+    /** Ưu tiên công việc của giảng viên, thay vì chọn một đợt mới nhưng không liên quan. */
+    public static function defaultFor(array $periods, int $userId, array $roles): ?array
+    {
+        $assignments = $topics = [];
+        $lecturer = in_array('lecturer', $roles, true) && !self::canViewDrafts($roles);
+        if ($lecturer) {
+            $pdo = Database::getConnection();
+            $stmt = $pdo->prepare("SELECT DISTINCT a.period_id FROM topic_assignments a
+                LEFT JOIN assignment_reviewers r ON r.assignment_id=a.id
+                WHERE (a.lecturer_id=? OR r.lecturer_id=?) AND a.status='published'");
+            $stmt->execute([$userId, $userId]);
+            $assignments = array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
+            $stmt = $pdo->prepare('SELECT DISTINCT period_id FROM topics WHERE proposer_id=?');
+            $stmt->execute([$userId]);
+            $topics = array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
+            if (TopicAssignment::tableExists($pdo, 'project_topic_details')) {
+                $stmt = $pdo->prepare('SELECT DISTINCT t.period_id FROM topics t
+                    JOIN project_topic_details d ON d.topic_id=t.id WHERE d.supervisor_id=?');
+                $stmt->execute([$userId]);
+                $topics += array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
+            }
+        }
+        $selected = null;
+        $best = PHP_INT_MAX;
+        $today = date('Y-m-d');
+        foreach ($periods as $period) {
+            $id = (int)$period['id'];
+            $active = $period['status'] === self::STATUS_ACTIVE
+                && $period['start_date'] <= $today && $period['end_date'] >= $today;
+            $rank = $active ? 4 : ($period['status'] === self::STATUS_CLOSED ? 5 : 6);
+            if ($lecturer && isset($assignments[$id])) {
+                $rank = $active ? 0 : 2;
+            } elseif ($lecturer && isset($topics[$id])) {
+                $rank = $active ? 1 : 3;
+            }
+            if ($rank < $best) {
+                $best = $rank;
+                $selected = $period;
+            }
+        }
+        return $selected;
+    }
+
     /**
      * Tìm đợt theo khóa chính ID
      */

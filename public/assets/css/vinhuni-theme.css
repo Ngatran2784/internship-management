@@ -602,6 +602,43 @@ a:hover {
   }
 }
 
+/* Let flex/grid children shrink so wide tables scroll inside their own wrapper. */
+.wish-order-confirm {
+  width: min(30rem, calc(100vw - 2rem));
+}
+.wish-order-confirm::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+.app-page-wrapper,
+.app-page-wrapper .page-body,
+.app-page-wrapper .container-xl,
+.app-page-wrapper .row > *,
+.app-page-wrapper .card,
+.app-page-wrapper .card-body {
+  min-width: 0;
+}
+
+.app-page-wrapper .table-responsive {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.app-page-wrapper .card:has(> .table-responsive) {
+  overflow: clip;
+}
+
+@media (max-width: 575.98px) {
+  .app-page-wrapper .card-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .app-page-wrapper .table-responsive > table {
+    min-width: 40rem;
+  }
+}
+
 /* Keep assignment tables readable without changing shared page tables. */
 .assignment-page .assignment-table {
   min-width: 60rem;

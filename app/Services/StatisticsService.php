@@ -152,6 +152,9 @@ final class StatisticsService
             if ($result['period'] === null) {
                 throw new StatisticsFilterException('Đợt không tồn tại.');
             }
+            if (!$scope['all'] && $result['period']['status'] === 'draft') {
+                throw new StatisticsAccessException('Đợt này chưa được mở để sử dụng.');
+            }
         }
         if ($result['enterprise_id'] !== null) {
             if (!$this->tableExists('enterprises')) {
@@ -234,9 +237,9 @@ final class StatisticsService
             : 'NULL';
         $notes = $placements ? [] : ['Chưa cài bảng tiếp nhận doanh nghiệp: cột "Đang thực tập tại doanh nghiệp" để trống.'];
         $params = [];
-        $periodWhere = '';
+        $periodWhere = $scope['all'] ? '' : " AND ip.status <> 'draft'";
         if ($filters['period_id'] !== null) {
-            $periodWhere = ' AND ip.id = ?';
+            $periodWhere .= ' AND ip.id = ?';
         }
 
         if ($scope['all'] && $filters['enterprise_id'] === null) {
@@ -311,6 +314,7 @@ final class StatisticsService
             ['key' => 'remaining', 'label' => 'Còn trống', 'type' => 'int'],
         ];
         [$scopeSql, $params] = $this->topicScope($scope, $filters);
+        if (!$scope['all']) $scopeSql .= " AND ip.status <> 'draft'";
         if ($filters['period_id'] !== null) {
             $scopeSql .= ' AND t.period_id = ?';
             $params[] = $filters['period_id'];
@@ -362,7 +366,7 @@ final class StatisticsService
                 'notes' => ['Chưa chạy migration create_enterprise_positions.sql trên CSDL này.'],
             ];
         }
-        $where = ['1 = 1'];
+        $where = [$scope['all'] ? '1 = 1' : "ip.status <> 'draft'"];
         $params = [];
         if (!$scope['all']) {
             if ($scope['enterprise_ids'] === []) {
@@ -432,6 +436,7 @@ final class StatisticsService
             ['key' => 'approved', 'label' => 'Đã duyệt', 'type' => 'int'],
         ];
         [$scopeSql, $params] = $this->assignmentScope($scope, $filters);
+        if (!$scope['all']) $scopeSql .= " AND ip.status <> 'draft'";
         array_unshift($params, $this->now()->format('Y-m-d H:i:s'), $this->now()->format('Y-m-d H:i:s'));
         $periodSql = '';
         if ($filters['period_id'] !== null) {
@@ -492,6 +497,7 @@ final class StatisticsService
             ];
         }
         [$scopeSql, $params] = $this->assignmentScope($scope, $filters);
+        if (!$scope['all']) $scopeSql .= " AND ip.status <> 'draft'";
         $periodSql = '';
         if ($filters['period_id'] !== null) {
             $periodSql = ' AND a.period_id = ?';
@@ -647,7 +653,8 @@ final class StatisticsService
     /** Danh sách đợt và doanh nghiệp cho ô chọn bộ lọc, theo phạm vi. */
     public function filterOptions(array $scope): array
     {
-        $periods = $this->rows('SELECT id, code, name, type, status FROM internship_periods ORDER BY start_date DESC, id DESC');
+        $periods = $this->rows('SELECT id, code, name, type, status FROM internship_periods'
+            . ($scope['all'] ? '' : " WHERE status <> 'draft'") . ' ORDER BY start_date DESC, id DESC');
         $enterprises = [];
         if ($this->tableExists('enterprises')) {
             if ($scope['all'] || in_array('lecturer', $scope['roles'], true)) {

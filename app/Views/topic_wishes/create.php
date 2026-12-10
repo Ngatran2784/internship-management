@@ -18,6 +18,9 @@ foreach ($currentWishes as $cw) {
 }
 ?>
 <div class="container-xl">
+    <?php if (!\App\Models\TopicWish::hasConsecutivePriorities($currentWishes)): ?>
+        <div class="alert alert-warning" role="alert">Dữ liệu nguyện vọng cũ bị thiếu thứ tự. Hệ thống giữ nguyên dữ liệu; hãy chọn lại NV1 → NV2 → NV3 liên tiếp rồi bấm Lưu.</div>
+    <?php endif; ?>
     <!-- Tabs điều hướng Đăng ký / Nguyện vọng của tôi -->
     <ul class="nav nav-tabs mb-4" role="tablist">
         <li class="nav-item">
@@ -107,7 +110,7 @@ foreach ($currentWishes as $cw) {
                     Hiện chưa có đề tài nào được duyệt trong đợt này. Vui lòng quay lại sau khi Bộ môn phê duyệt đề tài.
                 </div>
             <?php else: ?>
-                <form id="wishRegistrationForm" action="<?= $escape($baseUrl) ?>/wishes/save" method="POST">
+                <form id="wishRegistrationForm" data-wish-order action="<?= $escape($baseUrl) ?>/wishes/save" method="POST">
                     <input type="hidden" name="_csrf" value="<?= $escape($csrfToken) ?>">
                     <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
                     <input type="hidden" name="period_id" value="<?= (int)($period['id'] ?? 0) ?>">
@@ -121,7 +124,7 @@ foreach ($currentWishes as $cw) {
                         <div class="row g-3">
                             <div class="col-12 col-lg-8">
                                 <label class="form-label required" for="topic_id_1">Chọn đề tài ưu tiên cao nhất</label>
-                                <select class="form-select" id="topic_id_1" name="topic_id_1" required>
+                                <select class="form-select" id="topic_id_1" data-wish-slot name="topic_id_1" required>
                                     <option value="">-- Chọn đề tài cho Nguyện vọng 1 --</option>
                                     <?php foreach ($approvedTopics as $t): ?>
                                         <?php 
@@ -135,7 +138,7 @@ foreach ($currentWishes as $cw) {
                             </div>
                             <div class="col-12 col-lg-4">
                                 <label class="form-label" for="note_1">Ghi chú cho NV1 (tùy chọn)</label>
-                                <input type="text" class="form-control" id="note_1" name="note_1" maxlength="255"
+                                <input type="text" class="form-control" id="note_1" data-wish-note="1" name="note_1" maxlength="255"
                                        placeholder="Lý do hoặc mong muốn..." 
                                        value="<?= $escape($wishesByPriority[1]['note'] ?? '') ?>">
                             </div>
@@ -151,7 +154,7 @@ foreach ($currentWishes as $cw) {
                         <div class="row g-3">
                             <div class="col-12 col-lg-8">
                                 <label class="form-label" for="topic_id_2">Chọn đề tài nguyện vọng 2</label>
-                                <select class="form-select" id="topic_id_2" name="topic_id_2">
+                                <select class="form-select" id="topic_id_2" data-wish-slot name="topic_id_2">
                                     <option value="">-- Không chọn Nguyện vọng 2 --</option>
                                     <?php foreach ($approvedTopics as $t): ?>
                                         <?php 
@@ -165,7 +168,7 @@ foreach ($currentWishes as $cw) {
                             </div>
                             <div class="col-12 col-lg-4">
                                 <label class="form-label" for="note_2">Ghi chú cho NV2 (tùy chọn)</label>
-                                <input type="text" class="form-control" id="note_2" name="note_2" maxlength="255"
+                                <input type="text" class="form-control" id="note_2" data-wish-note="2" name="note_2" maxlength="255"
                                        placeholder="Lý do hoặc mong muốn..." 
                                        value="<?= $escape($wishesByPriority[2]['note'] ?? '') ?>">
                             </div>
@@ -181,7 +184,7 @@ foreach ($currentWishes as $cw) {
                         <div class="row g-3">
                             <div class="col-12 col-lg-8">
                                 <label class="form-label" for="topic_id_3">Chọn đề tài nguyện vọng 3</label>
-                                <select class="form-select" id="topic_id_3" name="topic_id_3">
+                                <select class="form-select" id="topic_id_3" data-wish-slot name="topic_id_3">
                                     <option value="">-- Không chọn Nguyện vọng 3 --</option>
                                     <?php foreach ($approvedTopics as $t): ?>
                                         <?php 
@@ -195,7 +198,7 @@ foreach ($currentWishes as $cw) {
                             </div>
                             <div class="col-12 col-lg-4">
                                 <label class="form-label" for="note_3">Ghi chú cho NV3 (tùy chọn)</label>
-                                <input type="text" class="form-control" id="note_3" name="note_3" maxlength="255"
+                                <input type="text" class="form-control" id="note_3" data-wish-note="3" name="note_3" maxlength="255"
                                        placeholder="Lý do hoặc mong muốn..." 
                                        value="<?= $escape($wishesByPriority[3]['note'] ?? '') ?>">
                             </div>
@@ -273,4 +276,5 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+<script src="<?= $escape($baseUrl) ?>/assets/js/wish-order.js"></script>
 <?php require dirname(__DIR__) . '/layouts/footer.php'; ?>

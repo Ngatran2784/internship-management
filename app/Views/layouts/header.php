@@ -206,7 +206,7 @@ $canManagePeriods = $isAdmin;
             transition: color 0.15s ease-in-out !important;
         }
     </style>
-    <link href="<?= $escape($baseUrl) ?>/assets/css/vinhuni-theme.css?v=20261130_v4" rel="stylesheet">
+    <link href="<?= $escape($baseUrl) ?>/assets/css/vinhuni-theme.css?v=20261210_v5" rel="stylesheet">
 </head>
 <body>
 <div class="page">

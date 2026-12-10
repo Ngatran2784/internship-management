@@ -28,7 +28,7 @@ class DashboardController extends Controller
 
         // 1. Quản lý danh sách đợt thực tập và xác định period_id an toàn
         try {
-            $allPeriods = InternshipPeriod::all();
+            $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
         } catch (Throwable $e) {
             error_log('DashboardController::index error loading periods: ' . $e->getMessage());
             $allPeriods = [];
@@ -69,25 +69,12 @@ class DashboardController extends Controller
         // Doanh nghiệp chỉ tham gia các đợt thực tập doanh nghiệp (type = internship)
         $isEnterpriseOnly = $userRoles === ['enterprise'];
 
-        // Nếu chưa chọn hoặc không hợp lệ, giải quyết theo quy tắc mặc định:
+        if ($isEnterpriseOnly) {
+            $allPeriods = array_values(array_filter($allPeriods, static fn(array $p): bool => $p['type'] === InternshipPeriod::TYPE_INTERNSHIP));
+        }
         if ($periodId === null || ($isEnterpriseOnly && ($selectedPeriod['type'] ?? '') !== InternshipPeriod::TYPE_INTERNSHIP)) {
-            if ($isEnterpriseOnly) {
-                $entActive = array_values(array_filter($activePeriods, fn($p) => ($p['type'] ?? '') === InternshipPeriod::TYPE_INTERNSHIP));
-                $entAll    = array_values(array_filter($allPeriods, fn($p) => ($p['type'] ?? '') === InternshipPeriod::TYPE_INTERNSHIP));
-                if (!empty($entActive)) {
-                    $selectedPeriod = $entActive[0];
-                    $periodId = (int)$selectedPeriod['id'];
-                } elseif (!empty($entAll)) {
-                    $selectedPeriod = $entAll[0];
-                    $periodId = (int)$selectedPeriod['id'];
-                }
-            } elseif (!empty($activePeriods)) {
-                $selectedPeriod = $activePeriods[0];
-                $periodId = (int)$selectedPeriod['id'];
-            } elseif (!$isStudentOnly && !empty($allPeriods)) {
-                $selectedPeriod = $allPeriods[0];
-                $periodId = (int)$selectedPeriod['id'];
-            }
+            $selectedPeriod = InternshipPeriod::defaultFor($allPeriods, $userId, $userRoles);
+            $periodId = $selectedPeriod ? (int)$selectedPeriod['id'] : null;
         }
 
         // 2. Thu thập dữ liệu theo vai trò

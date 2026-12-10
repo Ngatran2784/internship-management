@@ -16,8 +16,16 @@ final class ProjectMatchingController extends Controller
     {
         AuthController::requireRole('student','lecturer','department_head','admin');
         $role = $this->mode();
-        $periods = InternshipPeriod::all(['type' => 'graduation_project']);
-        $period = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: (int)($periods[0]['id'] ?? 0);
+        $periods = InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'graduation_project']);
+        $period = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        if ($period && !in_array($period, array_map('intval', array_column($periods, 'id')), true)) {
+            http_response_code(404);
+            return;
+        }
+        if (!$period) {
+            $selected = InternshipPeriod::defaultFor($periods, (int)AuthController::id(), AuthController::roles());
+            $period = (int)($selected['id'] ?? 0);
+        }
         $pdo = Database::getConnection();
         $service = new ProjectMatchingService($pdo);
         $s = $period ? $service->snapshot($period) : [];
@@ -67,6 +75,10 @@ final class ProjectMatchingController extends Controller
 
         try {
             $period = $this->integer('period_id', 0);
+            if ($period && !InternshipPeriod::canViewDrafts(AuthController::roles())
+                && (InternshipPeriod::findById($period)['status'] ?? '') === InternshipPeriod::STATUS_DRAFT) {
+                throw new InvalidArgumentException('Đợt này chưa được mở để sử dụng.');
+            }
             if ($action === 'profile' && in_array($role, ['student','lecturer'], true)) {
                 $fields = $this->fields(['fields','skills','technology','keywords','research']);
                 $preferred = $role === 'student' ? $this->integer('preferred_lecturer', 0) : 0;

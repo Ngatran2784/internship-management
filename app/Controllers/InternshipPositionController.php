@@ -31,7 +31,7 @@ final class InternshipPositionController extends Controller
         $enterpriseFilter = $scope === null ? [] : ['ids' => $scope];
         $this->render('positions/index', [
             'positions' => $this->model()->list($query),
-            'periods' => InternshipPeriod::all(['type' => 'internship']),
+            'periods' => InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'internship']),
             'enterprises' => (new Enterprise(Database::getConnection()))->list($enterpriseFilter),
             'filters' => $filters,
             'csrf' => AuthController::csrfToken(),
@@ -164,7 +164,7 @@ final class InternshipPositionController extends Controller
                 $enterprises[] = $current;
             }
         }
-        $periods = InternshipPeriod::all(['type' => 'internship']);
+        $periods = InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'internship']);
         if ($edit && $position) {
             $topics = Topic::all(['type' => 'internship', 'status' => 'approved', 'period_id' => (int)$position['period_id']]);
             $mentors = (new Enterprise($pdo))->representatives((int)$position['enterprise_id']);

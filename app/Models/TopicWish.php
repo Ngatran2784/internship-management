@@ -56,6 +56,13 @@ class TopicWish
         return in_array('student', $userRoles, true);
     }
 
+    public static function hasConsecutivePriorities(array $wishes): bool
+    {
+        $priorities = array_map(static fn(array $wish): int => (int)($wish['priority'] ?? 0), $wishes);
+        sort($priorities);
+        return $priorities === [] || $priorities === range(1, count($priorities));
+    }
+
     /**
      * Lấy danh sách nguyện vọng của sinh viên theo đợt cụ thể
      */
@@ -318,6 +325,10 @@ class TopicWish
             $seenPriorities[$priority] = true;
         }
 
+        if (!self::hasConsecutivePriorities($wishes)) {
+            throw new InvalidArgumentException('Nguyện vọng phải liên tiếp từ NV1 đến NV2, NV3; không được bỏ trống nguyện vọng ở giữa.');
+        }
+
         // 3. Kiểm tra tính hợp lệ của từng đề tài: phải tồn tại, thuộc đợt này và đã được duyệt (approved)
         $placeholders = implode(',', array_fill(0, count($seenTopics), '?'));
         $stmtTopicCheck = $pdo->prepare("
@@ -401,19 +412,36 @@ class TopicWish
      */
     public static function deleteByStudentAndPeriod(int $studentId, int $periodId): bool
     {
-        if (!self::isPeriodOpenForRegistration($periodId)) {
-            throw new InvalidArgumentException('Đợt này đã hết hạn hoặc không mở, không thể thay đổi nguyện vọng.');
-        }
-        $lock = self::lockReason($studentId, $periodId);
-        if ($lock !== null) {
-            throw new InvalidArgumentException($lock);
-        }
-
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare("DELETE FROM `topic_wishes` WHERE student_id = :student_id AND period_id = :period_id");
-        return $stmt->execute([
-            ':student_id' => $studentId,
-            ':period_id'  => $periodId,
-        ]);
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+        try {
+            // Cùng khóa đợt với lưu nguyện vọng và công bố, tránh xóa sau khi vừa công bố.
+            $pdo->prepare('SELECT id FROM internship_periods WHERE id = ? FOR UPDATE')->execute([$periodId]);
+            if (!self::isPeriodOpenForRegistration($periodId)) {
+                throw new InvalidArgumentException('Đợt này đã hết hạn hoặc không mở, không thể thay đổi nguyện vọng.');
+            }
+            $lock = self::lockReason($studentId, $periodId);
+            if ($lock !== null) {
+                throw new InvalidArgumentException($lock);
+            }
+
+            $stmt = $pdo->prepare("DELETE FROM `topic_wishes` WHERE student_id = :student_id AND period_id = :period_id");
+            $result = $stmt->execute([
+                ':student_id' => $studentId,
+                ':period_id'  => $periodId,
+            ]);
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (\Throwable $error) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
     }
 }
