@@ -24,3 +24,22 @@ Quản trị viên tạo đợt → Giảng viên hoặc Đại diện doanh ngh
 - [Kiểm thử và kết quả](docs/TEST_CASES.md)
 - [Đăng ký và phân công đồ án tốt nghiệp](docs/PROJECT_MATCHING.md)
 - [Cài đặt hồ sơ nghiệp vụ và kịch bản trình bày](docs/ACADEMIC_WORKFLOW.md)
+
+## Chạy nhanh trên XAMPP
+
+1. Bật Apache và MySQL, tạo database MySQL rỗng (ví dụ `internship_sprint67`) với `utf8mb4_unicode_ci`.
+2. Import `database/internship_management_full.sql` bằng phpMyAdmin hoặc MySQL CLI.
+3. Với các chức năng Sprint 6/7, chạy các migration đã có theo hướng dẫn tại [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md). Không tự sửa schema.
+4. Sao chép `config/database.example.php` thành `config/database.php` và đặt đúng host, port, database, tài khoản MySQL cục bộ.
+5. Mở `http://localhost/CNPM/internship-management/public/login`. Nếu dùng Apache VirtualHost, đặt document root vào thư mục `public`.
+
+## Quy trình điểm và doanh nghiệp
+
+- Quản lý khóa/công bố tại `/rubrics/results`. Chỉ khóa khi cả phiếu GVHD và GVPB đã nộp; hệ thống tính điểm tổng hợp 50/50 và làm tròn hai chữ số. Công bố chỉ thực hiện sau khi khóa.
+- Sinh viên xem điểm của chính mình tại `/rubrics/student-result` sau khi kết quả đã công bố.
+- Quản trị viên/Trưởng bộ môn quản lý doanh nghiệp; Quản trị viên, Trưởng bộ môn và đại diện doanh nghiệp được phân công quản lý vị trí. Tiếp nhận và rút sinh viên tại `/placements`.
+- Mọi thao tác ghi dùng POST, kiểm tra CSRF và giới hạn theo vai trò/phạm vi doanh nghiệp.
+
+## Kiểm thử và demo
+
+Chạy kiểm thử trên database riêng `internship_roles_s67_test`, không trỏ test vào database dùng thật. Hướng dẫn nạp SQL, seed tài khoản, chạy các bài test Sprint 6/7 và mở demo được ghi tại [docs/TEST_CASES.md](docs/TEST_CASES.md).

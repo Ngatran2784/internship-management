@@ -543,6 +543,251 @@ final class RubricEvaluation
         );
     }
 
+    public function results(array $filters = []): array
+    {
+        $where = ["a.status = 'published'"];
+        $params = [];
+        if (!empty($filters['period_id'])) {
+            $where[] = 'a.period_id = ?';
+            $params[] = (int)$filters['period_id'];
+        }
+        $keyword = trim((string)($filters['keyword'] ?? ''));
+        if ($keyword !== '') {
+            $where[] = '(u.username LIKE ? OR u.full_name LIKE ? OR t.name LIKE ?)';
+            $like = '%' . addcslashes($keyword, '%_\\') . '%';
+            array_push($params, $like, $like, $like);
+        }
+
+        $results = $this->rows(
+            "SELECT a.id AS assignment_id, a.period_id,
+                    u.username AS student_code, u.full_name AS student_name,
+                    t.name AS topic_name, t.code AS topic_code,
+                    p.code AS period_code, p.name AS period_name,
+                    a.lecturer_id AS supervisor_evaluator_id,
+                    ar.lecturer_id AS assigned_reviewer_id,
+                    se.evaluator_id AS supervisor_evaluator_actual,
+                    se.total_score AS supervisor_score,
+                    se.general_comment AS supervisor_comment,
+                    se.status AS supervisor_status,
+                    re.evaluator_id AS reviewer_evaluator_id,
+                    re.total_score AS reviewer_score,
+                    re.general_comment AS reviewer_comment,
+                    re.status AS reviewer_status
+             FROM topic_assignments a
+             JOIN users u ON u.id = a.student_id
+             JOIN topics t ON t.id = a.topic_id
+             JOIN internship_periods p ON p.id = a.period_id
+             LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
+             LEFT JOIN rubric_evaluations se
+                 ON se.assignment_id = a.id AND se.form_type = 'supervisor'
+             LEFT JOIN rubric_evaluations re
+                 ON re.assignment_id = a.id AND re.form_type = 'reviewer'
+             WHERE " . implode(' AND ', $where) . ' ORDER BY a.id DESC',
+            $params
+        );
+
+        foreach ($results as &$result) {
+            $supervisorStatus = $result['supervisor_status'] ?? null;
+            $reviewerStatus = $result['reviewer_status'] ?? null;
+            $bothScored = $result['supervisor_score'] !== null && $result['reviewer_score'] !== null;
+            $supervisorLocked = in_array($supervisorStatus, ['locked', 'published'], true);
+            $reviewerLocked = in_array($reviewerStatus, ['locked', 'published'], true);
+            $bothLocked = $supervisorLocked && $reviewerLocked;
+            $bothPublished = $supervisorStatus === 'published' && $reviewerStatus === 'published';
+
+            $result['final_score'] = $bothScored
+                ? self::decimal(intdiv(
+                    self::hundredths($result['supervisor_score'])
+                    + self::hundredths($result['reviewer_score']) + 1,
+                    2
+                ))
+                : null;
+            $result['is_locked'] = $bothLocked;
+            $result['is_published'] = $bothPublished;
+            $result['can_lock'] = $supervisorStatus === 'submitted'
+                && $reviewerStatus === 'submitted'
+                && $result['supervisor_evaluator_actual'] !== null
+                && $result['reviewer_evaluator_id'] !== null
+                && (int)$result['supervisor_evaluator_actual'] === (int)$result['supervisor_evaluator_id']
+                && (int)$result['reviewer_evaluator_id'] === (int)$result['assigned_reviewer_id'];
+            $result['can_publish'] = $supervisorStatus === 'locked' && $reviewerStatus === 'locked';
+            $result['result_status'] = $bothPublished ? 'published' : ($bothLocked ? 'locked' : 'pending');
+            $result['result_status_label'] = [
+                'published' => 'Đã công bố',
+                'locked' => 'Đã khóa',
+                'pending' => 'Đang chờ hoàn tất',
+            ][$result['result_status']];
+        }
+        unset($result);
+
+        return $results;
+    }
+
+    public function lockResult(int $assignmentId, int $actorId): void
+    {
+        if ($actorId <= 0) {
+            throw new DomainException('Tài khoản khóa điểm không hợp lệ.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $assignment = $this->rows(
+                "SELECT id, lecturer_id FROM topic_assignments
+                 WHERE id = ? AND status = 'published' FOR UPDATE",
+                [$assignmentId]
+            )[0] ?? null;
+            $reviewer = $this->rows(
+                'SELECT lecturer_id FROM assignment_reviewers WHERE assignment_id = ? FOR UPDATE',
+                [$assignmentId]
+            )[0] ?? null;
+            $evaluations = $this->rows(
+                'SELECT id, form_type, evaluator_id, status, total_score
+                 FROM rubric_evaluations WHERE assignment_id = ? ORDER BY form_type FOR UPDATE',
+                [$assignmentId]
+            );
+            $byType = array_column($evaluations, null, 'form_type');
+
+            if (!$assignment || !$reviewer || count($byType) !== 2
+                || !isset($byType['supervisor'], $byType['reviewer'])) {
+                throw new DomainException('Hồ sơ chưa có đủ phân công và hai phiếu đánh giá.');
+            }
+            if ((int)$byType['supervisor']['evaluator_id'] !== (int)$assignment['lecturer_id']
+                || (int)$byType['reviewer']['evaluator_id'] !== (int)$reviewer['lecturer_id']) {
+                throw new DomainException('Người chấm không khớp với giảng viên được phân công.');
+            }
+            if ($byType['supervisor']['status'] !== 'submitted'
+                || $byType['reviewer']['status'] !== 'submitted') {
+                throw new DomainException('Chỉ khóa điểm khi cả GVHD và GVPB đã nộp phiếu.');
+            }
+
+            $update = $this->pdo->prepare(
+                "UPDATE rubric_evaluations
+                 SET status = 'locked', locked_at = NOW(), locked_by = ?
+                 WHERE id = ? AND status = 'submitted'"
+            );
+            foreach (['supervisor', 'reviewer'] as $type) {
+                $update->execute([$actorId, (int)$byType[$type]['id']]);
+                if ($update->rowCount() !== 1) {
+                    throw new DomainException('Phiếu đánh giá vừa thay đổi. Vui lòng tải lại.');
+                }
+            }
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function publishResult(int $assignmentId): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $assignment = $this->rows(
+                "SELECT id FROM topic_assignments
+                 WHERE id = ? AND status = 'published' FOR UPDATE",
+                [$assignmentId]
+            )[0] ?? null;
+            $evaluations = $this->rows(
+                'SELECT id, form_type, status FROM rubric_evaluations
+                 WHERE assignment_id = ? ORDER BY form_type FOR UPDATE',
+                [$assignmentId]
+            );
+            $byType = array_column($evaluations, null, 'form_type');
+            if (!$assignment || count($byType) !== 2
+                || !isset($byType['supervisor'], $byType['reviewer'])) {
+                throw new DomainException('Hồ sơ chưa có đủ hai phiếu đánh giá.');
+            }
+            if ($byType['supervisor']['status'] !== 'locked'
+                || $byType['reviewer']['status'] !== 'locked') {
+                throw new DomainException('Chỉ công bố kết quả sau khi khóa cả hai phiếu.');
+            }
+
+            $update = $this->pdo->prepare(
+                "UPDATE rubric_evaluations SET status = 'published', published_at = NOW()
+                 WHERE id = ? AND status = 'locked'"
+            );
+            foreach (['supervisor', 'reviewer'] as $type) {
+                $update->execute([(int)$byType[$type]['id']]);
+                if ($update->rowCount() !== 1) {
+                    throw new DomainException('Phiếu đánh giá vừa thay đổi. Vui lòng tải lại.');
+                }
+            }
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function studentResult(int $studentId, ?int $periodId = null): array
+    {
+        $periods = $this->rows(
+            "SELECT DISTINCT p.id, p.code, p.name
+             FROM internship_periods p
+             JOIN topic_assignments a ON a.period_id = p.id
+             WHERE a.student_id = ? AND a.status = 'published'
+             ORDER BY p.id DESC",
+            [$studentId]
+        );
+        if ($periodId === null || !in_array($periodId, array_map('intval', array_column($periods, 'id')), true)) {
+            $periodId = isset($periods[0]) ? (int)$periods[0]['id'] : null;
+        }
+
+        $assignment = null;
+        $publishedResult = null;
+        if ($periodId !== null) {
+            $assignment = $this->rows(
+                "SELECT a.id AS assignment_id, u.full_name AS student_name,
+                        u.username AS student_code, t.name AS topic_name,
+                        p.name AS period_name, p.code AS period_code
+                 FROM topic_assignments a
+                 JOIN users u ON u.id = a.student_id
+                 JOIN topics t ON t.id = a.topic_id
+                 JOIN internship_periods p ON p.id = a.period_id
+                 WHERE a.student_id = ? AND a.period_id = ? AND a.status = 'published'
+                 ORDER BY a.id DESC LIMIT 1",
+                [$studentId, $periodId]
+            )[0] ?? null;
+
+            if ($assignment) {
+                $publishedResult = $this->rows(
+                    "SELECT se.total_score AS supervisor_score,
+                            re.total_score AS reviewer_score,
+                            se.general_comment AS supervisor_comment,
+                            re.general_comment AS reviewer_comment
+                     FROM rubric_evaluations se
+                     JOIN rubric_evaluations re
+                         ON re.assignment_id = se.assignment_id
+                         AND re.form_type = 'reviewer'
+                     WHERE se.assignment_id = ?
+                       AND se.form_type = 'supervisor'
+                       AND se.status = 'published'
+                       AND re.status = 'published'",
+                    [(int)$assignment['assignment_id']]
+                )[0] ?? null;
+                if ($publishedResult !== null) {
+                    $publishedResult['final_score'] = self::decimal(intdiv(
+                        self::hundredths($publishedResult['supervisor_score'])
+                        + self::hundredths($publishedResult['reviewer_score']) + 1,
+                        2
+                    ));
+                }
+            }
+        }
+
+        return [
+            'periods' => $periods,
+            'selectedPeriodId' => $periodId,
+            'assignment' => $assignment,
+            'isPublished' => $publishedResult !== null,
+            'publishedResult' => $publishedResult,
+        ];
+    }
+
     private static function hundredths(mixed $value): int
     {
         if ((!is_string($value) && !is_int($value))

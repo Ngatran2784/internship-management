@@ -62,6 +62,9 @@ use App\Controllers\TopicWishController;
 use App\Controllers\ProjectMatchingController;
 use App\Controllers\TopicAssignmentController;
 use App\Controllers\RubricEvaluationController;
+use App\Controllers\EnterpriseController;
+use App\Controllers\InternshipPositionController;
+use App\Controllers\PositionPlacementController;
 use App\Controllers\MilestoneController;
 use App\Controllers\InternshipLogController;
 use App\Controllers\InternshipReportController;
@@ -185,8 +188,33 @@ $router->get('/rubrics/supervisor', [RubricEvaluationController::class, 'showSup
 $router->post('/rubrics/supervisor', [RubricEvaluationController::class, 'saveSupervisor']);
 $router->get('/rubrics/reviewer-dossiers', [RubricEvaluationController::class, 'reviewerDossiers']);
 $router->get('/rubrics/reviewer-dossier', [RubricEvaluationController::class, 'reviewerDossier']);
+$router->get('/rubrics/results', [RubricEvaluationController::class, 'results']);
+$router->post('/rubrics/results/lock', [RubricEvaluationController::class, 'lockResult']);
+$router->post('/rubrics/results/publish', [RubricEvaluationController::class, 'publishResult']);
+$router->get('/rubrics/student-result', [RubricEvaluationController::class, 'studentResult']);
 $router->get('/rubrics/reviewer', [RubricEvaluationController::class, 'showReviewer']);
 $router->post('/rubrics/reviewer', [RubricEvaluationController::class, 'saveReviewer']);
+
+// --- Doanh nghiệp, vị trí thực tập và tiếp nhận sinh viên ---
+$router->get('/enterprises', [EnterpriseController::class, 'index']);
+$router->get('/enterprises/create', [EnterpriseController::class, 'create']);
+$router->post('/enterprises/create', [EnterpriseController::class, 'store']);
+$router->get('/enterprises/detail', [EnterpriseController::class, 'show']);
+$router->get('/enterprises/edit', [EnterpriseController::class, 'edit']);
+$router->post('/enterprises/update', [EnterpriseController::class, 'update']);
+$router->post('/enterprises/status', [EnterpriseController::class, 'setStatus']);
+$router->post('/enterprises/representatives/add', [EnterpriseController::class, 'addRepresentative']);
+$router->post('/enterprises/representatives/end', [EnterpriseController::class, 'endRepresentative']);
+$router->get('/positions', [InternshipPositionController::class, 'index']);
+$router->get('/positions/create', [InternshipPositionController::class, 'create']);
+$router->post('/positions/create', [InternshipPositionController::class, 'store']);
+$router->get('/positions/detail', [InternshipPositionController::class, 'show']);
+$router->get('/positions/edit', [InternshipPositionController::class, 'edit']);
+$router->post('/positions/update', [InternshipPositionController::class, 'update']);
+$router->post('/positions/status', [InternshipPositionController::class, 'setStatus']);
+$router->get('/placements', [PositionPlacementController::class, 'index']);
+$router->post('/placements/place', [PositionPlacementController::class, 'place']);
+$router->post('/placements/end', [PositionPlacementController::class, 'end']);
 // --- Quản lý Mốc tiến độ (Milestones) ---
 $router->get('/milestones',                     [MilestoneController::class, 'index']);
 $router->get('/milestones/detail',              [MilestoneController::class, 'show']);

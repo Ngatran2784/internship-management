@@ -3,10 +3,17 @@
 ## Cài mới
 
 1. Bật Apache và MySQL trong XAMPP. Giữ MySQL ở cổng 3306.
-2. Tạo cơ sở dữ liệu trống với collation utf8mb4_unicode_ci. Nhập database/internship_management_full.sql hoặc database/internship_management.sql vào cơ sở dữ liệu đã chọn. Mỗi tệp chứa toàn bộ cấu trúc và năm vai trò.
-3. Sao chép config/database.example.php thành config/database.php và điền thông tin MySQL.
-4. Tạo tài khoản quản trị đầu tiên với mật khẩu riêng. Dùng password_hash của PHP để tạo bcrypt, thêm tài khoản vào users, rồi thêm liên kết user_roles bằng SELECT tra ID theo username và roles.name = 'admin'.
-5. Mở [trang đăng nhập XAMPP](http://localhost/CNPM/internship-management/public/login). Kiểm tra mod_rewrite và AllowOverride nếu Apache trả 404. Dùng public làm gốc web khi cấu hình VirtualHost.
+2. Tạo cơ sở dữ liệu trống với collation utf8mb4_unicode_ci. Nhập `database/internship_management_full.sql` hoặc `database/internship_management.sql` vào cơ sở dữ liệu đã chọn. Hai tệp chứa schema nền tảng và năm vai trò.
+3. Để bật rubric, khóa/công bố điểm và quản lý doanh nghiệp/vị trí, áp dụng các migration đã có theo thứ tự (thay `internship_sprint67` bằng tên database cục bộ):
+
+       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_sprint67 -e 'source database/migrations/create_assignment_reviewers.sql'
+       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_sprint67 -e 'source database/migrations/create_rubric_tables.sql'
+       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_sprint67 -e 'source database/migrations/create_enterprise_positions.sql'
+
+   Các migration này đã có trong repository và dùng `CREATE TABLE IF NOT EXISTS`; nếu các bảng đã có, không cần chạy lại. Không sửa schema thủ công.
+4. Sao chép `config/database.example.php` thành `config/database.php` và điền thông tin MySQL cục bộ. Không đưa file này vào commit.
+5. Tạo tài khoản quản trị đầu tiên với mật khẩu riêng. Dùng `password_hash` của PHP để tạo bcrypt, thêm tài khoản vào `users`, rồi thêm liên kết `user_roles` bằng SELECT tra ID theo username và `roles.name = 'admin'`.
+6. Mở [trang đăng nhập XAMPP](http://localhost/CNPM/internship-management/public/login). Kiểm tra mod_rewrite và AllowOverride nếu Apache trả 404. Dùng `public` làm gốc web khi cấu hình VirtualHost.
 
 ## Nâng cấp dữ liệu hiện có
 
@@ -30,14 +37,25 @@
 
 6. Đăng nhập bằng Quản trị viên để kiểm tra các đợt. Trưởng bộ môn có thể bổ sung phản biện khi xử lý phân công nháp.
 
-## Dữ liệu thử
+## Database kiểm thử, test và demo
 
-Tạo cơ sở dữ liệu riêng mang tên internship_roles_test. Sau khi nhập tệp tổng hợp, chạy từ thư mục dự án.
+Tạo database riêng `internship_roles_s67_test`, import SQL nền tảng và áp dụng ba migration ở phần cài mới. Không chạy test ghi dữ liệu trên database dùng thật. Từ PowerShell tại thư mục dự án:
 
-    $env:INTERNSHIP_TEST_DB = 'internship_roles_test'
+    $env:INTERNSHIP_TEST_DB = 'internship_roles_s67_test'
     & C:\xampp\php\php.exe tests/seed_dev.php
-    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_test -e 'source database/seeds/topics.sql'
-    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_test -e 'source database/seeds/milestones_and_reports_sample_data.sql'
+    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_s67_test -e 'source database/seeds/topics.sql'
+    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_s67_test -e 'source database/seeds/milestones_and_reports_sample_data.sql'
+
+Chạy các kiểm thử Sprint 6/7 trong cùng cửa sổ PowerShell:
+
+    $env:INTERNSHIP_TEST_DB = 'internship_roles_s67_test'
+    & C:\xampp\php\php.exe test_s6_03.php
+    & C:\xampp\php\php.exe tests/test_rubric_supervisor.php
+    & C:\xampp\php\php.exe tests/test_rubric_results.php
+    & C:\xampp\php\php.exe tests/test_enterprise_access.php
+    & C:\xampp\php\php.exe tests/test_enterprise_positions.php
+
+Để demo giao diện qua XAMPP, cấu hình `config/database.php` trỏ tới database demo riêng, bật Apache/MySQL rồi mở `http://localhost/CNPM/internship-management/public/login`. Dùng một tài khoản mẫu bên dưới; không dùng mật khẩu mẫu khi triển khai thật.
 
 | Vai trò | Tài khoản | Mật khẩu mẫu |
 |---|---|---|
@@ -49,4 +67,4 @@ Tạo cơ sở dữ liệu riêng mang tên internship_roles_test. Sau khi nhậ
 | Trưởng bộ môn kiêm Giảng viên | tbm_gv | TbmGv@123 |
 | Quản trị viên kiêm Sinh viên | admin_sv | AdminSv@123 |
 
-Biến INTERNSHIP_TEST_DB áp dụng cho tiến trình PHP chạy từ cửa sổ PowerShell hiện tại. Gỡ biến để quay lại cấu hình thông thường.
+Biến `INTERNSHIP_TEST_DB` áp dụng cho tiến trình PHP chạy từ cửa sổ PowerShell hiện tại. Gỡ biến để quay lại cấu hình thông thường.
