@@ -73,7 +73,10 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                             <td><?= $escape($assignment['lecturer_name'] ?? '') ?></td>
                             <td>
                                 <?= $escape($assignment['reviewer_name'] ?? 'Chưa chỉ định') ?>
-                                <?php if ($status === 'draft'): ?>
+                                <?php $reviewerForm = $reviewerForms[(int)$assignment['id']] ?? null; ?>
+                                <?php if (!empty($assignment['reviewer_id']) && $reviewerForm !== null): ?>
+                                    <div class="text-secondary small"><i class="ti ti-lock me-1"></i>Đã lập phiếu phản biện</div>
+                                <?php elseif (($canEdit ?? true) && in_array($status, ['draft', 'published'], true)): ?>
                                     <form method="post" action="<?= $escape($baseUrl) ?>/assignments/reviewer" class="d-flex gap-1">
                                         <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">
                                         <input type="hidden" name="assignment_id" value="<?= (int)$assignment['id'] ?>">
@@ -100,10 +103,12 @@ $escape = $escape ?? static fn(mixed $value): string => htmlspecialchars(
                                 </span>
                             </td>
                             <td class="text-end">
-                                <?php if ($status === 'published' && !empty($assignment['student_id'])): ?>
+                                <?php if (($canEdit ?? true) && $status === 'published' && !empty($assignment['student_id'])): ?>
                                     <a class="btn btn-sm btn-outline-primary" href="<?= $escape($baseUrl) ?>/assignments/progress?period_id=<?= (int)$assignment['period_id'] ?>&amp;student_id=<?= (int)$assignment['student_id'] ?>">Tiến độ</a>
                                 <?php endif; ?>
-                                <?php if ($status !== 'cancelled'): ?>
+                                <?php if (!($canEdit ?? true)): ?>
+                                    <span class="text-muted small">Chỉ xem</span>
+                                <?php elseif ($status !== 'cancelled'): ?>
                                     <form method="post" action="<?= $escape($baseUrl) ?>/assignments/cancel" class="d-inline"
                                           onsubmit="return confirm('Bạn có chắc chắn muốn hủy phân công này?');">
                                         <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">

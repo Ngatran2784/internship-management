@@ -18,6 +18,7 @@ use RuntimeException;
  * - Không được đăng ký trùng đề tài trong cùng một đợt.
  * - Không được trùng thứ tự ưu tiên (1, 2, 3) trong cùng một đợt.
  * - Cập nhật / lưu nguyện vọng được thực thi trong một giao dịch (transaction) nguyên tử.
+ * - Nguyện vọng bị khóa (không thêm, sửa, xóa) sau khi kết quả phân công được công bố (xem lockReason()).
  */
 class TopicWish
 {
@@ -185,6 +186,42 @@ class TopicWish
     }
 
     /**
+     * Lý do nguyện vọng của sinh viên trong đợt bị khóa, hoặc null nếu còn được thay đổi.
+     *
+     * - Sinh viên đã có phân công được công bố trong đợt: khóa (mọi loại đợt).
+     * - Đợt thực tập (type = internship) đã có kết quả phân công công bố: khóa với mọi sinh viên;
+     *   sinh viên chưa được phân công sau khi công bố do Trưởng bộ môn xử lý thủ công.
+     * - Đợt đồ án: luồng /project-matching tự bảo vệ sinh viên đã có kết quả; sinh viên chưa có kết quả
+     *   vẫn đăng ký cho lần chạy bổ sung.
+     * Phân công ở trạng thái nháp (chưa công bố) không khóa nguyện vọng.
+     */
+    public static function lockReason(int $studentId, int $periodId): ?string
+    {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare(
+            "SELECT p.type,
+                    EXISTS(SELECT 1 FROM topic_assignments a
+                            WHERE a.period_id = p.id AND a.student_id = :student AND a.status = 'published') AS own_published,
+                    EXISTS(SELECT 1 FROM topic_assignments a
+                            WHERE a.period_id = p.id AND a.status = 'published') AS has_published
+               FROM internship_periods p WHERE p.id = :period"
+        );
+        $stmt->execute([':student' => $studentId, ':period' => $periodId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        if ((int)$row['own_published'] === 1) {
+            return 'Kết quả phân công của bạn trong đợt này đã được công bố nên không thể thêm, sửa hoặc hủy nguyện vọng.';
+        }
+        if ($row['type'] === 'internship' && (int)$row['has_published'] === 1) {
+            return 'Đợt này đã công bố kết quả phân công nên nguyện vọng đã bị khóa. '
+                . 'Nếu chưa được phân công, vui lòng liên hệ Trưởng bộ môn.';
+        }
+        return null;
+    }
+
+    /**
      * Lấy danh sách các đề tài đã duyệt thuộc một đợt để sinh viên lựa chọn
      */
     public static function getApprovedTopicsForPeriod(int $periodId): array
@@ -311,6 +348,13 @@ class TopicWish
         }
 
         try {
+            // Khóa dòng đợt để tuần tự hóa với thao tác công bố, rồi kiểm tra khóa nguyện vọng trong giao dịch
+            $pdo->prepare('SELECT id FROM `internship_periods` WHERE id = :id FOR UPDATE')->execute([':id' => $periodId]);
+            $lock = self::lockReason($studentId, $periodId);
+            if ($lock !== null) {
+                throw new InvalidArgumentException($lock);
+            }
+
             // Xóa các nguyện vọng cũ của sinh viên trong đợt này
             $stmtDel = $pdo->prepare("DELETE FROM `topic_wishes` WHERE student_id = :student_id AND period_id = :period_id");
             $stmtDel->execute([
@@ -345,6 +389,9 @@ class TopicWish
             if (!$alreadyInTransaction && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            if ($e instanceof InvalidArgumentException) {
+                throw $e;
+            }
             throw new RuntimeException('Lỗi khi lưu nguyện vọng: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -356,6 +403,10 @@ class TopicWish
     {
         if (!self::isPeriodOpenForRegistration($periodId)) {
             throw new InvalidArgumentException('Đợt này đã hết hạn hoặc không mở, không thể thay đổi nguyện vọng.');
+        }
+        $lock = self::lockReason($studentId, $periodId);
+        if ($lock !== null) {
+            throw new InvalidArgumentException($lock);
         }
 
         $pdo = Database::getConnection();

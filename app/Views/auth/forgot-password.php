@@ -56,7 +56,7 @@ $pageTitle = "Quên mật khẩu - Hệ thống quản lý thực tập và đ�
           <div class="card-body p-3 p-sm-4">
             <h2 class="h3 text-center mb-2 text-dark fw-bold">Khôi phục mật khẩu</h2>
             <p class="text-secondary small text-center mb-3">
-              Nhập địa chỉ email hoặc tên tài khoản của bạn để nhận hướng dẫn đặt lại mật khẩu truy cập.
+              Hệ thống hiện chưa hỗ trợ tự đặt lại mật khẩu qua email.
             </p>
 
             <!-- Khu vực thông báo lỗi -->
@@ -89,31 +89,15 @@ $pageTitle = "Quên mật khẩu - Hệ thống quản lý thực tập và đ�
               </div>
             <?php endif; ?>
 
-            <form action="<?= $baseUrl ?>/forgot-password" method="POST" autocomplete="off" novalidate>
-              <input type="hidden" name="_csrf" value="<?= htmlspecialchars((string)($csrfToken ?? (\App\Controllers\AuthController::csrfToken() ?? '')), ENT_QUOTES, 'UTF-8') ?>">
-              
-              <div class="mb-3">
-                <label class="form-label required" for="email">Tên đăng nhập hoặc Email</label>
-                <div class="input-icon">
-                  <span class="input-icon-addon">
-                    <i class="ti ti-mail text-secondary" style="font-size: 19px;"></i>
-                  </span>
-                  <input type="text" 
-                         id="email" 
-                         name="email" 
-                         class="form-control" 
-                         placeholder="Mã sinh viên / Giảng viên / Email" 
-                         required 
-                         autofocus>
-                </div>
-              </div>
-
-              <div class="form-footer mt-3">
-                <button type="submit" class="btn btn-primary w-100 py-2 fs-4 fw-medium">
-                  <i class="ti ti-send me-2"></i> Gửi yêu cầu đặt lại mật khẩu
-                </button>
-              </div>
-            </form>
+            <div class="alert alert-info mb-0" role="note">
+              <div class="fw-medium mb-2"><i class="ti ti-info-circle me-1"></i>Để lấy lại quyền truy cập, vui lòng liên hệ Quản trị viên hệ thống:</div>
+              <ol class="mb-2 ps-3 small">
+                <li>Gửi yêu cầu trực tiếp tới Quản trị viên (văn phòng khoa/bộ môn).</li>
+                <li>Cung cấp tên đăng nhập (mã sinh viên/giảng viên) và họ tên để xác minh danh tính.</li>
+                <li>Quản trị viên đặt lại mật khẩu tạm; đăng nhập và đổi mật khẩu ngay sau đó.</li>
+              </ol>
+              <div class="small text-secondary">Không gửi mật khẩu qua tin nhắn hoặc email.</div>
+            </div>
           </div>
         </div>
 

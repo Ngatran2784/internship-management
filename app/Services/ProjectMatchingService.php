@@ -422,7 +422,15 @@ final class ProjectMatchingService
                 throw new InvalidArgumentException('Kết quả giữ lại vượt chỉ tiêu hoặc chưa có cấu hình. Cần rà soát trước khi duyệt.');
             }
 
+            $exceptions = $this->exceptionIds($period);
             foreach ($input['fixed'] as $student => $row) {
+                if ($row['status'] === 'draft' && isset($exceptions[(int)$row['id']])) {
+                    // Phân công ngoại lệ: không dựa trên nguyện vọng; kiểm tra lại đề tài và GVHD hiện hành.
+                    if ((int)($input['topics'][(int)$row['topic_id']]['supervisor_id'] ?? 0) !== (int)$row['lecturer_id']) {
+                        throw new InvalidArgumentException('Phân công ngoại lệ không còn khớp đề tài/giảng viên hướng dẫn. Hãy rà soát lại.');
+                    }
+                    continue;
+                }
                 if ($row['status'] === 'draft' && (int)($input['details'][$student][(int)$row['topic_id']]['lecturer_id'] ?? 0) !== (int)$row['lecturer_id']) {
                     throw new InvalidArgumentException('Phân công cố định không còn hợp lệ. Hãy rà soát dữ liệu hoặc mở khóa bản nháp.');
                 }
@@ -516,14 +524,97 @@ final class ProjectMatchingService
         return $changes;
     }
 
-    public function saveDraft(int $period, int $student, array $row, int $actor, string $method): void
+    public function saveDraft(int $period, int $student, array $row, int $actor, string $method, ?string $note = null): void
     {
         $this->write("INSERT INTO topic_assignments (period_id,student_id,topic_id,lecturer_id,matched_wish_priority,assignment_method,status,assigned_by,notes)
             VALUES (?,?,?,?,?,?,'draft',?,?)
             ON DUPLICATE KEY UPDATE topic_id=VALUES(topic_id), lecturer_id=VALUES(lecturer_id), matched_wish_priority=VALUES(matched_wish_priority),
                 assignment_method=VALUES(assignment_method),status=VALUES(status),assigned_by=VALUES(assigned_by),notes=VALUES(notes)",
             [$period, $student, $row['topic_id'], $row['lecturer_id'], $row['priority'] ?: null, $method, $actor,
-            $row['priority'] ? 'Nguyện vọng ' . $row['priority'] . ' đã xác nhận.' : 'Phương án dự phòng do sinh viên xác nhận.']);
+            $note ?? ($row['priority'] ? 'Nguyện vọng ' . $row['priority'] . ' đã xác nhận.' : 'Phương án dự phòng do sinh viên xác nhận.')]);
+    }
+
+    /** Bảng phân công ngoại lệ đã được tạo (migration create_assignment_exceptions.sql) hay chưa. */
+    public function exceptionsReady(): bool
+    {
+        return TopicAssignment::tableExists($this->pdo, 'assignment_exceptions');
+    }
+
+    /** Id các phân công ngoại lệ (không hủy) của đợt: [assignment_id => true]. */
+    public function exceptionIds(int $period): array
+    {
+        if (!$this->exceptionsReady()) {
+            return [];
+        }
+        $rows = $this->rows("SELECT x.assignment_id FROM assignment_exceptions x
+            JOIN topic_assignments a ON a.id = x.assignment_id WHERE a.period_id = ? AND a.status <> 'cancelled'", [$period]);
+        return array_fill_keys(array_map('intval', array_column($rows, 'assignment_id')), true);
+    }
+
+    /**
+     * Phân công ngoại lệ cho sinh viên đủ điều kiện nhưng không có cặp nguyện vọng/dự phòng hợp lệ.
+     * Kiểm tra: sinh viên trong danh sách đủ điều kiện, chưa có phân công cố định (đã công bố/khóa/lịch sử),
+     * không còn lựa chọn hợp lệ; đề tài đồ án đã duyệt của đợt; giảng viên là GVHD của đề tài, đang hoạt động,
+     * có chỉ tiêu; còn suất đề tài và chỉ tiêu giảng viên sau khi trừ các bản nháp khác. Bản nháp được khóa
+     * để không bị tái tối ưu; không tạo nguyện vọng thay sinh viên.
+     */
+    public function assignException(array $s, array $input, int $period, int $student, int $topic, int $lecturer, string $reason, int $actor): int
+    {
+        if (!$this->exceptionsReady()) {
+            throw new InvalidArgumentException('Chưa cài đặt bảng phân công ngoại lệ (database/migrations/create_assignment_exceptions.sql).');
+        }
+        $reason = trim(preg_replace('/\s+/u', ' ', $reason) ?? '');
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 255) {
+            throw new InvalidArgumentException('Lý do phân công ngoại lệ phải từ 10 đến 255 ký tự.');
+        }
+        if (!in_array($student, $input['eligible'], true) || !isset($input['users']['student'][$student])) {
+            throw new InvalidArgumentException('Sinh viên không thuộc danh sách đủ điều kiện hoặc không còn hoạt động.');
+        }
+        if (isset($input['protected'][$student])) {
+            throw new InvalidArgumentException('Sinh viên đã có phân công được công bố, khóa hoặc có lịch sử. Không thể phân công trùng.');
+        }
+        if (!empty($input['details'][$student])) {
+            throw new InvalidArgumentException('Sinh viên còn nguyện vọng hoặc phương án dự phòng hợp lệ. Hãy dùng điều chỉnh thủ công thông thường.');
+        }
+        $info = $input['topics'][$topic] ?? null;
+        if ($info === null) {
+            throw new InvalidArgumentException('Đề tài không phải đề tài đồ án đã duyệt của đợt hoặc chưa có giảng viên hướng dẫn hoạt động.');
+        }
+        if ((int)$info['supervisor_id'] !== $lecturer || !isset($input['users']['lecturer'][$lecturer])) {
+            throw new InvalidArgumentException('Giảng viên phải là giảng viên hướng dẫn đang hoạt động của đề tài đã chọn.');
+        }
+        if (!isset($input['quota'][$lecturer])) {
+            throw new InvalidArgumentException('Giảng viên chưa được cấu hình chỉ tiêu chính thức trong đợt.');
+        }
+        $topicLeft = $input['topicRemaining'];
+        $lecturerLeft = $input['remaining'];
+        if (isset($input['fixed'][$student])) {
+            // Điều chỉnh lại bản nháp thủ công của chính sinh viên: trả lại suất đang giữ.
+            $own = $input['fixed'][$student];
+            $topicLeft[(int)$own['topic_id']] = ($topicLeft[(int)$own['topic_id']] ?? 0) + 1;
+            $lecturerLeft[(int)$own['lecturer_id']] = ($lecturerLeft[(int)$own['lecturer_id']] ?? 0) + 1;
+        }
+        foreach ($s['assignments'] as $existing) {
+            $other = (int)$existing['student_id'];
+            if ($other === $student || isset($input['fixed'][$other]) || $existing['status'] !== 'draft') {
+                continue;
+            }
+            $topicLeft[(int)$existing['topic_id']] = ($topicLeft[(int)$existing['topic_id']] ?? 0) - 1;
+            $lecturerLeft[(int)$existing['lecturer_id']] = ($lecturerLeft[(int)$existing['lecturer_id']] ?? 0) - 1;
+        }
+        if (($topicLeft[$topic] ?? 0) <= 0) {
+            throw new InvalidArgumentException('Đề tài đã hết suất.');
+        }
+        if (($lecturerLeft[$lecturer] ?? 0) <= 0) {
+            throw new InvalidArgumentException('Giảng viên đã hết chỉ tiêu hướng dẫn trong đợt.');
+        }
+        $this->saveDraft($period, $student, ['topic_id' => $topic, 'lecturer_id' => $lecturer, 'priority' => 0], $actor, 'manual',
+            mb_substr('Phân công ngoại lệ: ' . $reason, 0, 255));
+        $id = (int)($this->rows('SELECT id FROM topic_assignments WHERE period_id=? AND student_id=?', [$period, $student])[0]['id'] ?? 0);
+        $this->write('INSERT INTO assignment_exceptions (assignment_id, reason, created_by) VALUES (?,?,?)
+            ON DUPLICATE KEY UPDATE reason=VALUES(reason), created_by=VALUES(created_by), created_at=NOW()', [$id, $reason, $actor]);
+        $this->write('INSERT INTO project_assignment_locks VALUES (?) ON DUPLICATE KEY UPDATE assignment_id=VALUES(assignment_id)', [$id]);
+        return $id;
     }
 
     /** Băm dữ liệu của đợt; chỉ tính người dùng và hồ sơ liên quan đến đợt. */

@@ -156,7 +156,7 @@ class InternshipPeriodController extends Controller
             AuthController::go('/periods');
         } catch (Throwable $e) {
             error_log('InternshipPeriodController store error: ' . $e->getMessage());
-            $errorMsg = 'Lỗi hệ thống khi lưu đợt: ' . $e->getMessage();
+            $errorMsg = 'Lỗi hệ thống khi lưu đợt. Vui lòng thử lại hoặc liên hệ Quản trị viên.';
 
             if ($this->wantsJson()) {
                 $this->sendJson(['ok' => false, 'errors' => [$errorMsg]], 500);
@@ -275,7 +275,7 @@ class InternshipPeriodController extends Controller
             AuthController::go("/periods/detail?id={$id}");
         } catch (Throwable $e) {
             error_log('InternshipPeriodController update error: ' . $e->getMessage());
-            $errorMsg = 'Lỗi hệ thống khi cập nhật: ' . $e->getMessage();
+            $errorMsg = 'Lỗi hệ thống khi cập nhật đợt. Vui lòng thử lại hoặc liên hệ Quản trị viên.';
 
             if ($this->wantsJson()) {
                 $this->sendJson(['ok' => false, 'errors' => [$errorMsg]], 500);
@@ -422,7 +422,7 @@ class InternshipPeriodController extends Controller
             AuthController::go('/periods');
         } catch (\Throwable $e) {
             error_log('InternshipPeriodController destroy error: ' . $e->getMessage());
-            $errorMsg = 'Lỗi hệ thống khi xóa đợt: ' . $e->getMessage();
+            $errorMsg = 'Không thể xóa đợt do lỗi hệ thống hoặc đợt đang có dữ liệu liên quan.';
             AuthController::setFlash('error', $errorMsg);
 
             if ($this->wantsJson()) {

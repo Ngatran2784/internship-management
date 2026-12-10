@@ -13,7 +13,7 @@ class InternshipLogController extends Controller
 {
     public function index(): void
     {
-        AuthController::requireRole('student', 'lecturer', 'enterprise');
+        AuthController::requireRole('student', 'lecturer', 'enterprise', 'admin');
 
         $userId = (int)AuthController::id();
         $periodValue = $_GET['period_id'] ?? null;
@@ -43,6 +43,12 @@ class InternshipLogController extends Controller
                     foreach (InternshipLog::getByLecturer($userId, (int)$period['id']) as $log) {
                         $logsById[(int)$log['id']] = $log;
                     }
+                }
+            }
+
+            if (AuthController::hasRole('admin')) {
+                foreach (InternshipLog::getAllPublished($periodId) as $log) {
+                    $logsById[(int)$log['id']] = $log;
                 }
             }
 
@@ -143,7 +149,7 @@ class InternshipLogController extends Controller
 
     public function show(): void
     {
-        AuthController::requireRole('student', 'lecturer', 'enterprise');
+        AuthController::requireRole('student', 'lecturer', 'enterprise', 'admin');
         $log = $this->findLogFromQuery();
         if (!$log) {
             return;
@@ -338,7 +344,10 @@ class InternshipLogController extends Controller
         return (AuthController::hasRole('student') && (int)$log['student_id'] === (int)AuthController::id())
             || (AuthController::hasRole('lecturer') && ($log['assignment_status'] ?? null) === 'published' && $log['status'] !== InternshipLog::STATUS_DRAFT
                 && (int)($log['assignment_reviewer_id'] ?? 0) === (int)AuthController::id())
-            || $this->canReview($log);
+            || $this->canReview($log)
+            // Quản trị viên: chỉ đọc nhật ký đã nộp của phân công đã công bố.
+            || (AuthController::hasRole('admin') && ($log['assignment_status'] ?? null) === 'published'
+                && $log['status'] !== InternshipLog::STATUS_DRAFT);
     }
 
     private function canReview(array $log): bool

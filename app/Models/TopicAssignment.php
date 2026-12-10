@@ -95,6 +95,35 @@ class TopicAssignment
         return $parts ? '(' . implode(' OR ', $parts) . ')' : '0';
     }
 
+    /**
+     * Trạng thái phiếu chấm của giảng viên phản biện (rubric_evaluations.form_type = reviewer) của phân công,
+     * hoặc null nếu chưa lập phiếu (hoặc CSDL chưa có bảng Rubric).
+     * Đã có phiếu thì không được đổi giảng viên phản biện để không làm thay đổi điểm hay phiếu đã khóa.
+     */
+    public static function reviewerEvaluationStatus(PDO $pdo, int $assignmentId): ?string
+    {
+        if (!self::tableExists($pdo, 'rubric_evaluations')) {
+            return null;
+        }
+        $stmt = $pdo->prepare("SELECT status FROM rubric_evaluations WHERE assignment_id = ? AND form_type = 'reviewer'");
+        $stmt->execute([$assignmentId]);
+        $status = $stmt->fetchColumn();
+        return $status === false ? null : (string)$status;
+    }
+
+    /** Trạng thái phiếu phản biện theo phân công của một đợt: [assignment_id => status]. */
+    public static function reviewerEvaluationStatuses(PDO $pdo, int $periodId): array
+    {
+        if (!self::tableExists($pdo, 'rubric_evaluations')) {
+            return [];
+        }
+        $stmt = $pdo->prepare("SELECT e.assignment_id, e.status FROM rubric_evaluations e
+            JOIN topic_assignments a ON a.id = e.assignment_id
+            WHERE a.period_id = ? AND e.form_type = 'reviewer'");
+        $stmt->execute([$periodId]);
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
     public static function hasHistory(PDO $pdo, int $assignmentId): bool
     {
         $stmt = $pdo->prepare('SELECT ' . self::historyCondition($pdo, 'a') . ' FROM topic_assignments a WHERE a.id = ?');
@@ -560,6 +589,12 @@ class TopicAssignment
     public static function getApprovedTopicsWithSlots(int $periodId): array
     {
         $pdo = Database::getConnection();
+        // GVHD đã chỉ định riêng (đề tài doanh nghiệp) được ưu tiên hơn người đề xuất.
+        $hasDetails = self::tableExists($pdo, 'project_topic_details');
+        $supervisorJoin = $hasDetails ? 'LEFT JOIN project_topic_details d_sup ON d_sup.topic_id = t.id
+            LEFT JOIN users u_sup ON u_sup.id = d_sup.supervisor_id' : '';
+        $supervisorId = $hasDetails ? 'd_sup.supervisor_id' : 'NULL';
+        $supervisorName = $hasDetails ? 'u_sup.full_name' : 'NULL';
 
         $sql = "
             SELECT 
@@ -579,6 +614,7 @@ class TopicAssignment
                        AND a_sub.period_id = t.period_id 
                        AND a_sub.status != :c1 
                      LIMIT 1),
+                    {$supervisorId},
                     t.proposer_id
                 ) AS lecturer_id,
                 COALESCE(
@@ -589,6 +625,7 @@ class TopicAssignment
                        AND a_sub.period_id = t.period_id 
                        AND a_sub.status != :c2 
                      LIMIT 1),
+                    {$supervisorName},
                     u_p.full_name
                 ) AS lecturer_name,
                 CASE 
@@ -604,10 +641,11 @@ class TopicAssignment
                 GREATEST(0, CAST(t.max_students AS SIGNED) - COUNT(CASE WHEN a.status IS NOT NULL AND a.status != :c5 THEN a.id END)) AS remaining_slots
             FROM topics t
             JOIN users u_p ON t.proposer_id = u_p.id
+            {$supervisorJoin}
             LEFT JOIN topic_assignments a ON t.id = a.topic_id AND a.period_id = t.period_id AND a.status != :c6
             WHERE t.period_id = :period_id 
               AND t.status = 'approved'
-            GROUP BY t.id, t.code, t.name, t.type, t.max_students, t.proposer_id, u_p.full_name, u_p.email
+            GROUP BY t.id, t.code, t.name, t.type, t.max_students, t.proposer_id, u_p.full_name, u_p.email, {$supervisorId}, {$supervisorName}
             ORDER BY t.code ASC, t.id ASC
         ";
 

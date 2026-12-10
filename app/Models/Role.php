@@ -26,7 +26,16 @@ class Role
         $pdo = Database::getConnection();
         $stmt = $pdo->query('SELECT * FROM `roles` ORDER BY `id` ASC');
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        // Hệ thống dùng đúng 5 vai trò; vai trò cũ còn trong CSDL (ví dụ training_dept) không được gán/hiển thị.
+        return array_values(array_filter(
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+            static fn(array $role): bool => self::isValid((string)$role['name'])
+        ));
+    }
+
+    public static function isValid(string $name): bool
+    {
+        return array_key_exists($name, self::LABELS);
     }
 
     /**
@@ -39,6 +48,6 @@ class Role
         $stmt->execute(['name' => $name]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row === false ? null : $row;
+        return $row === false || !self::isValid((string)$row['name']) ? null : $row;
     }
 }

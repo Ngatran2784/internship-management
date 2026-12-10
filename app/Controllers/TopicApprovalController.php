@@ -48,8 +48,19 @@ class TopicApprovalController extends Controller
             AuthController::setFlash('error', 'Không thể tải danh sách chờ duyệt. Vui lòng thử lại sau.');
         }
 
+        $supervisors = new \App\Models\TopicSupervisor();
+        $needsSupervisor = [];
+        foreach ($topics as $t) {
+            if ($supervisors->needsAssignedSupervisor($t) && $supervisors->current((int)$t['id']) === null) {
+                $needsSupervisor[(int)$t['id']] = true;
+            }
+        }
+
         $this->respond('topics/pending', [
             'topics'       => $topics,
+            'currentUserId' => (int)($_SESSION['user_id'] ?? 0),
+            'needsSupervisor' => $needsSupervisor,
+            'lecturers'    => $needsSupervisor ? \App\Models\User::all('lecturer', null, 1) : [],
             'periods'      => $periods,
             'filters'      => $filters,
             'statusLabels' => Topic::STATUS_LABELS,
@@ -194,7 +205,8 @@ class TopicApprovalController extends Controller
         }
 
         try {
-            TopicApproval::review($id, (int)($_SESSION['user_id'] ?? 0), $decision, $comments);
+            $supervisorId = filter_var($_POST['supervisor_id'] ?? null, FILTER_VALIDATE_INT) ?: null;
+            TopicApproval::review($id, (int)($_SESSION['user_id'] ?? 0), $decision, $comments, $supervisorId);
         } catch (InvalidArgumentException $e) {
             \App\Models\AuditLog::event($decision === TopicApproval::DECISION_APPROVED ? 'approve' : 'reject', 'topic', $id, false, 'Xét duyệt không hợp lệ: ' . $e->getMessage(), 'department_head');
             $this->fail($e->getMessage(), 422, $redirectBack);
@@ -215,6 +227,43 @@ class TopicApprovalController extends Controller
             'id'     => $id,
             'status' => $decision === TopicApproval::DECISION_APPROVED ? Topic::STATUS_APPROVED : Topic::STATUS_REJECTED,
         ]);
+    }
+
+    /**
+     * POST /topics/supervisor - Trưởng bộ môn chỉ định/đổi GVHD cho đề tài thực tập
+     * (bắt buộc với đề tài do doanh nghiệp đề xuất). Tham số: id, supervisor_id.
+     */
+    public function supervisor(): void
+    {
+        AuthController::startSession();
+        AuthController::requireLogin();
+        if (!$this->checkPostAndCsrf('/topics')) {
+            return;
+        }
+        if (!TopicApproval::canReview(AuthController::roles())) {
+            $this->fail('Chỉ Trưởng bộ môn được chỉ định giảng viên hướng dẫn.', 403, '/topics');
+            return;
+        }
+        $topic = $this->findTopicFromPost('/topics');
+        if ($topic === null) {
+            return;
+        }
+        $id = (int)$topic['id'];
+        $back = "/topics/detail?id={$id}";
+        $lecturer = filter_var($_POST['supervisor_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        try {
+            $moved = (new \App\Models\TopicSupervisor())->assign($id, $lecturer, (int)($_SESSION['user_id'] ?? 0));
+        } catch (InvalidArgumentException $e) {
+            $this->fail($e->getMessage(), 422, $back);
+            return;
+        } catch (Throwable $e) {
+            error_log('TopicApprovalController supervisor error: ' . $e->getMessage());
+            $this->fail('Lỗi hệ thống khi lưu giảng viên hướng dẫn.', 500, $back);
+            return;
+        }
+        \App\Models\AuditLog::event('topic_supervisor', 'topic', $id, true,
+            "Chỉ định giảng viên hướng dẫn #$lecturer" . ($moved ? "; chuyển $moved phân công sang giảng viên này." : '.'), 'department_head');
+        $this->succeed('Đã lưu giảng viên hướng dẫn' . ($moved ? " và cập nhật $moved phân công." : '.'), $back, ['id' => $id]);
     }
 
     /** Yêu cầu POST và đúng CSRF; trả false nếu đã phản hồi lỗi */

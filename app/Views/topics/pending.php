@@ -68,6 +68,8 @@ $typeLabels = $typeLabels ?? [];
                             <td>
                                 <?php if (($topic['period_status'] ?? null) === 'closed'): ?>
                                     <span class="text-secondary small">Đợt đã kết thúc</span>
+                                <?php elseif ((int)($currentUserId ?? 0) > 0 && (int)($topic['proposer_id'] ?? 0) === (int)$currentUserId): ?>
+                                    <span class="text-secondary small"><i class="ti ti-user-check me-1"></i>Đề tài của bạn – chờ Trưởng bộ môn khác xét duyệt</span>
                                 <?php else: ?>
                                     <div class="d-flex flex-column gap-2" style="min-width: 13rem">
                                         <button class="btn btn-sm btn-success w-100 js-approve-topic" type="button"
@@ -75,7 +77,8 @@ $typeLabels = $typeLabels ?? [];
                                                 data-topic-name="<?= $escape($topic['name']) ?>"
                                                 data-topic-code="<?= $escape($topic['code']) ?>"
                                                 data-period-name="<?= $escape($topic['period_name']) ?>"
-                                                data-period-code="<?= $escape($topic['period_code']) ?>">
+                                                data-period-code="<?= $escape($topic['period_code']) ?>"
+                                                data-needs-supervisor="<?= isset($needsSupervisor[(int)$topic['id']]) ? '1' : '0' ?>">
                                             <i class="ti ti-check me-1"></i>Phê duyệt
                                         </button>
                                         <form action="<?= $escape($baseUrl) ?>/topics/reject" method="POST" class="js-reject-form"
@@ -135,6 +138,15 @@ $typeLabels = $typeLabels ?? [];
                 <form id="form-approve-topic" action="<?= $escape($baseUrl) ?>/topics/approve" method="POST" class="m-0">
                     <input type="hidden" name="_csrf" value="<?= $escape($csrfToken) ?>">
                     <input type="hidden" name="id" id="approve-topic-id" value="">
+                    <div id="approve-supervisor-wrap" class="mb-2" hidden>
+                        <label class="form-label required" for="approve-supervisor">Giảng viên hướng dẫn (đề tài doanh nghiệp)</label>
+                        <select class="form-select" id="approve-supervisor" name="supervisor_id">
+                            <option value="">Chọn giảng viên</option>
+                            <?php foreach (($lecturers ?? []) as $lecturer): ?>
+                                <option value="<?= (int)$lecturer['id'] ?>"><?= $escape($lecturer['full_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                     <button type="submit" class="btn btn-success">
                         <i class="ti ti-check me-1" aria-hidden="true"></i>Xác nhận phê duyệt
                     </button>
@@ -160,6 +172,13 @@ $typeLabels = $typeLabels ?? [];
                 button.dataset.periodName || '',
                 button.dataset.periodCode || ''
             ].filter(Boolean).join(' — ');
+            var needs = button.dataset.needsSupervisor === '1';
+            var wrap = document.getElementById('approve-supervisor-wrap');
+            var select = document.getElementById('approve-supervisor');
+            wrap.hidden = !needs;
+            select.required = needs;
+            select.disabled = !needs;
+            select.value = '';
 
             var modal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
             modal.show();

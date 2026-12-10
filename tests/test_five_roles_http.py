@@ -120,7 +120,10 @@ for who, link in [(admin, "/periods"), (head, "/topics/pending"), (lecturer, "/a
     who.expect(f"dashboard sidebar {link}", "/dashboard", text=f'href="{urllib.parse.urlsplit(URL).path}{link}"')
 dual.expect("dual-role review menu", "/dashboard", text=f'href="{urllib.parse.urlsplit(URL).path}/topics/pending"')
 admin.expect("admin period management", "/periods/create")
-admin.expect("admin direct assignment denied", "/assignments", 403)
+# Quyết định nghiệp vụ: Quản trị viên xem phân công ở chế độ chỉ đọc; mọi thao tác thay đổi vẫn chỉ dành cho TBM.
+admin.expect("admin views assignments read-only", "/assignments", text="Chế độ chỉ đọc")
+admin.expect("admin cannot run assignment matching", "/assignments/auto-match", 403, {"period_id": 1})
+admin.expect("admin cannot cancel assignments", "/assignments/cancel", 403, {"assignment_id": 1, "period_id": 1})
 admin.expect("admin direct approval denied", "/topics/pending", 403)
 student.expect("student direct approval denied", "/topics/pending", 403)
 student.expect("student proposal denied", "/topics/create", 403)
@@ -145,7 +148,11 @@ head.expect("rejection without reason", "/topics/reject", 422, {"id": topic_id},
 head.expect("reject with reason", "/topics/reject", 200, {"id": topic_id, "comments": "Bổ sung kế hoạch."}, json_response=True)
 enterprise.expect("proposer sees rejection", f"/topics/detail?id={topic_id}", text="Bổ sung kế hoạch.")
 enterprise.expect("resubmit", "/topics/submit", 200, {"id": topic_id}, json_response=True)
-head.expect("approve", "/topics/approve", 200, {"id": topic_id}, json_response=True)
+# Đề tài doanh nghiệp: phải chỉ định GVHD là giảng viên khi duyệt; tài khoản DN không được làm GVHD.
+head.expect("approve enterprise proposal without supervisor denied", "/topics/approve", 422, {"id": topic_id}, json_response=True)
+head.expect("enterprise account cannot be supervisor", "/topics/approve", 422,
+            {"id": topic_id, "supervisor_id": sql("SELECT id FROM users WHERE username='dn001'")}, json_response=True)
+head.expect("approve", "/topics/approve", 200, {"id": topic_id, "supervisor_id": lecturer_id}, json_response=True)
 student.expect("approved catalog", "/topics", text="Đề tài thực tập kiểm thử")
 student.expect("save wish", "/wishes/save", 302, {"period_id": period_id, "topic_id_1": topic_id}, json_response=True)
 check("wish persisted", sql(f"SELECT COUNT(*) FROM topic_wishes WHERE student_id={student_id} AND period_id={period_id}") == "1")
@@ -242,9 +249,13 @@ lecturer.expect("supervisor reviews report", "/report-reviews/store", 302, {
     "report_id": report_id, "submission_id": submission_id, "decision": "approved", "comments": "Báo cáo đạt yêu cầu.", "score": "8.5",
 })
 student.expect("student views assessment", f"/internship-reports/detail?id={report_id}", text="Báo cáo đạt yêu cầu.")
-admin_student.expect("other student cannot view log by ID", f"/internship-logs/detail?id={log_id}", 403)
+# admin_sv có vai trò Quản trị viên nên được xem nhật ký/báo cáo ở chế độ chỉ đọc, nhưng không được sửa.
+admin_student.expect("admin role reads log by ID (read-only)", f"/internship-logs/detail?id={log_id}")
 admin_student.expect("other student cannot edit log by ID", f"/internship-logs/edit?id={log_id}", 403)
-admin_student.expect("other student cannot download by ID", f"/internship-reports/download?submission_id={submission_id}", 403)
+admin_student.expect("admin role downloads report (read-only)", f"/internship-reports/download?submission_id={submission_id}", text="%PDF")
+admin_student.expect("admin role cannot review report", "/report-reviews/store", 403, {
+    "report_id": report_id, "submission_id": submission_id, "decision": "approved", "comments": "x", "score": "9"})
+new_account.expect("other enterprise still cannot view log", f"/internship-logs/detail?id={log_id}", 403)
 head.expect("unpublish keeps submitted history", "/assignments/unpublish", 302, {"period_id": period_id})
 check("published assignment with history remains visible", sql(f"SELECT status FROM topic_assignments WHERE id={assignment_id}") == "published")
 head.expect("cannot transfer progress to another topic", "/assignments/manual", 422,

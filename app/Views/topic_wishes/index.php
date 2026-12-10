@@ -8,6 +8,7 @@ require dirname(__DIR__) . '/layouts/header.php';
 $escape = static fn(mixed $value): string => htmlspecialchars(is_scalar($value) ? (string)$value : '', ENT_QUOTES, 'UTF-8');
 $wishes = $wishes ?? [];
 $openPeriods = $openPeriods ?? [];
+$lockedPeriods = $lockedPeriods ?? [];
 $statusLabels = $statusLabels ?? [];
 $statusBadges = $statusBadges ?? [];
 ?>
@@ -74,9 +75,15 @@ $statusBadges = $statusBadges ?? [];
                                     <?php endif; ?>
                                 </div>
                                 <div class="mt-2">
-                                    <a href="<?= $escape($baseUrl) ?>/wishes/create?period_id=<?= (int)$p['id'] ?>" class="btn btn-primary w-100">
-                                        <i class="ti ti-edit me-1"></i>Đăng ký / Chỉnh sửa nguyện vọng
-                                    </a>
+                                    <?php if (isset($lockedPeriods[(int)$p['id']])): ?>
+                                        <div class="alert alert-secondary mb-0 small">
+                                            <i class="ti ti-lock me-1"></i><?= $escape($lockedPeriods[(int)$p['id']]) ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <a href="<?= $escape($baseUrl) ?>/wishes/create?period_id=<?= (int)$p['id'] ?>" class="btn btn-primary w-100">
+                                            <i class="ti ti-edit me-1"></i>Đăng ký / Chỉnh sửa nguyện vọng
+                                        </a>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
@@ -124,7 +131,9 @@ $statusBadges = $statusBadges ?? [];
                         <?php 
                             $todayStr = date('Y-m-d');
                             foreach ($wishes as $w): 
-                                $isOpen = ($w['period_status'] === 'active' && $todayStr >= $w['period_start_date'] && $todayStr <= $w['period_end_date']);
+                                $isOpen = ($w['period_status'] === 'active' && $todayStr >= $w['period_start_date'] && $todayStr <= $w['period_end_date'])
+                                    && !isset($lockedPeriods[(int)$w['period_id']]);
+                                $lockTitle = $lockedPeriods[(int)$w['period_id']] ?? 'Đợt đã đóng hoặc đã hết thời hạn đăng ký';
                         ?>
                             <tr>
                                 <td class="text-center">
@@ -160,7 +169,7 @@ $statusBadges = $statusBadges ?? [];
                                             <i class="ti ti-edit me-1"></i>Sửa
                                         </a>
                                     <?php else: ?>
-                                        <span class="badge bg-secondary-lt text-secondary" title="Đợt đã đóng hoặc đã hết thời hạn đăng ký">
+                                        <span class="badge bg-secondary-lt text-secondary" title="<?= $escape($lockTitle) ?>">
                                             <i class="ti ti-lock me-1"></i>Khóa
                                         </span>
                                     <?php endif; ?>

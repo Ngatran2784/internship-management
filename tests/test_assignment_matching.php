@@ -131,6 +131,8 @@ try {
     $lecturer1Id = (int)$pdo->lastInsertId();
     $pdo->exec("INSERT INTO users (username, email, password, full_name, status) VALUES ('{$lecturerCode2}', '{$lecturerCode2}@vinhuni.edu.vn', 'hash', 'Giảng viên B', 1)");
     $lecturer2Id = (int)$pdo->lastInsertId();
+    // GVHD phải có vai trò giảng viên (quy tắc tách người đề xuất và GVHD).
+    $pdo->exec("INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u JOIN roles r ON r.name = 'lecturer' WHERE u.id IN ({$lecturer1Id}, {$lecturer2Id})");
 
     // 3.3. Tạo 5 sinh viên kiểm thử (SV1, SV2, SV3, SV4, SV5)
     $studentIds = [];

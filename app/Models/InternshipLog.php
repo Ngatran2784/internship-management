@@ -157,6 +157,32 @@ class InternshipLog
     /**
      * Lấy danh sách nhật ký theo phân công
      */
+    /** Toàn bộ nhật ký đã nộp của phân công đã công bố (Quản trị viên xem chỉ đọc). */
+    public static function getAllPublished(?int $periodId = null): array
+    {
+        $sql = "
+            SELECT l.*, u_s.full_name AS student_name, u_s.username AS student_code, u_c.full_name AS confirmer_name,
+                   p.name AS period_name, t.name AS topic_name, a.lecturer_id, ar.lecturer_id AS assignment_reviewer_id,
+                   a.status AS assignment_status,
+                   CASE WHEN t.type = 'internship' AND p.type = 'internship' THEN t.proposer_id END AS enterprise_id
+            FROM `internship_logs` l
+            INNER JOIN `topic_assignments` a ON l.assignment_id = a.id
+            LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
+            INNER JOIN `topics` t ON a.topic_id = t.id
+            INNER JOIN `users` u_s ON l.student_id = u_s.id
+            LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
+            INNER JOIN `internship_periods` p ON l.period_id = p.id
+            WHERE a.status = 'published' AND l.status <> 'draft'";
+        $params = [];
+        if ($periodId !== null) {
+            $sql .= ' AND l.period_id = ?';
+            $params[] = $periodId;
+        }
+        $stmt = Database::getConnection()->prepare($sql . ' ORDER BY l.week_number DESC, l.id DESC');
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public static function getByAssignment(int $assignmentId): array
     {
         $pdo = Database::getConnection();

@@ -180,8 +180,10 @@ class TopicAssignmentController extends Controller
         AuthController::startSession();
         AuthController::requireLogin();
 
-        AuthController::requireRole('department_head');
+        // Trưởng bộ môn quản lý; Quản trị viên chỉ xem (không có nút/biểu mẫu thao tác, các POST vẫn yêu cầu TBM).
+        AuthController::requireRole('department_head', 'admin');
         $isManager = true;
+        $canEdit = AuthController::hasRole('department_head');
 
         $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
         $periods  = InternshipPeriod::all();
@@ -199,7 +201,7 @@ class TopicAssignmentController extends Controller
             }
         }
 
-        if ($this->redirectProject((int)$periodId)) {
+        if ($canEdit && $this->redirectProject((int)$periodId)) {
             return;
         }
 
@@ -249,12 +251,16 @@ class TopicAssignmentController extends Controller
             'statistics'     => $statistics,
             'approvedTopics' => $approvedTopics,
             'lecturers'      => User::all('lecturer', null, 1),
+            'reviewerForms'  => $periodId
+                ? TopicAssignment::reviewerEvaluationStatuses(Database::getConnection(), (int)$periodId)
+                : [],
             'filters'        => [
                 'status'      => $validatedStatus,
                 'keyword'     => $validatedKeyword,
                 'lecturer_id' => $validatedLecturerId,
             ],
             'isManager'      => $isManager,
+            'canEdit'        => $canEdit,
             'statusLabels'   => TopicAssignment::STATUS_LABELS,
             'statusBadges'   => TopicAssignment::STATUS_BADGES,
             'methodLabels'   => TopicAssignment::METHOD_LABELS,
@@ -551,6 +557,13 @@ class TopicAssignmentController extends Controller
     }
 
     /** POST /assignments/reviewer */
+    /**
+     * Giao hoặc đổi giảng viên phản biện (chỉ Trưởng bộ môn).
+     * - Áp dụng cho phân công nháp hoặc đã công bố (không áp dụng phân công đã hủy).
+     * - Giảng viên phản biện phải có vai trò giảng viên, đang hoạt động và khác giảng viên hướng dẫn.
+     * - Khi phiếu phản biện đã được lập (bất kỳ trạng thái nào) thì không đổi sang người khác,
+     *   để không làm thay đổi điểm hoặc phiếu đã khóa/công bố.
+     */
     public function assignReviewer(): void
     {
         AuthController::requireRole('department_head');
@@ -564,20 +577,41 @@ class TopicAssignmentController extends Controller
         $periodId = filter_input(INPUT_POST, 'period_id', FILTER_VALIDATE_INT);
         $pdo = Database::getConnection();
         $pdo->beginTransaction();
+        $row = null;
         try {
-            $stmt = $pdo->prepare('SELECT period_id, lecturer_id FROM topic_assignments
-                WHERE id = ? AND status = ? FOR UPDATE');
-            $stmt->execute([$assignment, 'draft']);
-            $row = $stmt->fetch();
-            if (!$row || !$periodId || (int)$row['period_id'] !== $periodId || !$lecturer || (int)$row['lecturer_id'] === $lecturer
+            $stmt = $pdo->prepare("SELECT a.period_id, a.lecturer_id, a.status, ar.lecturer_id AS reviewer_id
+                FROM topic_assignments a LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
+                WHERE a.id = ? AND a.status IN ('draft', 'published') FOR UPDATE");
+            $stmt->execute([$assignment]);
+            $row = $stmt->fetch() ?: null;
+            if (!$row || !$periodId || (int)$row['period_id'] !== $periodId) {
+                throw new \InvalidArgumentException('Phân công không tồn tại, đã hủy hoặc không thuộc đợt đã chọn.');
+            }
+            if (!$lecturer || (int)$row['lecturer_id'] === $lecturer
                 || !in_array('lecturer', User::getRoles($lecturer), true)
                 || (int)(User::findById($lecturer)['status'] ?? 0) !== 1) {
-                throw new \InvalidArgumentException('Chọn giảng viên phản biện đang hoạt động, khác người hướng dẫn, cho phân công nháp.');
+                throw new \InvalidArgumentException('Chọn giảng viên phản biện đang hoạt động, có vai trò giảng viên và khác người hướng dẫn.');
+            }
+            $current = $row['reviewer_id'] === null ? null : (int)$row['reviewer_id'];
+            if ($current === $lecturer) {
+                throw new \InvalidArgumentException('Giảng viên này đã là phản biện của phân công.');
+            }
+            $formStatus = TopicAssignment::reviewerEvaluationStatus($pdo, (int)$assignment);
+            if ($current !== null && $formStatus !== null) {
+                throw new \InvalidArgumentException('Phiếu phản biện đã được lập nên không thể đổi giảng viên phản biện.');
             }
             $pdo->prepare('INSERT INTO assignment_reviewers VALUES (?, ?)
                 ON DUPLICATE KEY UPDATE lecturer_id = VALUES(lecturer_id)')->execute([$assignment, $lecturer]);
             $pdo->commit();
-            \App\Models\AuditLog::event('assign_reviewer', 'assignment', (int)$assignment, true, "Gán giảng viên phản biện #$lecturer.", 'department_head');
+            \App\Models\AuditLog::event(
+                'assign_reviewer',
+                'assignment',
+                (int)$assignment,
+                true,
+                ($current === null ? 'Gán' : "Đổi từ #$current sang") . " giảng viên phản biện #$lecturer"
+                    . ($row['status'] === 'published' ? ' (phân công đã công bố).' : '.'),
+                'department_head'
+            );
             AuthController::setFlash('success', 'Đã lưu giảng viên phản biện.');
         } catch (\InvalidArgumentException $error) {
             $pdo->rollBack();
@@ -585,6 +619,10 @@ class TopicAssignmentController extends Controller
         } catch (\Throwable $error) {
             $pdo->rollBack();
             throw $error;
+        }
+        $back = $_POST['return_to'] ?? '';
+        if ($row && $back === 'project-matching') {
+            $this->redirect('/project-matching?mode=department_head&period_id=' . (int)$row['period_id']);
         }
         $this->redirect('/assignments' . (empty($row) ? '' : '?period_id=' . (int)$row['period_id']));
     }

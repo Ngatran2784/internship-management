@@ -120,7 +120,7 @@ $formatScore = static function (mixed $score): string {
                         <th>Đợt thực tập</th>
                         <th class="text-end">Điểm GVHD</th>
                         <th class="text-end">Điểm GVPB</th>
-                        <th class="text-end">Điểm tổng hợp</th>
+                        <th class="text-end" title="<?= $escape(\App\Models\RubricEvaluation::FINAL_SCORE_RULE) ?>">Điểm tổng hợp <span class="text-secondary small">(50/50)</span></th>
                         <th>Trạng thái kết quả</th>
                         <th>Khóa điểm</th>
                         <th>Công bố</th>

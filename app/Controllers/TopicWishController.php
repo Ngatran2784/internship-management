@@ -54,8 +54,17 @@ class TopicWishController extends Controller
             AuthController::setFlash('error', 'Không thể tải danh sách nguyện vọng. Vui lòng thử lại sau.');
         }
 
+        $lockedPeriods = [];
+        foreach (array_unique(array_merge(array_column($wishes, 'period_id'), array_column($openPeriods, 'id'))) as $pid) {
+            $reason = TopicWish::lockReason($studentId, (int)$pid);
+            if ($reason !== null) {
+                $lockedPeriods[(int)$pid] = $reason;
+            }
+        }
+
         $this->respond('topic_wishes/index', [
             'wishes'       => $wishes,
+            'lockedPeriods' => $lockedPeriods,
             'openPeriods'  => $openPeriods,
             'statusLabels' => TopicWish::STATUS_LABELS,
             'statusBadges' => TopicWish::STATUS_BADGES,
@@ -110,6 +119,11 @@ class TopicWishController extends Controller
         if (!$period) {
             $this->fail('Đợt thực tập/đồ án không tồn tại.', 404, '/wishes');
             return;
+        }
+        $lock = TopicWish::lockReason($studentId, $periodId);
+        if ($lock !== null) {
+            AuthController::setFlash('error', $lock);
+            AuthController::go('/wishes');
         }
 
         // Lấy danh sách đề tài đã duyệt thuộc đợt này
@@ -208,7 +222,10 @@ class TopicWishController extends Controller
             AuthController::go('/wishes');
         } catch (InvalidArgumentException $e) {
             AuthController::setFlash('error', $e->getMessage());
-            AuthController::go('/wishes/create?period_id=' . $periodId);
+            // Nguyện vọng đã khóa: quay về danh sách thay vì form (form sẽ chuyển hướng lại).
+            AuthController::go(TopicWish::lockReason($studentId, $periodId) !== null
+                ? '/wishes'
+                : '/wishes/create?period_id=' . $periodId);
         } catch (Throwable $e) {
             error_log('TopicWishController save error: ' . $e->getMessage());
             AuthController::setFlash('error', 'Không thể lưu nguyện vọng do lỗi hệ thống. Vui lòng thử lại sau.');

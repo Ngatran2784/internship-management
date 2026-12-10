@@ -1,12 +1,32 @@
 # Chặn duyệt danh mục thư mục
 Options -Indexes
 
+# Lớp bảo vệ dự phòng (không phụ thuộc mod_rewrite):
+# chặn mọi tệp/thư mục bắt đầu bằng dấu chấm (.git, .env, .gitignore, .htaccess...)
+# và các định dạng sao lưu, nhật ký, dữ liệu, tài liệu nội bộ ở thư mục gốc.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+<FilesMatch "\.(md|sql|json|log|cjs|mjs|bak|backup|old|orig|swp|tmp|dist|lock|ini|yml|yaml|sh|bat|ps1|py)$">
+    Require all denied
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Chặn tuyệt đối truy cập HTTP trực tiếp vào các thư mục mã nguồn và cấu hình nhạy cảm
-    RewriteRule ^(app|config|database|tests|docs)/ - [F,L]
-
     # Tự động điều hướng từ thư mục gốc vào thư mục public/
     RewriteRule ^$ public/ [L,R=301]
+
+    # Danh sách trắng: chỉ thư mục public/ được phục vụ qua HTTP.
+    # Mọi đường dẫn khác (.git, tmp, app, config, database, tests, docs,
+    # README.md, script nội bộ, bản sao lưu...) đều bị từ chối.
+    RewriteRule ^(?!public(?:/|$)) - [F,L]
+
+    # Không phục vụ tệp/thư mục ẩn ở bất kỳ cấp nào, kể cả trong public/
+    RewriteRule (?:^|/)\. - [F,L]
+</IfModule>
+
+# Nếu mod_rewrite không được bật thì từ chối toàn bộ thay vì để lộ mã nguồn.
+<IfModule !mod_rewrite.c>
+    Require all denied
 </IfModule>

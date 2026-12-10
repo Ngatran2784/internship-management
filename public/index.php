@@ -155,6 +155,7 @@ $router->get('/topics/history',  [TopicApprovalController::class, 'history']);
 $router->post('/topics/submit',  [TopicApprovalController::class, 'submit']);
 $router->post('/topics/approve', [TopicApprovalController::class, 'approve']);
 $router->post('/topics/reject',  [TopicApprovalController::class, 'reject']);
+$router->post('/topics/supervisor', [TopicApprovalController::class, 'supervisor']);
 
 $router->get('/project-matching', [ProjectMatchingController::class, 'index']);
 $router->post('/project-matching', [ProjectMatchingController::class, 'store']);

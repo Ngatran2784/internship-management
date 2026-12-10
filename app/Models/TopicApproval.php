@@ -89,7 +89,17 @@ class TopicApproval
      *
      * @throws InvalidArgumentException khi dữ liệu sai, đề tài không ở trạng thái pending, hoặc đã có người xử lý
      */
-    public static function review(int $topicId, int $reviewerId, string $decision, ?string $comments = null): void
+    /** Người xét duyệt chính là người đề xuất đề tài (không được tự xét duyệt). */
+    public static function isSelfReview(array $topic, int $userId): bool
+    {
+        return $userId > 0 && (int)($topic['proposer_id'] ?? 0) === $userId;
+    }
+
+    /**
+     * @param int|null $supervisorId GVHD do Trưởng bộ môn chỉ định khi duyệt đề tài thực tập
+     *                               mà người đề xuất không phải giảng viên (bắt buộc trong trường hợp đó).
+     */
+    public static function review(int $topicId, int $reviewerId, string $decision, ?string $comments = null, ?int $supervisorId = null): void
     {
         if (!in_array($decision, [self::DECISION_APPROVED, self::DECISION_REJECTED], true)) {
             throw new InvalidArgumentException('Quyết định xét duyệt không hợp lệ.');
@@ -117,7 +127,19 @@ class TopicApproval
             throw new InvalidArgumentException("Đề tài không ở trạng thái 'Chờ duyệt' (có thể đã được xử lý).");
         }
 
+        // Tách biệt người đề xuất và người xét duyệt: Trưởng bộ môn không tự duyệt/từ chối đề tài của mình.
+        if (self::isSelfReview($topic, $reviewerId)) {
+            throw new InvalidArgumentException('Không thể tự xét duyệt đề tài do chính mình đề xuất. Đề tài cần một Trưởng bộ môn khác xét duyệt.');
+        }
+
         self::assertPeriodNotClosed($topic);
+
+        $supervisors = new TopicSupervisor();
+        $needsSupervisor = $decision === self::DECISION_APPROVED && $supervisors->needsAssignedSupervisor($topic)
+            && $supervisors->current($topicId) === null;
+        if ($needsSupervisor && !$supervisorId) {
+            throw new InvalidArgumentException('Đề tài thực tập do doanh nghiệp đề xuất cần chọn giảng viên hướng dẫn trước khi duyệt.');
+        }
 
         $newStatus = $decision === self::DECISION_APPROVED ? Topic::STATUS_APPROVED : Topic::STATUS_REJECTED;
 
@@ -155,6 +177,11 @@ class TopicApproval
                 'decision'    => $decision,
                 'comments'    => $comments,
             ]);
+
+            if ($decision === self::DECISION_APPROVED && $supervisorId
+                && $supervisors->needsAssignedSupervisor($topic)) {
+                $supervisors->assign($topicId, $supervisorId, $reviewerId);
+            }
 
             if ($ownTransaction) {
                 $pdo->commit();

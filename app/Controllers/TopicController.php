@@ -151,9 +151,24 @@ class TopicController extends Controller
         $canSubmit = TopicApproval::canSubmit($topic, $userId, $userRoles)
             && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED;
         $isReviewer = TopicApproval::canReview($userRoles);
-        $canReview  = $isReviewer
+        $isSelfReview = TopicApproval::isSelfReview($topic, $userId);
+        $canReview  = $isReviewer && !$isSelfReview
             && $topic['status'] === Topic::STATUS_PENDING
             && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED;
+
+        // GVHD của đề tài thực tập: chỉ định riêng hoặc người đề xuất nếu là giảng viên.
+        $supervisorModel = new \App\Models\TopicSupervisor();
+        $supervisorInfo = null;
+        if ($topic['type'] === Topic::TYPE_INTERNSHIP) {
+            $effective = $supervisorModel->effective($topic);
+            $supervisorInfo = [
+                'id' => $effective,
+                'name' => $effective ? (\App\Models\User::findById($effective)['full_name'] ?? null) : null,
+                'needs_assignment' => $supervisorModel->needsAssignedSupervisor($topic),
+                'can_manage' => $isReviewer && in_array($topic['status'], [Topic::STATUS_PENDING, Topic::STATUS_APPROVED], true)
+                    && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED,
+            ];
+        }
 
         $approvals       = TopicApproval::history((int)$topic['id']);
         $latestApproval  = $approvals[0] ?? null;
@@ -176,6 +191,10 @@ class TopicController extends Controller
             'canEdit'         => $canEdit,
             'canSubmit'       => $canSubmit,
             'canReview'       => $canReview,
+            'isSelfReview'    => $isSelfReview,
+            'supervisorInfo'  => $supervisorInfo,
+            'needsSupervisorOnApprove' => $supervisorInfo !== null && $supervisorInfo['needs_assignment'] && $supervisorInfo['id'] === null,
+            'lecturers'       => $isReviewer && $supervisorInfo !== null ? \App\Models\User::all('lecturer', null, 1) : [],
             'isReviewer'      => $isReviewer,
             'approvals'       => $approvals,
             'latestApproval'  => $latestApproval,

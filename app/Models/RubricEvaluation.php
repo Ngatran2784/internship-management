@@ -783,6 +783,9 @@ final class RubricEvaluation
         ];
     }
 
+    /** Cấu hình hiện tại của tỷ lệ điểm tổng kết (chưa có màn hình cấu hình; đổi tỷ lệ cần quyết định nghiệp vụ). */
+    public const FINAL_SCORE_RULE = 'Cấu hình hiện tại: Điểm tổng hợp = 50% điểm GVHD + 50% điểm GVPB, làm tròn đến hai chữ số thập phân.';
+
     /**
      * Điểm tổng kết = 50% tổng phiếu GVHD + 50% tổng phiếu GVPB, làm tròn nửa lên đến hai chữ số thập phân.
      * Dùng chung cho quản lý kết quả, trang sinh viên và báo cáo thống kê.
