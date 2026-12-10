@@ -183,7 +183,10 @@ $router->get('/assignments/my-result',           [TopicAssignmentController::cla
 $router->get('/assignments/result',              [TopicAssignmentController::class, 'myResult']);
 $router->get('/rubrics/supervisor', [RubricEvaluationController::class, 'showSupervisor']);
 $router->post('/rubrics/supervisor', [RubricEvaluationController::class, 'saveSupervisor']);
-
+$router->get('/rubrics/reviewer-dossiers', [RubricEvaluationController::class, 'reviewerDossiers']);
+$router->get('/rubrics/reviewer-dossier', [RubricEvaluationController::class, 'reviewerDossier']);
+$router->get('/rubrics/reviewer', [RubricEvaluationController::class, 'showReviewer']);
+$router->post('/rubrics/reviewer', [RubricEvaluationController::class, 'saveReviewer']);
 // --- Quản lý Mốc tiến độ (Milestones) ---
 $router->get('/milestones',                     [MilestoneController::class, 'index']);
 $router->get('/milestones/detail',              [MilestoneController::class, 'show']);

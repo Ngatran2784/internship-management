@@ -11,6 +11,7 @@ $menu = [
     ['/topics/pending', 'Đề tài chờ duyệt', 'ti-checklist', ['department_head']],
     ['/assignments', 'Phân công đề tài', 'ti-list-check', ['department_head']],
     ['/assignments/my-students', 'Sinh viên được giao', 'ti-school', ['lecturer']],
+    ['/rubrics/reviewer-dossiers', 'Hồ sơ phản biện', 'ti-clipboard-check', ['lecturer']],
     ['/assignments/enterprise-students', 'Sinh viên tại doanh nghiệp', 'ti-building', ['enterprise']],
     ['/wishes', 'Đăng ký nguyện vọng', 'ti-list-numbers', ['student']],
     ['/assignments/my-result', 'Kết quả phân công', 'ti-award', ['student']],

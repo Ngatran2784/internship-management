@@ -294,8 +294,16 @@ class InternshipReportController extends Controller
 
     private function canView(array $record): bool
     {
-        return (AuthController::hasRole('student') && (int)($record['student_id'] ?? 0) === (int)AuthController::id())
-            || $this->canReview($record);
+        $userId = (int)AuthController::id();
+
+        return (
+            AuthController::hasRole('student')
+            && (int)($record['student_id'] ?? 0) === $userId
+        ) || $this->canReview($record) || (
+            AuthController::hasRole('lecturer')
+            && ($record['assignment_status'] ?? null) === 'published'
+            && (int)($record['assignment_reviewer_id'] ?? 0) === $userId
+        );
     }
 
     private function canReview(array $record): bool
