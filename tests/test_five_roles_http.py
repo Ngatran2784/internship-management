@@ -228,12 +228,13 @@ head.expect("unpublish keeps submitted history", "/assignments/unpublish", 302, 
 check("published assignment with history remains visible", sql(f"SELECT status FROM topic_assignments WHERE id={assignment_id}") == "published")
 head.expect("cannot transfer progress to another topic", "/assignments/manual", 422,
             {"period_id": period_id, "topic_id": auto_topic, "student_id": student_id, "lecturer_id": lecturer_id}, json_response=True)
-head.expect("cancel published assignment", "/assignments/cancel", 302,
-            {"assignment_id": assignment_id, "period_id": period_id})
-check("cancellation retains academic records", sql(f"SELECT COUNT(*) FROM internship_reports WHERE assignment_id={assignment_id}") == "1")
-head.expect("automatic matching after cancellation keeps historical row", "/assignments/auto-match", 200,
+head.expect("cannot cancel assignment with logs and reports", "/assignments/cancel", 422,
+            {"assignment_id": assignment_id, "period_id": period_id}, json_response=True)
+check("refused cancellation keeps assignment published", sql(f"SELECT status FROM topic_assignments WHERE id={assignment_id}") == "published")
+check("academic records retained", sql(f"SELECT COUNT(*) FROM internship_reports WHERE assignment_id={assignment_id}") == "1")
+head.expect("automatic matching refused while published results exist", "/assignments/auto-match", 409,
             {"period_id": period_id}, json_response=True)
-check("automatic matching does not restore cancelled assignment", sql(f"SELECT status FROM topic_assignments WHERE id={assignment_id}") == "cancelled")
+check("automatic matching leaves published assignment unchanged", sql(f"SELECT status FROM topic_assignments WHERE id={assignment_id}") == "published")
 
-enterprise.expect("cancelled assignment no longer grants enterprise report access", f"/internship-reports/detail?id={report_id}", 403)
+enterprise.expect("enterprise keeps report access while assignment is active", f"/internship-reports/detail?id={report_id}", 200)
 admin.expect("unknown route", "/missing-http-test", 404)

@@ -8,6 +8,7 @@ require_once __DIR__ . '/EnterpriseAccess.php';
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
+use Throwable;
 
 /**
  * TopicAssignment Model - Quản lý kết quả phân công đề tài và giảng viên hướng dẫn
@@ -59,6 +60,47 @@ class TopicAssignment
         self::METHOD_AUTO   => 'badge bg-blue-lt',
         self::METHOD_MANUAL => 'badge bg-purple-lt',
     ];
+
+    /** Bảng lưu lịch sử thực hiện hoặc đánh giá gắn với một phân công. */
+    private const HISTORY_TABLES = ['internship_logs', 'internship_reports', 'rubric_evaluations', 'position_placements'];
+
+    /** @var array<string,bool> */
+    private static array $tableCache = [];
+
+    public static function tableExists(PDO $pdo, string $table): bool
+    {
+        $key = spl_object_id($pdo) . ':' . $table;
+        if (!array_key_exists($key, self::$tableCache)) {
+            // SHOW TABLES chỉ đọc lược đồ hiện hành, không quét information_schema.
+            self::$tableCache[$key] = (bool)$pdo->query('SHOW TABLES LIKE ' . $pdo->quote($table))->fetchColumn();
+        }
+        return self::$tableCache[$key];
+    }
+
+    /**
+     * Điều kiện SQL đúng khi phân công `$alias` đã có nhật ký, báo cáo, phiếu chấm rubric
+     * hoặc lịch sử tiếp nhận tại doanh nghiệp. Bảng chưa được tạo thì bỏ qua.
+     */
+    public static function historyCondition(PDO $pdo, string $alias): string
+    {
+        if (!preg_match('/^[a-z_][a-z0-9_]*$/i', $alias)) {
+            throw new InvalidArgumentException('Bí danh bảng không hợp lệ.');
+        }
+        $parts = [];
+        foreach (self::HISTORY_TABLES as $table) {
+            if (self::tableExists($pdo, $table)) {
+                $parts[] = "EXISTS (SELECT 1 FROM `$table` h WHERE h.assignment_id = $alias.id)";
+            }
+        }
+        return $parts ? '(' . implode(' OR ', $parts) . ')' : '0';
+    }
+
+    public static function hasHistory(PDO $pdo, int $assignmentId): bool
+    {
+        $stmt = $pdo->prepare('SELECT ' . self::historyCondition($pdo, 'a') . ' FROM topic_assignments a WHERE a.id = ?');
+        $stmt->execute([$assignmentId]);
+        return (bool)$stmt->fetchColumn();
+    }
 
     // =========================================================================
     // CÁC PHƯƠNG THỨC TRUY VẤN (QUERY METHODS - SẴN SÀNG CHO GIAO DIỆN)
@@ -607,14 +649,15 @@ class TopicAssignment
     public static function deleteDraftAutoAssignments(int $periodId): int
     {
         $pdo = Database::getConnection();
+        // Bản nháp đã có lịch sử hoặc đã gán người phản biện được giữ lại như phân công cố định.
+        $reviewer = self::tableExists($pdo, 'assignment_reviewers')
+            ? ' AND NOT EXISTS (SELECT 1 FROM assignment_reviewers rv WHERE rv.assignment_id = a.id)' : '';
         $stmt = $pdo->prepare("
-            DELETE FROM topic_assignments 
-            WHERE period_id = :period_id 
-              AND status = :draft_status 
-              AND assignment_method = :auto_method
-              AND NOT EXISTS (SELECT 1 FROM internship_logs l WHERE l.assignment_id = topic_assignments.id)
-              AND NOT EXISTS (SELECT 1 FROM internship_reports r WHERE r.assignment_id = topic_assignments.id)
-        ");
+            DELETE a FROM topic_assignments a
+            WHERE a.period_id = :period_id
+              AND a.status = :draft_status
+              AND a.assignment_method = :auto_method
+              AND NOT " . self::historyCondition($pdo, 'a') . $reviewer);
         $stmt->execute([
             ':period_id'    => $periodId,
             ':draft_status' => self::STATUS_DRAFT,
@@ -625,8 +668,52 @@ class TopicAssignment
     }
 
     /**
-     * Phân công thủ công một sinh viên vào đề tài
-     * Bảo đảm an toàn đồng thời (Concurrency-safe) bằng Transaction và Khóa dòng InnoDB (Pessimistic Row-Locking)
+     * Chỉ tiêu tiếp nhận của vị trí doanh nghiệp gắn với đề tài trong đợt.
+     * Trả về [topic_id => ['capacity'=>int,'usable'=>bool,'reason'=>?string,'enterprise_id'=>int]].
+     * Vị trí đã đóng, ngừng hoạt động hoặc doanh nghiệp ngừng hợp tác thì không nhận thêm sinh viên.
+     */
+    public static function positionLimits(PDO $pdo, int $periodId, bool $lock = false): array
+    {
+        if (!self::tableExists($pdo, 'internship_positions') || !self::tableExists($pdo, 'enterprises')) {
+            return [];
+        }
+        $stmt = $pdo->prepare('SELECT p.topic_id, p.capacity, p.status, p.enterprise_id, e.status AS enterprise_status
+            FROM internship_positions p JOIN enterprises e ON e.id = p.enterprise_id
+            WHERE p.period_id = ? AND p.topic_id IS NOT NULL' . ($lock ? ' FOR UPDATE' : ''));
+        $stmt->execute([$periodId]);
+        $limits = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $reason = null;
+            if ($row['enterprise_status'] !== 'active') {
+                $reason = 'Doanh nghiệp đã ngừng hợp tác';
+            } elseif (!in_array($row['status'], ['draft', 'open'], true)) {
+                $reason = 'Vị trí thực tập đã ngừng tiếp nhận';
+            }
+            $limits[(int)$row['topic_id']] = ['capacity' => (int)$row['capacity'], 'usable' => $reason === null,
+                'reason' => $reason, 'enterprise_id' => (int)$row['enterprise_id']];
+        }
+        return $limits;
+    }
+
+    /**
+     * Chỉ tiêu giảng viên đã cấu hình cho đợt (bảng project_supervisor_quotas), nếu có.
+     * @return array<int,int>|null null khi đợt chưa cấu hình chỉ tiêu nào
+     */
+    public static function configuredLecturerQuotas(PDO $pdo, int $periodId): ?array
+    {
+        if (!self::tableExists($pdo, 'project_supervisor_quotas')) {
+            return null;
+        }
+        $stmt = $pdo->prepare('SELECT lecturer_id, slots FROM project_supervisor_quotas WHERE period_id = ?');
+        $stmt->execute([$periodId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $rows ? array_map('intval', $rows) : null;
+    }
+
+    /**
+     * Phân công thủ công một sinh viên vào đề tài (đợt thực tập).
+     * Khóa đợt, đề tài, giảng viên và bản ghi hiện có trong cùng transaction rồi mới kiểm tra chỉ tiêu.
+     * Không ghi đè phân công đã công bố hoặc đã có lịch sử thực hiện, đánh giá.
      */
     public static function assignManual(
         int $periodId,
@@ -644,8 +731,21 @@ class TopicAssignment
         }
 
         try {
-            // 1. KHÓA DÒNG ĐỀ TÀI ĐỘC QUYỀN (SELECT ... FOR UPDATE)
-            // Khóa dòng cha của đề tài để serialize tuần tự mọi thao tác phân công vào đề tài này
+            // 0. Khóa đợt để tuần tự hóa với phân công tự động, công bố và rút công bố.
+            $stmtPeriod = $pdo->prepare('SELECT id, type, status FROM internship_periods WHERE id = ? FOR UPDATE');
+            $stmtPeriod->execute([$periodId]);
+            $period = $stmtPeriod->fetch(PDO::FETCH_ASSOC);
+            if (!$period) {
+                throw new InvalidArgumentException('Đợt thực tập không tồn tại.');
+            }
+            if ($period['type'] === 'graduation_project') {
+                throw new InvalidArgumentException('Đợt đồ án dùng quy trình phân công đồ án.');
+            }
+            if ($period['status'] === 'closed') {
+                throw new InvalidArgumentException('Đợt đã đóng, không thể thay đổi phân công.');
+            }
+
+            // 1. Khóa đề tài.
             $stmtTopic = $pdo->prepare("
                 SELECT id, period_id, status, max_students 
                 FROM topics 
@@ -665,12 +765,17 @@ class TopicAssignment
                 throw new InvalidArgumentException("Chỉ được phân công vào đề tài đã được phê duyệt.");
             }
 
-            // 2. KHÓA DÒNG GIẢNG VIÊN ĐỘC QUYỀN (SELECT ... FOR UPDATE)
+            // 2. Khóa giảng viên.
             $stmtLecturer = $pdo->prepare("SELECT id FROM users WHERE id = :id FOR UPDATE");
             $stmtLecturer->execute([':id' => $lecturerId]);
 
-            // 3. KIỂM TRA LẠI CHỈ TIÊU BÊN TRONG TRANSACTION SAU KHI ĐÃ CÓ KHÓA DÒNG
-            // Đếm số lượng sinh viên đã gán cho đề tài (loại trừ chính SV nếu đang cập nhật)
+            // 3. Khóa bản ghi hiện có của sinh viên trước khi kiểm tra.
+            $current = $pdo->prepare('SELECT id, topic_id, lecturer_id, status FROM topic_assignments
+                WHERE period_id = ? AND student_id = ? FOR UPDATE');
+            $current->execute([$periodId, $studentId]);
+            $previous = $current->fetch(PDO::FETCH_ASSOC);
+
+            // 4. Kiểm tra chỉ tiêu đề tài (kể cả chỉ tiêu vị trí doanh nghiệp gắn với đề tài).
             $stmtCountTopic = $pdo->prepare("
                 SELECT COUNT(*) 
                 FROM topic_assignments 
@@ -686,11 +791,23 @@ class TopicAssignment
             ]);
             $currentTopicCount = (int)$stmtCountTopic->fetchColumn();
 
-            if ($currentTopicCount >= (int)$topic['max_students']) {
-                throw new RuntimeException("Đề tài đã đủ chỉ tiêu sinh viên ({$currentTopicCount}/{$topic['max_students']}).");
+            $topicLimit = (int)$topic['max_students'];
+            $position = self::positionLimits($pdo, $periodId, true)[$topicId] ?? null;
+            if ($position !== null) {
+                if (!$position['usable']) {
+                    throw new InvalidArgumentException($position['reason'] . '. Không thể phân công vào đề tài này.');
+                }
+                $topicLimit = min($topicLimit, $position['capacity']);
+            }
+            if ($currentTopicCount >= $topicLimit) {
+                throw new RuntimeException("Đề tài đã đủ chỉ tiêu sinh viên ({$currentTopicCount}/{$topicLimit}).");
             }
 
-            // Đếm số lượng sinh viên đã gán cho giảng viên trong đợt
+            // 5. Kiểm tra chỉ tiêu giảng viên: ưu tiên chỉ tiêu đã cấu hình cho đợt.
+            $configured = self::configuredLecturerQuotas($pdo, $periodId);
+            if ($configured !== null) {
+                $maxStudentsPerLecturer = $configured[$lecturerId] ?? 0;
+            }
             $stmtCountLecturer = $pdo->prepare("
                 SELECT COUNT(*) 
                 FROM topic_assignments 
@@ -710,15 +827,15 @@ class TopicAssignment
                 throw new RuntimeException("Giảng viên hướng dẫn đã đạt giới hạn chỉ tiêu ({$currentLecturerCount}/{$maxStudentsPerLecturer}).");
             }
 
-            $current = $pdo->prepare('SELECT id, topic_id, lecturer_id, status FROM topic_assignments
-                WHERE period_id = ? AND student_id = ? FOR UPDATE');
-            $current->execute([$periodId, $studentId]);
-            $previous = $current->fetch();
-            if ($previous && self::hasProgress($pdo, (int)$previous['id'])) {
-                throw new InvalidArgumentException('Phân công đã có nhật ký hoặc báo cáo. Giữ nguyên phân công để bảo toàn lịch sử.');
+            // 6. Bảo vệ kết quả đã công bố và dữ liệu lịch sử.
+            if ($previous && self::hasHistory($pdo, (int)$previous['id'])) {
+                throw new InvalidArgumentException('Phân công đã có nhật ký, báo cáo, phiếu chấm hoặc lịch sử tiếp nhận. Giữ nguyên phân công để bảo toàn lịch sử.');
+            }
+            if ($previous && $previous['status'] === self::STATUS_PUBLISHED) {
+                throw new InvalidArgumentException('Phân công của sinh viên đã được công bố. Hãy rút lại công bố của đợt trước khi điều chỉnh; thao tác rút lại được ghi nhật ký.');
             }
 
-            // 4. THỰC THI GHI CSDL (Bảo đảm UNIQUE period_id, student_id)
+            // 7. Ghi CSDL (UNIQUE period_id, student_id).
             $sql = "
                 INSERT INTO topic_assignments 
                     (period_id, student_id, topic_id, lecturer_id, matched_wish_priority, assignment_method, status, assigned_by, notes, assigned_at)
@@ -747,9 +864,10 @@ class TopicAssignment
                 ':notes'       => $notes ?: 'Phân công thủ công bởi cán bộ quản lý',
             ]);
 
-            $lastId = (int)$pdo->lastInsertId();
+            $lastId = $previous ? (int)$previous['id'] : (int)$pdo->lastInsertId();
             if ($previous && ($previous['status'] === self::STATUS_CANCELLED
-                || (int)$previous['topic_id'] !== $topicId || (int)$previous['lecturer_id'] !== $lecturerId)) {
+                || (int)$previous['topic_id'] !== $topicId || (int)$previous['lecturer_id'] !== $lecturerId)
+                && self::tableExists($pdo, 'assignment_reviewers')) {
                 $pdo->prepare('DELETE FROM assignment_reviewers WHERE assignment_id = ?')->execute([(int)$previous['id']]);
             }
 
@@ -770,29 +888,55 @@ class TopicAssignment
     }
 
     /**
-     * Hủy kết quả phân công của một sinh viên
+     * Hủy kết quả phân công của một sinh viên.
+     * Không hủy phân công đã có nhật ký, báo cáo, phiếu chấm hoặc lịch sử tiếp nhận.
+     * Trả về false nếu bản ghi không thuộc đợt, đã hủy hoặc không được phép hủy.
      */
     public static function cancelAssignment(int $assignmentId, ?string $reason = null, ?int $periodId = null): bool
     {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare("
-            UPDATE topic_assignments 
-            SET status = :cancelled_status, 
-                notes = CONCAT(COALESCE(notes, ''), ' [Hủy: ', :reason, ']'),
-                updated_at = NOW()
-            WHERE id = :id AND status <> :already_cancelled
-              AND (:ignore_period = 1 OR period_id = :period_id)
-        ");
-
-        $stmt->execute([
-            ':cancelled_status' => self::STATUS_CANCELLED,
-            ':reason'           => $reason ?: 'Hủy bởi người quản lý',
-            ':id'               => $assignmentId,
-            ':already_cancelled' => self::STATUS_CANCELLED,
-            ':ignore_period'     => $periodId === null ? 1 : 0,
-            ':period_id'         => $periodId,
-        ]);
-        return $stmt->rowCount() === 1;
+        $manageTransaction = !$pdo->inTransaction();
+        if ($manageTransaction) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $find = $pdo->prepare('SELECT period_id, status FROM topic_assignments WHERE id = ? FOR UPDATE');
+            $find->execute([$assignmentId]);
+            $row = $find->fetch(PDO::FETCH_ASSOC);
+            if (!$row || $row['status'] === self::STATUS_CANCELLED
+                || ($periodId !== null && (int)$row['period_id'] !== $periodId)) {
+                if ($manageTransaction) {
+                    $pdo->rollBack();
+                }
+                return false;
+            }
+            if (self::hasHistory($pdo, $assignmentId)) {
+                throw new InvalidArgumentException('Phân công đã có nhật ký, báo cáo, phiếu chấm hoặc lịch sử tiếp nhận nên không thể hủy.');
+            }
+            $stmt = $pdo->prepare("
+                UPDATE topic_assignments 
+                SET status = :cancelled_status, 
+                    notes = LEFT(CONCAT(COALESCE(notes, ''), ' [Hủy: ', :reason, ']'), 255),
+                    updated_at = NOW()
+                WHERE id = :id AND status <> :already_cancelled
+            ");
+            $stmt->execute([
+                ':cancelled_status'  => self::STATUS_CANCELLED,
+                ':reason'            => $reason ?: 'Hủy bởi người quản lý',
+                ':id'                => $assignmentId,
+                ':already_cancelled' => self::STATUS_CANCELLED,
+            ]);
+            $done = $stmt->rowCount() === 1;
+            if ($manageTransaction) {
+                $pdo->commit();
+            }
+            return $done;
+        } catch (Throwable $e) {
+            if ($manageTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -800,7 +944,11 @@ class TopicAssignment
      */
     public static function publishPeriodAssignments(int $periodId, ?int $confirmedBy = null): int
     {
-        $pdo = Database::getConnection();
+        return self::withPeriodLock($periodId, static fn(PDO $pdo): int => self::publishLocked($pdo, $periodId, $confirmedBy));
+    }
+
+    private static function publishLocked(PDO $pdo, int $periodId, ?int $confirmedBy): int
+    {
         $stmt = $pdo->prepare("
             UPDATE topic_assignments 
             SET status = :pub_status,
@@ -821,20 +969,23 @@ class TopicAssignment
     }
 
     /**
-     * Rút lại công bố kết quả phân công về trạng thái dự thảo
+     * Rút lại công bố kết quả phân công về trạng thái dự thảo (quy trình điều chỉnh có kiểm soát).
+     * Phân công đã có nhật ký, báo cáo, phiếu chấm hoặc lịch sử tiếp nhận vẫn giữ trạng thái đã công bố.
      */
     public static function unpublishPeriodAssignments(int $periodId): int
     {
-        $pdo = Database::getConnection();
+        return self::withPeriodLock($periodId, static fn(PDO $pdo): int => self::unpublishLocked($pdo, $periodId));
+    }
+
+    private static function unpublishLocked(PDO $pdo, int $periodId): int
+    {
         $stmt = $pdo->prepare("
-            UPDATE topic_assignments 
-            SET status = :draft_status,
-                updated_at = NOW()
-            WHERE period_id = :period_id 
-              AND status = :pub_status
-              AND NOT EXISTS (SELECT 1 FROM internship_logs l WHERE l.assignment_id = topic_assignments.id)
-              AND NOT EXISTS (SELECT 1 FROM internship_reports r WHERE r.assignment_id = topic_assignments.id)
-        ");
+            UPDATE topic_assignments a
+            SET a.status = :draft_status,
+                a.updated_at = NOW()
+            WHERE a.period_id = :period_id 
+              AND a.status = :pub_status
+              AND NOT " . self::historyCondition($pdo, 'a'));
 
         $stmt->execute([
             ':draft_status' => self::STATUS_DRAFT,
@@ -845,11 +996,26 @@ class TopicAssignment
         return $stmt->rowCount();
     }
 
-    private static function hasProgress(PDO $pdo, int $assignmentId): bool
+    /** Chạy thao tác ghi cấp đợt sau khi khóa dòng đợt (tuần tự hóa với phân công tự động và thủ công). */
+    private static function withPeriodLock(int $periodId, callable $operation): mixed
     {
-        $stmt = $pdo->prepare('SELECT EXISTS (SELECT 1 FROM internship_logs WHERE assignment_id = ?)
-            OR EXISTS (SELECT 1 FROM internship_reports WHERE assignment_id = ?)');
-        $stmt->execute([$assignmentId, $assignmentId]);
-        return (bool)$stmt->fetchColumn();
+        $pdo = Database::getConnection();
+        $manage = !$pdo->inTransaction();
+        if ($manage) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $pdo->prepare('SELECT id FROM internship_periods WHERE id = ? FOR UPDATE')->execute([$periodId]);
+            $result = $operation($pdo);
+            if ($manage) {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (Throwable $e) {
+            if ($manage && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 }

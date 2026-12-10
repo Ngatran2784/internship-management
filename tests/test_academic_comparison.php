@@ -4,12 +4,13 @@ declare(strict_types=1);
 use App\Core\Database;
 use App\Services\MinCostMaxFlow;
 use App\Services\ProjectMatchingService;
-use App\Services\TopicMatchingService;
+use Tests\Support\LegacyGreedyMatching;
 
 if (PHP_SAPI !== 'cli' || !preg_match('/^internship_roles_[a-z0-9_]+$/D', getenv('INTERNSHIP_TEST_DB') ?: '')) {
     exit(1);
 }
 require dirname(__DIR__) . '/public/index.php';
+require_once __DIR__ . '/support/LegacyGreedyMatching.php';
 $pdo=Database::getConnection();
 $service=new ProjectMatchingService($pdo);
 $solver=new MinCostMaxFlow();
@@ -64,7 +65,7 @@ printf("Đối chứng đổi đánh giá của hai sinh viên trong bộ nhớ:
 
 $input=ProjectMatchingService::inputs($service->snapshot($comparison));
 $new=$solver->solve($input['topicRemaining'],$input['supervisors'],$input['options']);
-$old=(new TopicMatchingService($pdo))->matchPeriod($comparison,['max_per_lecturer'=>2,'dry_run'=>true]);
+$old=(new LegacyGreedyMatching($pdo))->matchPeriod($comparison,['max_per_lecturer'=>2,'dry_run'=>true]);
 assertAcademic(count($input['eligible'])===36 && count($new)===36 && $old['total_assigned']===35,'So sánh thực tế: thuật toán cũ 35/36, Min-Cost Max-Flow 36/36');
 foreach($input['eligible'] as $student) {
     $code=$input['users']['student'][$student]['username'];
