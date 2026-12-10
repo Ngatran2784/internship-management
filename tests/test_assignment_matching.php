@@ -411,6 +411,18 @@ try {
     $pdo->exec("INSERT INTO topics (code, name, type, period_id, proposer_id, max_students, status) VALUES ('DT-CONCURRENCY', 'Đề tài Concurrency', 'internship', {$testPeriodId}, {$lecturer1Id}, 1, 'approved')");
     $concurrencyTopicId = (int)$pdo->lastInsertId();
 
+    // Phân công đã công bố không bị ghi đè bằng phân công thủ công
+    $refusedPublished = false;
+    try {
+        TopicAssignment::assignManual($testPeriodId, $studentIds['SV-TEST-01'], $concurrencyTopicId, $lecturer1Id, $lecturer1Id, 'Thử ghi đè kết quả đã công bố');
+    } catch (InvalidArgumentException $e) {
+        $refusedPublished = str_contains($e->getMessage(), 'đã được công bố');
+    }
+    t("An toàn CSDL: Phân công thủ công không ghi đè phân công đã công bố", $refusedPublished);
+
+    // Rút lại công bố (không có lịch sử) để tiếp tục kiểm thử điều chỉnh có kiểm soát
+    t("Rút lại công bố đưa kết quả về bản nháp khi chưa có lịch sử", TopicAssignment::unpublishPeriodAssignments($testPeriodId) > 0);
+
     // Sinh viên 1 được phân công thành công vào đề tài này
     $assignConcur1 = TopicAssignment::assignManual($testPeriodId, $studentIds['SV-TEST-01'], $concurrencyTopicId, $lecturer1Id, $lecturer1Id, 'SV1 nhận chỉ tiêu');
     t("Đồng thời: SV1 nhận chỉ tiêu duy nhất thành công", $assignConcur1 > 0);

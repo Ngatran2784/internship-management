@@ -73,7 +73,11 @@ final class ProjectMatchingController extends Controller
                 $service->write('INSERT INTO project_profiles (user_id,kind,fields) VALUES (?,?,?)
                     ON DUPLICATE KEY UPDATE fields=VALUES(fields)', [$actor, $role, $this->json($fields)]);
             } elseif ($role === 'department_head' && $action === 'preview') {
-                $service->run($period, $actor);
+                $release = ($_POST['release_manual'] ?? '') === '1';
+                if ($release && ($_POST['confirm_release'] ?? '') !== '1') {
+                    throw new InvalidArgumentException('Cần xác nhận rõ việc đưa bản nháp thủ công chưa khóa vào tái tối ưu.');
+                }
+                $service->run($period, $actor, $release);
             } elseif ($role === 'department_head' && in_array($action, ['approve','publish'], true)) {
                 $service->transition($period, $this->integer('run_id'), $action, $actor);
             } else {
@@ -121,7 +125,7 @@ final class ProjectMatchingController extends Controller
 
     private function saveChoices(ProjectMatchingService $service, array $s, array $input, int $actor, int $period): void
     {
-        if (!in_array($actor, $input['eligible'], true) || isset($input['fixed'][$actor])
+        if (!in_array($actor, $input['eligible'], true) || isset($input['protected'][$actor])
             || !TopicWish::isPeriodOpenForRegistration($period)) {
             throw new InvalidArgumentException('Bạn chưa đủ điều kiện đăng ký hoặc đợt không còn mở đăng ký.');
         }
@@ -247,7 +251,13 @@ final class ProjectMatchingController extends Controller
         if ($action === 'manual') {
             $topic = $this->integer('topic_id');
             $row = $input['details'][$student][$topic] ?? null;
-            if (!$row || isset($input['fixed'][$student]) || ($input['topicRemaining'][$topic] ?? 0) <= 0
+            if (isset($input['fixed'][$student]) && !isset($input['protected'][$student])) {
+                // Điều chỉnh lại bản nháp thủ công của chính sinh viên: trả lại suất đang giữ trước khi kiểm tra.
+                $own = $input['fixed'][$student];
+                $input['topicRemaining'][(int)$own['topic_id']] = ($input['topicRemaining'][(int)$own['topic_id']] ?? 0) + 1;
+                $input['remaining'][(int)$own['lecturer_id']] = ($input['remaining'][(int)$own['lecturer_id']] ?? 0) + 1;
+            }
+            if (!$row || isset($input['protected'][$student]) || ($input['topicRemaining'][$topic] ?? 0) <= 0
                 || ($input['remaining'][$row['lecturer_id']] ?? 0) <= 0) {
                 throw new InvalidArgumentException('Cặp đề tài không hợp lệ, đã khóa hoặc hết chỉ tiêu.');
             }
@@ -278,7 +288,7 @@ final class ProjectMatchingController extends Controller
                     $service->write('INSERT INTO project_assignment_locks VALUES (?) ON DUPLICATE KEY UPDATE assignment_id=VALUES(assignment_id)', [(int)$row['id']]);
                 } elseif ($action === 'unlock') {
                     $service->write('DELETE FROM project_assignment_locks WHERE assignment_id=?', [(int)$row['id']]);
-                } elseif (!isset($input['fixed'][$student])) {
+                } elseif (!isset($input['protected'][$student])) {
                     $service->write("UPDATE topic_assignments SET status='cancelled' WHERE id=?", [(int)$row['id']]);
                 } else {
                     throw new InvalidArgumentException('Phân công có khóa hoặc lịch sử cần giữ.');

@@ -77,7 +77,7 @@
                         <input type="hidden" name="student_id" value="<?= (int)$row['student_id'] ?>">
                         <?php if ($row['locked']): ?>
                             <button class="btn btn-sm btn-outline-secondary" name="action" value="unlock">Mở khóa</button>
-                        <?php elseif (!isset($input['fixed'][(int)$row['student_id']])): ?>
+                        <?php elseif (!isset($input['protected'][(int)$row['student_id']])): ?>
                             <button class="btn btn-sm btn-outline-primary" name="action" value="lock">Khóa</button>
                             <button class="btn btn-sm btn-outline-danger" name="action" value="cancel">Hủy bản nháp</button>
                         <?php endif ?>
@@ -102,7 +102,14 @@
 <div class="card card-body mb-3">
     <h2 class="h3">Phương án Min-Cost Max-Flow</h2>
     <div class="d-flex gap-2">
-        <form method="post" action="<?= $escape($url) ?>"><?php $hidden('preview') ?><button class="btn btn-primary">Chạy mô phỏng</button></form>
+        <form method="post" action="<?= $escape($url) ?>"><?php $hidden('preview') ?>
+            <?php if ($input['manual']): ?>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="release_manual" value="1" id="release-manual">
+                    <label class="form-check-label" for="release-manual">Đưa <?= count($input['manual']) ?> bản nháp thủ công chưa khóa vào tái tối ưu</label></div>
+                <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="confirm_release" value="1" id="confirm-release">
+                    <label class="form-check-label" for="confirm-release">Tôi xác nhận các bản nháp này có thể bị thay đổi sau khi duyệt</label></div>
+            <?php endif ?>
+            <button class="btn btn-primary">Chạy mô phỏng</button></form>
         <?php if ($run && $run['state'] !== 'published'): ?>
             <form method="post" action="<?= $escape($url) ?>">
                 <?php $hidden($run['state'] === 'preview' ? 'approve' : 'publish') ?>
@@ -113,6 +120,18 @@
     </div>
     <?php if ($run): $result=json_decode($run['result'],true,512,JSON_THROW_ON_ERROR); ?>
         <p class="mt-3">Phiên bản <?= (int)$run['id'] ?> · <?= ['preview'=>'Mô phỏng','approved'=>'Đã duyệt','published'=>'Đã công bố'][$run['state']] ?></p>
+        <?php if (!empty($result['release_manual'])): ?><p class="text-warning">Bản chạy này đưa bản nháp thủ công chưa khóa vào tái tối ưu.</p><?php endif ?>
+        <?php if (!empty($result['changes']) && $run['state'] === 'preview'): ?>
+            <h3 class="h4">Thay đổi so với phân công hiện có (<?= count($result['changes']) ?>)</h3>
+            <div class="table-responsive"><table class="table table-sm">
+            <thead><tr><th>Sinh viên</th><th>Hiện tại</th><th>Sau khi duyệt</th></tr></thead><tbody>
+            <?php foreach ($result['changes'] as $student=>$change): ?>
+                <tr><td><?= $escape($name('student',(int)$student)) ?></td>
+                    <td><?= $change['before'] ? $escape($topicName((int)$change['before']['topic_id']) . ($change['before']['method'] === 'manual' ? ' (thủ công)' : '')) : 'Chưa có' ?></td>
+                    <td><?= $change['after'] ? $escape($topicName((int)$change['after']['topic_id'])) : 'Hủy bản nháp' ?></td></tr>
+            <?php endforeach ?>
+            </tbody></table></div>
+        <?php endif ?>
         <p>NV1: <?= (int)$result['stats'][1] ?> · NV2: <?= (int)$result['stats'][2] ?> · NV3: <?= (int)$result['stats'][3] ?> · Dự phòng: <?= (int)$result['stats'][0] ?></p>
         <div class="table-responsive"><table class="table">
         <thead><tr><th>Sinh viên</th><th>Đề tài</th><th>Giảng viên</th><th>Lựa chọn</th></tr></thead><tbody>
@@ -121,10 +140,48 @@
                 <td><?= $escape($name('lecturer',(int)$row['lecturer_id'])) ?></td><td><?= $row['priority'] ? 'NV' . (int)$row['priority'] : 'Dự phòng' ?></td></tr>
         <?php endforeach ?>
         </tbody></table></div>
+        <?php if (!empty($result['compare'])): $cmp = $result['compare']; ?>
+            <p>So với phiên bản <?= (int)$cmp['previous_run'] ?>: <?= (int)$cmp['before'] ?> → <?= (int)$cmp['after'] ?> sinh viên
+                (thêm <?= count($cmp['added']) ?>, bớt <?= count($cmp['removed']) ?>, đổi đề tài <?= count($cmp['moved']) ?>).
+                <?php if ($cmp['added']): ?>Thêm: <?= $escape(implode(', ', array_map(static fn($st) => $name('student', (int)$st), $cmp['added']))) ?>.<?php endif ?></p>
+        <?php endif ?>
         <?php if ($result['missing']): ?>
-            <h3 class="h4">Cần bố trí trong đợt (<?= count($result['missing']) ?>)</h3>
-            <ul><?php foreach ($result['missing'] as $student=>$why): ?><li><?= $escape($name('student',(int)$student) . ' — ' . $why) ?></li><?php endforeach ?></ul>
-            <p>Rà soát điều kiện và xác nhận lựa chọn dự phòng. Bổ sung đề tài hoặc chỉ tiêu được phê duyệt khi thiếu suất.</p>
+            <h3 class="h4">Sinh viên cần hỗ trợ trong đợt (<?= count($result['missing']) ?>)</h3>
+            <div class="table-responsive"><table class="table table-sm">
+            <thead><tr><th>Sinh viên</th><th>Nguyên nhân chính</th><th>Nguyên nhân liên quan</th><th>Đề tài còn suất phù hợp (đề xuất)</th></tr></thead><tbody>
+            <?php foreach ($result['missing'] as $student=>$why): $diag = $result['diagnosis'][$student] ?? null; ?>
+                <tr><td><?= $escape($name('student',(int)$student)) ?></td>
+                    <td><?= $escape($diag['primary']['label'] ?? $why) ?></td>
+                    <td><?= $escape(implode('; ', array_column($diag['related'] ?? [], 'label'))) ?></td>
+                    <td><?php foreach ($result['suggestions'][$student] ?? [] as $hint): ?>
+                        <div><?= $escape($topicName((int)$hint['topic_id']) . ' · ' . $name('lecturer', (int)$hint['lecturer_id']) . ' · phù hợp ' . (int)$hint['score'] . '%') ?>
+                            <?php if ($hint['why']): ?><small class="text-secondary">(<?= $escape(implode('; ', $hint['why'])) ?>)</small><?php endif ?></div>
+                    <?php endforeach ?></td></tr>
+            <?php endforeach ?>
+            </tbody></table></div>
+            <p class="text-secondary">Đề xuất chỉ để tham khảo: sinh viên cần đăng ký bổ sung hoặc chọn dự phòng, giảng viên xác nhận theo quy trình. Hệ thống không tự phân công vào đề tài hoặc giảng viên đã từ chối sinh viên.</p>
+        <?php endif ?>
+        <?php if (!empty($result['bottleneck'])): $bn = $result['bottleneck']; ?>
+            <h3 class="h4">Điểm nghẽn chỉ tiêu</h3>
+            <p><strong>Số liệu chính xác (thuật toán):</strong> <?= (int)$bn['exact']['students_with_valid_choice'] ?> sinh viên có lựa chọn hợp lệ,
+                tối đa xếp được <?= (int)$bn['exact']['max_assignable'] ?>, thiếu <?= (int)$bn['exact']['deficit'] ?>;
+                còn <?= (int)$bn['exact']['free_seats_total'] ?> suất trống dùng được.</p>
+            <?php foreach ($bn['proposals']['groups'] ?? [] as $group): ?>
+                <p>Nhóm tranh chấp: <?= (int)$group['students'] ?> sinh viên, cần thêm tối thiểu <?= (int)$group['deficit'] ?> suất trên
+                    <?= $escape(implode(', ', array_merge($group['full_topics'], array_map(static fn($l) => 'GV ' . $l, $group['full_lecturers'])))) ?>.</p>
+                <ul><?php foreach ($group['seats'] as $seat): ?>
+                    <li><?= $escape($seat['topic'] . ' (' . $seat['lecturer'] . '): ' . $seat['waiting'] . ' sinh viên đang chờ'
+                        . ($seat['topic_full'] ? ', đề tài hết suất' : '') . ($seat['lecturer_full'] ? ', giảng viên hết chỉ tiêu' : '')) ?></li>
+                <?php endforeach ?></ul>
+            <?php endforeach ?>
+            <?php if (!empty($bn['proposals']['spare_lecturers'])): ?>
+                <p><strong>Đề xuất cần trưởng bộ môn xem xét:</strong> giảng viên còn khả năng nhận thêm:
+                    <?= $escape(implode(', ', array_map(static fn($s) => $s['lecturer'] . ' (' . $s['free'] . ')', array_slice($bn['proposals']['spare_lecturers'], 0, 8)))) ?>.</p>
+            <?php endif ?>
+            <?php if (!empty($bn['proposals']['few_choice_students'])): ?>
+                <p>Sinh viên có quá ít lựa chọn, nên đổi hoặc bổ sung nguyện vọng:
+                    <?= $escape(implode(', ', array_map(static fn($st) => $name('student', (int)$st), $bn['proposals']['few_choice_students']))) ?>.</p>
+            <?php endif ?>
         <?php endif ?>
     <?php endif ?>
 </div>
