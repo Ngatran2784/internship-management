@@ -1,6 +1,6 @@
 <?php
 /**
- * S6-06 C: Giao diện quản lý kết quả đánh giá (GVHD, GVPB, điểm tổng hợp, khóa & công bố).
+ * Giao diện quản lý kết quả đánh giá (GVHD, GVPB, điểm tổng hợp, khóa & công bố).
  *
  * Nguyên tắc:
  * - Điểm chưa có (null / '') hiển thị dấu "—"; điểm 0 hiển thị đúng "0.00" (hoặc giá trị Backend).

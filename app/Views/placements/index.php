@@ -1,6 +1,6 @@
 <?php
 /**
- * S7-04 C: Giao diện Tiếp nhận sinh viên thực tập vào vị trí doanh nghiệp.
+ * Giao diện Tiếp nhận sinh viên thực tập vào vị trí doanh nghiệp.
  * Khớp contract App\Models\PositionPlacement (place, end, move, history, assignableForPosition).
  */
 
@@ -143,7 +143,7 @@ $posOpenForPlace = $selectedPosition
                         </div>
                     <?php elseif (!$canPlace || $placeAction === null): ?>
                         <div class="alert alert-info mb-0" role="status">
-                            Bạn không có quyền thực hiện tiếp nhận hoặc route tiếp nhận đang chờ Backend tích hợp.
+                            Bạn không có quyền tiếp nhận sinh viên vào vị trí này.
                         </div>
                     <?php elseif ($assignableStudents === []): ?>
                         <div class="alert alert-info mb-0" role="status">

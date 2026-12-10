@@ -173,7 +173,7 @@ Nguồn chuẩn là hằng `StatisticsService::DEFINITIONS` (cũng được ghi 
 | `topics` | Đề tài theo đợt | `topics_total`, `approved`, `pending`, `draft`, `rejected`, `approved_capacity` (tổng `max_students` đề tài đã duyệt), `assigned` (phân công chưa hủy trên đề tài đã duyệt), `remaining` (không âm) |
 | `positions` | Vị trí theo đợt × doanh nghiệp | `positions_total`, `open`, `closed`, `draft_inactive`, `capacity` (open + closed), `occupied` (active + completed, kể cả vị trí đã ngừng), `active_students`, `remaining_open` |
 | `submissions` | Lượt nộp = phân công `published` × mốc không `cancelled` | `required`, `submitted` (báo cáo khác `draft` có phiên bản nộp), `on_time` (MIN(`is_late`) = 0), `late`, `missing_overdue`, `missing_not_due`, `approved`. Phiên bản nộp được gộp theo `report_id` trước khi JOIN nên không đếm trùng |
-| `results` | Phân công `published` | `supervisor_score`, `reviewer_score` chỉ hiện khi phiếu `published`; `*_status` = Chưa chấm / Chưa công bố / Đã công bố. Mỗi phân công có tối đa một phiếu mỗi loại nên JOIN không nhân dòng |
+| `results` | Phân công `published` | `supervisor_score`, `reviewer_score` chỉ hiện khi phiếu `published`; `*_status` = Chưa chấm / Chưa công bố / Đã công bố; `final_score` = 50% GVHD + 50% GVPB (làm tròn nửa lên, hai chữ số), chỉ có khi cả hai phiếu `published`. Mỗi phân công có tối đa một phiếu mỗi loại nên JOIN không nhân dòng |
 
 ### Quy tắc xuất Excel
 
@@ -194,7 +194,7 @@ Nguồn chuẩn là hằng `StatisticsService::DEFINITIONS` (cũng được ghi 
 ## 6. Phụ thuộc còn chờ
 
 - Báo cáo `results` cần luồng chấm phản biện và khóa/công bố phiếu (`rubric_evaluations.status = published`). Trước khi có, báo cáo hiển thị "Chưa công bố" và có ghi chú tương ứng.
-- Điểm tổng kết chưa tính vì công thức kết hợp phiếu hướng dẫn và phản biện chưa được chốt.
+- Điểm tổng kết dùng chung `RubricEvaluation::finalScore()` (50/50) với trang quản lý kết quả và trang sinh viên.
 - Phạm vi doanh nghiệp giữ quy tắc `topics.proposer_id` song song với tiếp nhận vị trí (mục 4). Chưa có bước chuyển dữ liệu tự động từ tài khoản doanh nghiệp cũ sang `enterprises`.
 
 ## 7. Kiểm thử

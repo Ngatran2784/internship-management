@@ -1,10 +1,21 @@
 <?php
-// Run from project root: php test_s6_03.php
-require_once __DIR__.'/app/Models/RubricEvaluation.php';
-require_once __DIR__.'/app/Models/InternshipReport.php';
+/**
+ * Hồ sơ phản biện và phiếu chấm GVPB ở tầng model, trên CSDL kiểm thử riêng:
+ *   $env:INTERNSHIP_TEST_DB = 'internship_roles_local_test'
+ *   & C:/xampp/php/php.exe tests/test_reviewer_evaluation.php
+ * Dữ liệu tạo ra được xóa ở cuối lượt chạy.
+ */
+$db = getenv('INTERNSHIP_TEST_DB') ?: '';
+if (PHP_SAPI !== 'cli' || !preg_match('/^internship_roles_[a-z0-9_]+$/D', $db)) {
+    fwrite(STDERR, "Cần INTERNSHIP_TEST_DB trỏ đến CSDL kiểm thử riêng.
+");
+    exit(1);
+}
+require_once dirname(__DIR__).'/app/Models/RubricEvaluation.php';
+require_once dirname(__DIR__).'/app/Models/InternshipReport.php';
 use App\Models\RubricEvaluation;
-$pdo = new PDO('mysql:host=127.0.0.1;dbname=internship_roles_s67_test;charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
-$tag='s6_'.bin2hex(random_bytes(5));
+$pdo = new PDO('mysql:host=127.0.0.1;dbname='.$db.';charset=utf8mb4','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
+$tag='rv_'.bin2hex(random_bytes(5));
 $users=[];$period=$topic=$assignment=$rubric=0;$fail=0;
 function ins($sql,$args){global $pdo;$s=$pdo->prepare($sql);$s->execute($args);return (int)$pdo->lastInsertId();}
 function check($name,$ok){global $fail;echo ($ok?'PASS':'FAIL').' '.$name.PHP_EOL;if(!$ok)$fail++;}
@@ -38,4 +49,4 @@ try{if($pdo->inTransaction())$pdo->rollBack();
 foreach([['DELETE FROM rubric_evaluation_scores WHERE evaluation_id IN (SELECT id FROM rubric_evaluations WHERE assignment_id=?)',$assignment],['DELETE FROM rubric_evaluations WHERE assignment_id=?',$assignment],['DELETE FROM assignment_reviewers WHERE assignment_id=?',$assignment],['DELETE FROM topic_assignments WHERE id=?',$assignment],['DELETE FROM rubric_criteria WHERE rubric_id=?',$rubric],['DELETE FROM rubrics WHERE id=?',$rubric],['DELETE FROM topics WHERE id=?',$topic],['DELETE FROM internship_periods WHERE id=?',$period]] as [$sql,$id]){if($id){$s=$pdo->prepare($sql);$s->execute([$id]);}}
 foreach($users as $id){$s=$pdo->prepare('DELETE FROM users WHERE id=?');$s->execute([$id]);}echo "Cleanup OK\n";
 }catch(Throwable $e){$fail++;echo 'FAIL cleanup: '.$e->getMessage().PHP_EOL;}}
-echo "FAIL count: $fail\n";exit($fail?1:0);
+echo $fail === 0 ? "Tất cả PASS\n" : "$fail FAIL\n";exit($fail?1:0);

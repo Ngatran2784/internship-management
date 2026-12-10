@@ -1,6 +1,6 @@
 <?php
 /**
- * S6-06 D: Giao diện xem kết quả đánh giá của Sinh viên.
+ * Giao diện xem kết quả đánh giá của Sinh viên.
  *
  * Nguyên tắc bảo mật dữ liệu:
  * - Chỉ hiển thị điểm GVHD, điểm GVPB, điểm tổng hợp và nhận xét công khai khi $isPublished === true.

@@ -264,13 +264,19 @@ final class RubricEvaluationController extends Controller
             echo htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
             return;
         }
-        AuthController::setFlash($status === 200 ? 'success' : 'error', $message);
+        if ($status !== 200) {
+            // Hiển thị lại phiếu ngay trong yêu cầu POST để giữ điểm và nhận xét vừa nhập.
+            http_response_code($status);
+            $this->renderReviewer($id, $message);
+            return;
+        }
+        AuthController::setFlash('success', $message);
         $this->redirect('/rubrics/reviewer?assignment_id=' . $id);
     }
 
-    private function renderReviewer(int $id): void
+    private function renderReviewer(int $id, ?string $error = null): void
     {
-        $error = AuthController::pullFlash('error');
+        $error ??= AuthController::pullFlash('error');
         try {
             $form = $this->model()->reviewerForm($id, (int)AuthController::id());
         } catch (DomainException $exception) {

@@ -1,6 +1,6 @@
 <?php
 /**
- * S7-04 B: Chi tiết vị trí thực tập.
+ * Chi tiết vị trí thực tập.
  */
 
 $pageTitle = 'Chi tiết vị trí thực tập';

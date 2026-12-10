@@ -133,7 +133,10 @@ foreach ($periods as $period) {
                                                 <i class="ti ti-award me-1"></i>Chấm GVHD
                                             </a>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary-lt text-secondary align-self-center">Chờ tích hợp chấm GVPB</span>
+                                            <a href="<?= $escape($baseUrl) ?>/rubrics/reviewer?assignment_id=<?= (int)$student['id'] ?>"
+                                               class="btn btn-sm btn-primary">
+                                                <i class="ti ti-award me-1"></i>Chấm GVPB
+                                            </a>
                                         <?php endif; ?>
                                     </div>
                                 <?php else: ?>

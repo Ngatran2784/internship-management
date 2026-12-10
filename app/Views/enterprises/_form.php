@@ -1,6 +1,6 @@
 <?php
 /**
- * Form dùng chung cho Thêm / Sửa Doanh nghiệp (S7-04 A).
+ * Form dùng chung cho Thêm / Sửa Doanh nghiệp.
  * Trường khớp 100% bảng `enterprises` trong create_enterprise_positions.sql và Enterprise::validate().
  */
 
@@ -191,7 +191,7 @@ $err = static fn (string $field): ?string => isset($errors[$field]) && $errors[$
                     <i class="ti ti-device-floppy me-1"></i><?= $isEdit ? 'Cập nhật doanh nghiệp' : 'Lưu doanh nghiệp' ?>
                 </button>
             <?php else: ?>
-                <span class="text-secondary small">Chờ tích hợp route lưu doanh nghiệp từ Backend.</span>
+                <span class="text-secondary small">Chế độ chỉ xem</span>
             <?php endif; ?>
         </div>
     </form>

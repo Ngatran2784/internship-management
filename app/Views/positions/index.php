@@ -1,6 +1,6 @@
 <?php
 /**
- * S7-04 B: Danh sách vị trí thực tập doanh nghiệp theo đợt.
+ * Danh sách vị trí thực tập doanh nghiệp theo đợt.
  * Khớp contract App\Models\InternshipPosition (list, transition, capacity/occupied/remaining).
  */
 

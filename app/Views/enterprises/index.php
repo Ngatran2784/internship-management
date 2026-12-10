@@ -1,6 +1,6 @@
 <?php
 /**
- * S7-04 A: Danh sách doanh nghiệp hợp tác thực tập.
+ * Danh sách doanh nghiệp hợp tác thực tập.
  * Tích hợp theo contract App\Models\Enterprise (list, setStatus).
  */
 

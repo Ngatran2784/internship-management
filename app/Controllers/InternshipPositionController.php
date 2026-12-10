@@ -164,12 +164,23 @@ final class InternshipPositionController extends Controller
                 $enterprises[] = $current;
             }
         }
-        $topics = $edit && $position
-            ? Topic::all(['type' => 'internship', 'status' => 'approved', 'period_id' => (int)$position['period_id']])
-            : [];
-        $mentors = $edit && $position
-            ? (new Enterprise($pdo))->representatives((int)$position['enterprise_id'])
-            : [];
+        $periods = InternshipPeriod::all(['type' => 'internship']);
+        if ($edit && $position) {
+            $topics = Topic::all(['type' => 'internship', 'status' => 'approved', 'period_id' => (int)$position['period_id']]);
+            $mentors = (new Enterprise($pdo))->representatives((int)$position['enterprise_id']);
+        } else {
+            // Form tạo mới: nạp đề tài của các đợt thực tập và đại diện của các doanh nghiệp được chọn;
+            // giao diện lọc theo đợt/doanh nghiệp đang chọn, backend vẫn kiểm tra lại khi lưu.
+            $periodIds = array_map('intval', array_column($periods, 'id'));
+            $topics = array_values(array_filter(
+                Topic::all(['type' => 'internship', 'status' => 'approved']),
+                static fn (array $topic): bool => in_array((int)$topic['period_id'], $periodIds, true)
+            ));
+            $mentors = [];
+            foreach ($enterprises as $enterprise) {
+                array_push($mentors, ...(new Enterprise($pdo))->representatives((int)$enterprise['id']));
+            }
+        }
 
         $this->render($edit ? 'positions/edit' : 'positions/create', [
             'position' => $position,
@@ -177,7 +188,7 @@ final class InternshipPositionController extends Controller
             'errors' => $error === null ? [] : ['form' => $error],
             'error' => $error,
             'enterprises' => $enterprises,
-            'periods' => InternshipPeriod::all(['type' => 'internship']),
+            'periods' => $periods,
             'topics' => $topics,
             'mentors' => $mentors,
             'csrf' => AuthController::csrfToken(),

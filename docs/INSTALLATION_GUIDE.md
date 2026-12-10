@@ -4,11 +4,11 @@
 
 1. Bật Apache và MySQL trong XAMPP. Giữ MySQL ở cổng 3306.
 2. Tạo cơ sở dữ liệu trống với collation utf8mb4_unicode_ci. Nhập `database/internship_management_full.sql` hoặc `database/internship_management.sql` vào cơ sở dữ liệu đã chọn. Hai tệp chứa schema nền tảng và năm vai trò.
-3. Để bật rubric, khóa/công bố điểm và quản lý doanh nghiệp/vị trí, áp dụng các migration đã có theo thứ tự (thay `internship_sprint67` bằng tên database cục bộ):
+3. Để bật rubric, khóa/công bố điểm và quản lý doanh nghiệp/vị trí, áp dụng các migration đã có theo thứ tự (thay `internship_local` bằng tên database cục bộ):
 
-       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_sprint67 -e 'source database/migrations/create_assignment_reviewers.sql'
-       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_sprint67 -e 'source database/migrations/create_rubric_tables.sql'
-       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_sprint67 -e 'source database/migrations/create_enterprise_positions.sql'
+       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_local -e 'source database/migrations/create_assignment_reviewers.sql'
+       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_local -e 'source database/migrations/create_rubric_tables.sql'
+       & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_local -e 'source database/migrations/create_enterprise_positions.sql'
 
    Các migration này đã có trong repository và dùng `CREATE TABLE IF NOT EXISTS`; nếu các bảng đã có, không cần chạy lại. Không sửa schema thủ công.
 4. Sao chép `config/database.example.php` thành `config/database.php` và điền thông tin MySQL cục bộ. Không đưa file này vào commit.
@@ -39,17 +39,17 @@
 
 ## Database kiểm thử, test và demo
 
-Tạo database riêng `internship_roles_s67_test`, import SQL nền tảng và áp dụng ba migration ở phần cài mới. Không chạy test ghi dữ liệu trên database dùng thật. Từ PowerShell tại thư mục dự án:
+Tạo database riêng `internship_roles_local_test`, import SQL nền tảng và áp dụng ba migration ở phần cài mới. Không chạy test ghi dữ liệu trên database dùng thật. Từ PowerShell tại thư mục dự án:
 
-    $env:INTERNSHIP_TEST_DB = 'internship_roles_s67_test'
+    $env:INTERNSHIP_TEST_DB = 'internship_roles_local_test'
     & C:\xampp\php\php.exe tests/seed_dev.php
-    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_s67_test -e 'source database/seeds/topics.sql'
-    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_s67_test -e 'source database/seeds/milestones_and_reports_sample_data.sql'
+    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_local_test -e 'source database/seeds/topics.sql'
+    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root internship_roles_local_test -e 'source database/seeds/milestones_and_reports_sample_data.sql'
 
-Chạy các kiểm thử Sprint 6/7 trong cùng cửa sổ PowerShell:
+Chạy các kiểm thử chấm điểm Rubric và doanh nghiệp trong cùng cửa sổ PowerShell:
 
-    $env:INTERNSHIP_TEST_DB = 'internship_roles_s67_test'
-    & C:\xampp\php\php.exe test_s6_03.php
+    $env:INTERNSHIP_TEST_DB = 'internship_roles_local_test'
+    & C:\xampp\php\php.exe tests/test_reviewer_evaluation.php
     & C:\xampp\php\php.exe tests/test_rubric_supervisor.php
     & C:\xampp\php\php.exe tests/test_rubric_results.php
     & C:\xampp\php\php.exe tests/test_enterprise_access.php

@@ -1,18 +1,18 @@
 # Kiểm thử hệ thống
 
-## Kiểm thử Sprint 6/7
+## Kiểm thử chấm điểm Rubric, doanh nghiệp và vị trí thực tập
 
-Tạo database riêng `internship_roles_s67_test`, import SQL nền tảng và áp dụng các migration đã có theo [hướng dẫn XAMPP](INSTALLATION_GUIDE.md). Không chạy test ghi dữ liệu trên database dùng thật. Chạy từ PowerShell tại thư mục dự án:
+Tạo database riêng `internship_roles_local_test`, import SQL nền tảng và áp dụng các migration đã có theo [hướng dẫn XAMPP](INSTALLATION_GUIDE.md). Không chạy test ghi dữ liệu trên database dùng thật. Chạy từ PowerShell tại thư mục dự án:
 
-    $env:INTERNSHIP_TEST_DB = 'internship_roles_s67_test'
+    $env:INTERNSHIP_TEST_DB = 'internship_roles_local_test'
     & C:\xampp\php\php.exe tests/seed_dev.php
-    & C:\xampp\php\php.exe test_s6_03.php
+    & C:\xampp\php\php.exe tests/test_reviewer_evaluation.php
     & C:\xampp\php\php.exe tests/test_rubric_supervisor.php
     & C:\xampp\php\php.exe tests/test_rubric_results.php
     & C:\xampp\php\php.exe tests/test_enterprise_access.php
     & C:\xampp\php\php.exe tests/test_enterprise_positions.php
 
-S6-04 được kiểm tra với điểm tổng hợp 50/50 làm tròn hai chữ số, điều kiện khóa đủ hai phiếu đã nộp, chặn sửa sau khóa, chặn công bố trước khóa và giới hạn kết quả công bố theo đúng sinh viên. S7-02 kiểm tra phân quyền doanh nghiệp, đại diện, vị trí, chỉ tiêu, tiếp nhận và rút sinh viên. Test S6-04 tạo fixture có tiền tố ngẫu nhiên và dọn dữ liệu sau khi chạy.
+Phần kết quả đánh giá được kiểm tra với điểm tổng hợp 50/50 làm tròn hai chữ số, điều kiện khóa đủ hai phiếu đã nộp, chặn sửa sau khóa, chặn công bố trước khóa và giới hạn kết quả công bố theo đúng sinh viên. Phần doanh nghiệp kiểm tra phân quyền doanh nghiệp, đại diện, vị trí, chỉ tiêu, tiếp nhận và rút sinh viên. Test kết quả đánh giá tạo fixture có tiền tố ngẫu nhiên và dọn dữ liệu sau khi chạy.
 
 Để demo giao diện, cấu hình database riêng theo [hướng dẫn cài đặt](INSTALLATION_GUIDE.md), bật Apache/MySQL rồi mở `http://localhost/CNPM/internship-management/public/login`. Dùng tài khoản seed trong hướng dẫn, không dùng mật khẩu mẫu ngoài môi trường demo cục bộ.
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Form dùng chung Thêm / Sửa Vị trí thực tập (S7-04 B).
+ * Form dùng chung Thêm / Sửa Vị trí thực tập.
  * Khớp contract App\Models\InternshipPosition::validate().
  */
 
@@ -177,14 +177,14 @@ $workModes = ['onsite' => 'Trực tiếp tại doanh nghiệp (Onsite)', 'hybrid
                     <div class="invalid-feedback"><?= $escape($err('work_location') ?? '') ?></div>
                 </div>
 
-                <?php if ($topics !== []): ?>
+                <?php if ($topics !== [] || !$isEdit): ?>
                     <div class="col-md-6">
                         <label class="form-label" for="pos-topic">Đề tài thực tập gắn kèm (tùy chọn)</label>
                         <select class="form-select<?= $err('topic_id') ? ' is-invalid' : '' ?>" id="pos-topic" name="topic_id" <?= $isInactive ? 'disabled' : '' ?>>
                             <option value="">Không gắn riêng một đề tài</option>
                             <?php foreach ($topics as $t): ?>
                                 <?php $tid = (int)($t['id'] ?? 0); ?>
-                                <option value="<?= $tid ?>" <?= (string)$val('topic_id') === (string)$tid ? 'selected' : '' ?>>
+                                <option value="<?= $tid ?>" data-period-id="<?= (int)($t['period_id'] ?? 0) ?>" <?= (string)$val('topic_id') === (string)$tid ? 'selected' : '' ?>>
                                     [<?= $escape($t['code'] ?? '') ?>] <?= $escape($t['name'] ?? '') ?>
                                 </option>
                             <?php endforeach; ?>
@@ -193,14 +193,14 @@ $workModes = ['onsite' => 'Trực tiếp tại doanh nghiệp (Onsite)', 'hybrid
                     </div>
                 <?php endif; ?>
 
-                <?php if ($mentors !== []): ?>
+                <?php if ($mentors !== [] || !$isEdit): ?>
                     <div class="col-md-6">
                         <label class="form-label" for="pos-mentor">Người hướng dẫn tại doanh nghiệp (tùy chọn)</label>
                         <select class="form-select<?= $err('mentor_user_id') ? ' is-invalid' : '' ?>" id="pos-mentor" name="mentor_user_id" <?= $isInactive ? 'disabled' : '' ?>>
                             <option value="">Chưa chỉ định</option>
                             <?php foreach ($mentors as $m): ?>
                                 <?php $mid = (int)($m['user_id'] ?? ($m['id'] ?? 0)); ?>
-                                <option value="<?= $mid ?>" <?= (string)$val('mentor_user_id') === (string)$mid ? 'selected' : '' ?>>
+                                <option value="<?= $mid ?>" data-enterprise-id="<?= (int)($m['enterprise_id'] ?? 0) ?>" <?= (string)$val('mentor_user_id') === (string)$mid ? 'selected' : '' ?>>
                                     <?= $escape($m['full_name'] ?? '') ?>
                                 </option>
                             <?php endforeach; ?>
@@ -240,7 +240,7 @@ $workModes = ['onsite' => 'Trực tiếp tại doanh nghiệp (Onsite)', 'hybrid
                     <i class="ti ti-device-floppy me-1"></i><?= $isEdit ? 'Cập nhật vị trí' : 'Lưu vị trí' ?>
                 </button>
             <?php else: ?>
-                <span class="text-secondary small"><?= $isInactive ? 'Chế độ chỉ xem' : 'Chờ tích hợp route lưu vị trí từ Backend.' ?></span>
+                <span class="text-secondary small"><?= $isInactive ? 'Chế độ chỉ xem' : 'Không có quyền lưu vị trí.' ?></span>
             <?php endif; ?>
         </div>
     </form>
@@ -265,6 +265,27 @@ $workModes = ['onsite' => 'Trực tiếp tại doanh nghiệp (Onsite)', 'hybrid
         el.classList.remove('is-invalid');
         return true;
     };
+
+    // Chỉ hiện đề tài cùng đợt và người hướng dẫn thuộc doanh nghiệp đang chọn.
+    const bindDependent = (sourceId, targetId, attr) => {
+        const source = document.getElementById(sourceId);
+        const target = document.getElementById(targetId);
+        if (!source || !target || source.disabled) return;
+        const sync = () => {
+            const key = source.value;
+            for (const option of target.options) {
+                if (!option.value) continue;
+                const match = key !== '' && option.getAttribute(attr) === key;
+                option.hidden = !match;
+                option.disabled = !match;
+                if (!match && option.selected) target.value = '';
+            }
+        };
+        source.addEventListener('change', sync);
+        sync();
+    };
+    bindDependent('pos-period', 'pos-topic', 'data-period-id');
+    bindDependent('pos-enterprise', 'pos-mentor', 'data-enterprise-id');
 
     form.addEventListener('submit', (event) => {
         let ok = true;

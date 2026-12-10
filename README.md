@@ -27,9 +27,9 @@ Quản trị viên tạo đợt → Giảng viên hoặc Đại diện doanh ngh
 
 ## Chạy nhanh trên XAMPP
 
-1. Bật Apache và MySQL, tạo database MySQL rỗng (ví dụ `internship_sprint67`) với `utf8mb4_unicode_ci`.
+1. Bật Apache và MySQL, tạo database MySQL rỗng (ví dụ `internship_local`) với `utf8mb4_unicode_ci`.
 2. Import `database/internship_management_full.sql` bằng phpMyAdmin hoặc MySQL CLI.
-3. Với các chức năng Sprint 6/7, chạy các migration đã có theo hướng dẫn tại [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md). Không tự sửa schema.
+3. Với các chức năng chấm điểm Rubric, doanh nghiệp và vị trí thực tập, chạy các migration đã có theo hướng dẫn tại [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md). Không tự sửa schema.
 4. Sao chép `config/database.example.php` thành `config/database.php` và đặt đúng host, port, database, tài khoản MySQL cục bộ.
 5. Mở `http://localhost/CNPM/internship-management/public/login`. Nếu dùng Apache VirtualHost, đặt document root vào thư mục `public`.
 
@@ -42,4 +42,4 @@ Quản trị viên tạo đợt → Giảng viên hoặc Đại diện doanh ngh
 
 ## Kiểm thử và demo
 
-Chạy kiểm thử trên database riêng `internship_roles_s67_test`, không trỏ test vào database dùng thật. Hướng dẫn nạp SQL, seed tài khoản, chạy các bài test Sprint 6/7 và mở demo được ghi tại [docs/TEST_CASES.md](docs/TEST_CASES.md).
+Chạy kiểm thử trên database riêng `internship_roles_local_test`, không trỏ test vào database dùng thật. Hướng dẫn nạp SQL, seed tài khoản, chạy các bài test và mở giao diện được ghi tại [docs/TEST_CASES.md](docs/TEST_CASES.md).

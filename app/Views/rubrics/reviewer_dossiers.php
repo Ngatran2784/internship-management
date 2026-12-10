@@ -1,6 +1,6 @@
 <?php
 /**
- * S6-06 A: Danh sách hồ sơ phản biện được giao cho Giảng viên phản biện (GVPB).
+ * Danh sách hồ sơ phản biện được giao cho Giảng viên phản biện (GVPB).
  *
  * Biến kỳ vọng từ Backend Controller:
  * - array $dossiers          Danh sách hồ sơ được phân công cho GVPB hiện tại

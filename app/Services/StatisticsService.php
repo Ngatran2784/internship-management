@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\RubricEvaluation;
 use DateTimeImmutable;
 use DomainException;
 use PDO;
@@ -95,6 +96,7 @@ final class StatisticsService
             'reviewer_score' => 'Tổng điểm phiếu GVPB, chỉ hiện khi phiếu đã công bố.',
             'supervisor_status' => 'Chưa chấm / Chưa công bố / Đã công bố.',
             'reviewer_status' => 'Chưa chấm / Chưa công bố / Đã công bố.',
+            'final_score' => 'Điểm tổng kết = 50% điểm GVHD + 50% điểm GVPB, làm tròn đến hai chữ số thập phân. Chỉ hiện khi cả hai phiếu đã công bố.',
         ],
     ];
 
@@ -481,6 +483,7 @@ final class StatisticsService
             ['key' => 'supervisor_status', 'label' => 'Phiếu GVHD', 'type' => 'text'],
             ['key' => 'reviewer_score', 'label' => 'Điểm GVPB', 'type' => 'decimal'],
             ['key' => 'reviewer_status', 'label' => 'Phiếu GVPB', 'type' => 'text'],
+            ['key' => 'final_score', 'label' => 'Điểm tổng kết', 'type' => 'decimal'],
         ];
         if (!$this->tableExists('rubric_evaluations')) {
             return [
@@ -509,7 +512,7 @@ final class StatisticsService
                 WHERE a.status = 'published' AND $scopeSql $periodSql
                 ORDER BY ip.start_date DESC, ip.id DESC, s.username";
         $rows = [];
-        $published = ['supervisor' => 0, 'reviewer' => 0];
+        $published = ['supervisor' => 0, 'reviewer' => 0, 'final' => 0];
         foreach ($this->rows($sql, $params) as $raw) {
             $row = [
                 'period_code' => $raw['period_code'],
@@ -526,19 +529,26 @@ final class StatisticsService
                 $row[$type . '_score'] = $isPublished ? round((float)$raw[$prefix . '_score'], 2) : null;
                 $row[$type . '_status'] = $status === null ? 'Chưa chấm' : ($isPublished ? 'Đã công bố' : 'Chưa công bố');
             }
+            // Điểm tổng kết chỉ có khi cả hai phiếu đã công bố; cùng công thức với quản lý kết quả.
+            $final = null;
+            if ($raw['sv_status'] === 'published' && $raw['rv_status'] === 'published') {
+                $final = round((float)RubricEvaluation::finalScore($raw['sv_score'], $raw['rv_score']), 2);
+                $published['final']++;
+            }
             $rows[] = [
                 'period_code' => $row['period_code'], 'student_code' => $row['student_code'],
                 'student_name' => $row['student_name'], 'topic_name' => $row['topic_name'],
                 'lecturer_name' => $row['lecturer_name'],
                 'supervisor_score' => $row['supervisor_score'], 'supervisor_status' => $row['supervisor_status'],
                 'reviewer_score' => $row['reviewer_score'], 'reviewer_status' => $row['reviewer_status'],
+                'final_score' => $final,
             ];
         }
         $notes = [];
         if ($rows !== [] && $published['supervisor'] + $published['reviewer'] === 0) {
             $notes[] = 'Chưa có phiếu nào được công bố. Điểm chỉ hiển thị sau khi chức năng khóa/công bố kết quả được thực hiện.';
         }
-        $notes[] = 'Điểm tổng kết cuối cùng chưa tính vì công thức kết hợp GVHD/GVPB chưa được chốt.';
+        $notes[] = 'Điểm tổng kết = 50% điểm GVHD + 50% điểm GVPB, chỉ tính khi cả hai phiếu đã công bố.';
 
         return [
             'columns' => $columns,
@@ -547,6 +557,7 @@ final class StatisticsService
                 'assignments' => count($rows),
                 'supervisor_published' => $published['supervisor'],
                 'reviewer_published' => $published['reviewer'],
+                'final_published' => $published['final'],
             ],
             'notes' => $notes,
         ];

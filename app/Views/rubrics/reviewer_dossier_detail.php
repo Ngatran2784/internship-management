@@ -1,6 +1,6 @@
 <?php
 /**
- * S6-06 B: Chi tiết hồ sơ phản biện.
+ * Chi tiết hồ sơ phản biện.
  *
  * Biến kỳ vọng từ Backend Controller:
  * - array|null $dossier      Thông tin hồ sơ (assignment_id, student_code, student_name, student_email,

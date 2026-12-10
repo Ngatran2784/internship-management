@@ -92,6 +92,7 @@ $summaryMeta = [
         ['key' => 'assignments', 'label' => 'Phân công công bố', 'icon' => 'ti-users', 'color' => 'primary'],
         ['key' => 'supervisor_published', 'label' => 'Phiếu GVHD công bố', 'icon' => 'ti-user-check', 'color' => 'success'],
         ['key' => 'reviewer_published', 'label' => 'Phiếu GVPB công bố', 'icon' => 'ti-clipboard-check', 'color' => 'azure'],
+        ['key' => 'final_published', 'label' => 'Có điểm tổng kết', 'icon' => 'ti-award', 'color' => 'teal'],
     ],
 ];
 
@@ -400,7 +401,8 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
             labelKeys: ['student_code', 'student_name'],
             series: [
                 { key: 'supervisor_score', label: 'Điểm GVHD', color: '#003B71' },
-                { key: 'reviewer_score', label: 'Điểm GVPB', color: '#1769AA' }
+                { key: 'reviewer_score', label: 'Điểm GVPB', color: '#1769AA' },
+                { key: 'final_score', label: 'Điểm tổng kết', color: '#2fb344' }
             ]
         }
     };

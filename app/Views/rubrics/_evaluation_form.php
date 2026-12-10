@@ -213,7 +213,7 @@ if ($isPostRetry) {
                     <div class="col-md-6 col-lg-3">
                         <div class="text-secondary small">Mã sinh viên</div>
                         <div class="fw-semibold text-dark">
-                            <?= !empty($assignment['student_code']) ? $escape($assignment['student_code']) : '<span class="text-secondary">Chưa có từ Backend</span>' ?>
+                            <?= !empty($assignment['student_code']) ? $escape($assignment['student_code']) : '<span class="text-secondary">—</span>' ?>
                         </div>
                     </div>
                     <div class="col-md-6 col-lg-3">
@@ -357,7 +357,7 @@ if ($isPostRetry) {
                         <div class="col-md-6">
                             <div class="card card-sm bg-light border">
                                 <div class="card-body">
-                                    <div class="subheader text-secondary">Tổng điểm chính thức (Backend)</div>
+                                    <div class="subheader text-secondary">Tổng điểm chính thức</div>
                                     <div class="h2 mb-1 text-primary">
                                         <?= $evaluation !== null && $evaluation['total_score'] !== null
                                             ? $escape($evaluation['total_score']) . ' / ' . $escape($rubric['max_score'])

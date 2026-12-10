@@ -23,7 +23,7 @@ final class RubricEvaluation
         $suffix = $lock ? ' FOR UPDATE' : '';
         $assignment = $this->rows(
             "SELECT a.id, a.period_id, a.student_id, a.lecturer_id, u.full_name AS student_name,
-                    t.name AS topic_name
+                    u.username AS student_code, t.name AS topic_name
              FROM topic_assignments a JOIN users u ON u.id = a.student_id
              JOIN topics t ON t.id = a.topic_id
              WHERE a.id = ? AND a.lecturer_id = ? AND a.status = 'published'" . $suffix,
@@ -596,11 +596,7 @@ final class RubricEvaluation
             $bothPublished = $supervisorStatus === 'published' && $reviewerStatus === 'published';
 
             $result['final_score'] = $bothScored
-                ? self::decimal(intdiv(
-                    self::hundredths($result['supervisor_score'])
-                    + self::hundredths($result['reviewer_score']) + 1,
-                    2
-                ))
+                ? self::finalScore($result['supervisor_score'], $result['reviewer_score'])
                 : null;
             $result['is_locked'] = $bothLocked;
             $result['is_published'] = $bothPublished;
@@ -770,11 +766,10 @@ final class RubricEvaluation
                     [(int)$assignment['assignment_id']]
                 )[0] ?? null;
                 if ($publishedResult !== null) {
-                    $publishedResult['final_score'] = self::decimal(intdiv(
-                        self::hundredths($publishedResult['supervisor_score'])
-                        + self::hundredths($publishedResult['reviewer_score']) + 1,
-                        2
-                    ));
+                    $publishedResult['final_score'] = self::finalScore(
+                        $publishedResult['supervisor_score'],
+                        $publishedResult['reviewer_score']
+                    );
                 }
             }
         }
@@ -786,6 +781,15 @@ final class RubricEvaluation
             'isPublished' => $publishedResult !== null,
             'publishedResult' => $publishedResult,
         ];
+    }
+
+    /**
+     * Điểm tổng kết = 50% tổng phiếu GVHD + 50% tổng phiếu GVPB, làm tròn nửa lên đến hai chữ số thập phân.
+     * Dùng chung cho quản lý kết quả, trang sinh viên và báo cáo thống kê.
+     */
+    public static function finalScore(mixed $supervisorScore, mixed $reviewerScore): string
+    {
+        return self::decimal(intdiv(self::hundredths($supervisorScore) + self::hundredths($reviewerScore) + 1, 2));
     }
 
     private static function hundredths(mixed $value): int

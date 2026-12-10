@@ -1,6 +1,6 @@
 <?php
 /**
- * S7-04 A: Chi tiết hồ sơ doanh nghiệp, người đại diện và danh sách vị trí thực tập.
+ * Chi tiết hồ sơ doanh nghiệp, người đại diện và danh sách vị trí thực tập.
  */
 
 $pageTitle = 'Chi tiết doanh nghiệp';

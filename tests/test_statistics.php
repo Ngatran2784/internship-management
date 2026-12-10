@@ -164,6 +164,7 @@ $evaluation = static fn(int $a, int $rubricId, string $type, int $evaluator, str
 $evaluation($a1, $rubric, 'supervisor', $lecturer, '0.00', 'published');
 $evaluation($a1, $reviewRubric, 'reviewer', $lecturer2, '8.50', 'submitted');
 $evaluation($a2, $rubric, 'supervisor', $lecturer, '7.25', 'published');
+$evaluation($a2, $reviewRubric, 'reviewer', $lecturer2, '8.50', 'published');
 $evaluation($a7, $rubric, 'supervisor', $lecturer2, '9.00', 'locked');
 
 $now = new DateTimeImmutable('2026-12-09 12:00:00');
@@ -243,6 +244,9 @@ expect($results["svstat_{$key}_3"]['supervisor_score'] === null && $results["svs
 expect($results["svstat_{$key}_7"]['supervisor_score'] === null && $results["svstat_{$key}_7"]['supervisor_status'] === 'Chưa công bố',
     'phiếu đã khóa nhưng chưa công bố không lộ điểm');
 expect(count($results) === 4, 'kết quả chỉ gồm phân công đã công bố');
+expect($results["svstat_{$key}_1"]['final_score'] === null, 'mới một phiếu công bố thì chưa có điểm tổng kết');
+expect($results["svstat_{$key}_2"]['final_score'] === 7.88, 'điểm tổng kết 50/50: (7.25 + 8.50) / 2 làm tròn 7.88');
+expect($results["svstat_{$key}_3"]['final_score'] === null, 'chưa chấm thì không có điểm tổng kết');
 expect(count($run('results', 'lecturer')['rows']) === 3, 'giảng viên chỉ xem kết quả sinh viên mình hướng dẫn');
 rejects(fn() => $run('results', 'enterprise'), StatisticsAccessException::class, 'doanh nghiệp không xem điểm');
 rejects(fn() => $run('students', 'student'), StatisticsAccessException::class, 'sinh viên không xem thống kê');
