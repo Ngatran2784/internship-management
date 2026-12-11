@@ -21,6 +21,7 @@ class InternshipReportController extends Controller
         $reportsById = [];
         $assignment = null;
         $submissionMilestones = [];
+        $reviewTasksByRole = [];
 
         try {
             if (AuthController::hasRole('student')) {
@@ -53,6 +54,9 @@ class InternshipReportController extends Controller
                 }
                 // Lecturer/doanh nghiệp: kèm nhiệm vụ nhận xét của CHÍNH tài khoản (không dựa vào nhận xét của người khác).
                 $rows = $role === 'admin' ? InternshipReport::getByReviewer($userId, $role) : InternshipReport::reviewTasks($userId, $role);
+                if ($role !== 'admin') {
+                    $reviewTasksByRole[$role] = $rows; // sidebar dùng lại để đếm "cần nhận xét"
+                }
                 foreach ($rows as $report) {
                     $id = (int)$report['id'];
                     $task = $report['review_task'] ?? 'none';
@@ -116,6 +120,7 @@ class InternshipReportController extends Controller
             'statusBadges' => InternshipReport::STATUS_BADGES,
             'success' => AuthController::pullFlash('success'),
             'error' => AuthController::pullFlash('error'),
+            'reviewTasksByRole' => $reviewTasksByRole,
         ]);
     }
 
@@ -209,6 +214,7 @@ class InternshipReportController extends Controller
                 'period_id' => (int)$milestone['period_id'],
                 'title' => $title,
                 'student_note' => $studentNote,
+                'expected_version' => $existing ? (int)$existing['current_version'] : 0,
             ], $fileInfo);
 
             AuthController::setFlash('success', 'Đã nộp báo cáo phiên bản ' . (int)$result['version'] . '.');

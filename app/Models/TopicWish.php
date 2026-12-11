@@ -174,22 +174,23 @@ class TopicWish
             LIMIT 1
         ");
         $stmt->execute([':id' => $periodId]);
-        $period = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if (!$period) {
-            return false;
-        }
+        return self::isPeriodRowOpen($stmt->fetch(PDO::FETCH_ASSOC) ?: null);
+    }
 
-        if ($period['status'] !== InternshipPeriod::STATUS_ACTIVE) {
+    /**
+     * Cùng quy tắc với isPeriodOpenForRegistration nhưng dùng dòng đợt đã tải (status, start_date, end_date),
+     * để danh sách đợt không phải truy vấn lại từng đợt.
+     */
+    public static function isPeriodRowOpen(?array $period): bool
+    {
+        if ($period === null || ($period['status'] ?? null) !== InternshipPeriod::STATUS_ACTIVE) {
             return false;
         }
 
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
-        if ($today < $period['start_date'] || $today > $period['end_date']) {
-            return false;
-        }
 
-        return true;
+        return $today >= $period['start_date'] && $today <= $period['end_date'];
     }
 
     /**
@@ -215,9 +216,43 @@ class TopicWish
         );
         $stmt->execute([':student' => $studentId, ':period' => $periodId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
-            return null;
+
+        return $row ? self::lockReasonFromRow($row) : null;
+    }
+
+    /**
+     * lockReason cho nhiều đợt bằng một truy vấn. Trả về [period_id => lý do] chỉ với các đợt đang bị khóa.
+     *
+     * @param int[] $periodIds
+     */
+    public static function lockReasons(int $studentId, array $periodIds): array
+    {
+        $periodIds = array_values(array_unique(array_filter(array_map('intval', $periodIds), static fn(int $id): bool => $id > 0)));
+        if ($periodIds === []) {
+            return [];
         }
+        $stmt = Database::getConnection()->prepare(
+            "SELECT p.id, p.type,
+                    EXISTS(SELECT 1 FROM topic_assignments a
+                            WHERE a.period_id = p.id AND a.student_id = ? AND a.status = 'published') AS own_published,
+                    EXISTS(SELECT 1 FROM topic_assignments a
+                            WHERE a.period_id = p.id AND a.status = 'published') AS has_published
+               FROM internship_periods p WHERE p.id IN (" . implode(',', array_fill(0, count($periodIds), '?')) . ')'
+        );
+        $stmt->execute([$studentId, ...$periodIds]);
+        $reasons = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $reason = self::lockReasonFromRow($row);
+            if ($reason !== null) {
+                $reasons[(int)$row['id']] = $reason;
+            }
+        }
+
+        return $reasons;
+    }
+
+    private static function lockReasonFromRow(array $row): ?string
+    {
         if ((int)$row['own_published'] === 1) {
             return 'Kết quả phân công của bạn trong đợt này đã được công bố nên không thể thêm, sửa hoặc hủy nguyện vọng.';
         }
@@ -359,8 +394,12 @@ class TopicWish
         }
 
         try {
-            // Khóa dòng đợt để tuần tự hóa với thao tác công bố, rồi kiểm tra khóa nguyện vọng trong giao dịch
-            $pdo->prepare('SELECT id FROM `internship_periods` WHERE id = :id FOR UPDATE')->execute([':id' => $periodId]);
+            // Khóa dòng đợt để tuần tự hóa với thao tác công bố/đóng đợt, rồi kiểm tra lại hạn và khóa nguyện vọng trong giao dịch
+            $lockedPeriod = $pdo->prepare('SELECT id, status, start_date, end_date FROM `internship_periods` WHERE id = :id FOR UPDATE');
+            $lockedPeriod->execute([':id' => $periodId]);
+            if (!self::isPeriodRowOpen($lockedPeriod->fetch(PDO::FETCH_ASSOC) ?: null)) {
+                throw new InvalidArgumentException('Đợt này vừa đóng hoặc đã hết hạn đăng ký nguyện vọng.');
+            }
             $lock = self::lockReason($studentId, $periodId);
             if ($lock !== null) {
                 throw new InvalidArgumentException($lock);

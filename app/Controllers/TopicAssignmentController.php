@@ -130,7 +130,7 @@ class TopicAssignmentController extends Controller
             }
             error_log('AutoMatch error: ' . $e->getMessage());
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Lỗi hệ thống khi phân công tự động.', 'department_head');
-            $this->fail('Không thể thực hiện phân công tự động: ' . $e->getMessage(), 500, '/dashboard');
+            $this->fail('Không thể thực hiện phân công tự động: ' . $this->userMessage($e), 500, '/dashboard');
         }
     }
 
@@ -172,7 +172,7 @@ class TopicAssignmentController extends Controller
                 'data' => $result,
             ], 200);
         } catch (Throwable $e) {
-            $this->fail('Lỗi mô phỏng: ' . $e->getMessage(), 500, '/dashboard');
+            $this->fail('Lỗi mô phỏng: ' . $this->userMessage($e), 500, '/dashboard');
         }
     }
 
@@ -351,11 +351,6 @@ class TopicAssignmentController extends Controller
         $topics = $selectedPeriodId ? Topic::all(['period_id' => $selectedPeriodId, 'status' => 'approved']) : [];
         $lecturers = User::all('lecturer');
 
-        $baseUrl = rtrim((string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
-        // Trích xuất base URL chuẩn
-        $reqUri = $_SERVER['REQUEST_URI'] ?? '';
-        $base = '/CNPM/internship-management/public';
-
         $this->render('assignments/create', [
             'periods'   => $periods,
             'students'  => $students,
@@ -364,7 +359,8 @@ class TopicAssignmentController extends Controller
             'old'       => ['period_id' => $selectedPeriodId],
             'errors'    => [],
             'csrfToken' => AuthController::csrfToken(),
-            'submitUrl' => $base . '/assignments/create',
+            // Ghép theo thư mục chạy thực tế (XAMPP thư mục con hoặc VirtualHost trỏ vào public).
+            'submitUrl' => AuthController::url('/assignments/create'),
             'canSubmit' => true,
             'success'   => AuthController::pullFlash('success'),
             'error'     => AuthController::pullFlash('error'),
@@ -422,7 +418,7 @@ class TopicAssignmentController extends Controller
             AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, "Phân công thủ công sinh viên #$studentId không thành công.", 'department_head');
-            $this->fail('Lỗi phân công: ' . $e->getMessage(), 422, '/assignments?period_id=' . $periodId . '&tab=results');
+            $this->fail('Lỗi phân công: ' . $this->userMessage($e), 422, '/assignments?period_id=' . $periodId . '&tab=results');
         }
     }
 
@@ -495,7 +491,7 @@ class TopicAssignmentController extends Controller
             AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('publish', 'period', (int)$periodId, false, 'Công bố phân công không thành công.', 'department_head');
-            $this->fail('Lỗi công bố kết quả: ' . $e->getMessage(), 500, '/assignments?period_id=' . $periodId . '&tab=results');
+            $this->fail('Lỗi công bố kết quả: ' . $this->userMessage($e), 500, '/assignments?period_id=' . $periodId . '&tab=results');
         }
     }
 
@@ -536,7 +532,7 @@ class TopicAssignmentController extends Controller
             AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('unpublish', 'period', (int)$periodId, false, 'Rút lại công bố không thành công.', 'department_head');
-            $this->fail('Lỗi rút lại công bố: ' . $e->getMessage(), 500, '/assignments?period_id=' . $periodId . '&tab=results');
+            $this->fail('Lỗi rút lại công bố: ' . $this->userMessage($e), 500, '/assignments?period_id=' . $periodId . '&tab=results');
         }
     }
 
@@ -586,7 +582,7 @@ class TopicAssignmentController extends Controller
             \App\Models\AuditLog::event('cancel', 'assignment', (int)$assignmentId, false, 'Từ chối hủy phân công đã có lịch sử.', 'department_head');
             $this->fail($e->getMessage(), 422, '/assignments?period_id=' . ($periodId ?: '') . '&tab=results');
         } catch (Throwable $e) {
-            $this->fail('Lỗi hủy phân công: ' . $e->getMessage(), 500, '/assignments?period_id=' . ($periodId ?: '') . '&tab=results');
+            $this->fail('Lỗi hủy phân công: ' . $this->userMessage($e), 500, '/assignments?period_id=' . ($periodId ?: '') . '&tab=results');
         }
     }
 
@@ -859,21 +855,26 @@ class TopicAssignmentController extends Controller
     // =========================================================================
 
     /**
-     * Phản hồi chuẩn: Nếu View tồn tại thì render, ngược lại hiển thị trang chờ tích hợp chuẩn Tabler
-     * (Tuyệt đối không xuất JSON thô ra màn hình duyệt Web thông thường)
+     * Thông báo lỗi an toàn để hiển thị: giữ thông báo nghiệp vụ (vượt chỉ tiêu, đã công bố...),
+     * nhưng không đưa lỗi SQL hay lỗi PHP nội bộ (có thể chứa câu lệnh, đường dẫn tệp) ra giao diện.
+     */
+    private function userMessage(Throwable $e): string
+    {
+        if ($e instanceof \PDOException || $e instanceof \Error || str_contains($e->getMessage(), 'SQLSTATE')) {
+            error_log('TopicAssignmentController: ' . $e::class . ': ' . $e->getMessage());
+            return 'Hệ thống gặp sự cố khi xử lý dữ liệu. Vui lòng thử lại sau.';
+        }
+
+        return $e->getMessage();
+    }
+
+    /**
+     * Phản hồi HTML chuẩn với mã trạng thái HTTP.
      */
     protected function respond(string $view, array $data, int $statusCode = 200): void
     {
         http_response_code($statusCode);
-        $viewPath = dirname(__DIR__) . '/Views/' . str_replace('.', '/', $view) . '.php';
-
-        if (file_exists($viewPath)) {
-            $this->render($view, $data);
-            return;
-        }
-
-        // Xử lý trường hợp View chưa được triển khai cho trang HTML thông thường:
-        $this->renderPendingView($view, $data);
+        $this->render($view, $data);
     }
 
     /**
@@ -918,71 +919,5 @@ class TopicAssignmentController extends Controller
             header('Content-Type: application/json; charset=UTF-8');
         }
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    }
-
-    /**
-     * Render trang HTML thông báo trạng thái chờ tích hợp giao diện (thay vì in JSON thô)
-     */
-    private function renderPendingView(string $view, array $data): void
-    {
-        $title = 'Phân công đề tài & Giảng viên';
-        $currentPeriod = $data['currentPeriod'] ?? 0;
-        $stats = $data['statistics'] ?? [];
-        $totalAssigned = $stats['active_assignments'] ?? 0;
-        $totalRegistered = $stats['total_registered'] ?? 0;
-
-        echo '<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>' . self::escape($title) . ' - Trường Đại học Vinh</title>
-    <link rel="stylesheet" href="/CNPM/internship-management/public/assets/css/tabler.min.css">
-    <link rel="stylesheet" href="/CNPM/internship-management/public/assets/css/vinhuni-theme.css">
-</head>
-<body class="border-top-wide border-primary d-flex flex-column">
-    <div class="page page-center">
-        <div class="container-tight py-4">
-            <div class="text-center mb-4">
-                <a href="/CNPM/internship-management/public/dashboard" class="navbar-brand navbar-brand-autodark">
-                    <h2 class="text-primary m-0">HỆ THỐNG QUẢN LÝ THỰC TẬP</h2>
-                </a>
-            </div>
-            <div class="card card-md shadow-sm">
-                <div class="card-status-top bg-warning"></div>
-                <div class="card-body text-center py-4">
-                    <div class="mb-3">
-                        <span class="badge bg-warning-lt fs-2 p-2">
-                            <i class="ti ti-clock-pause"></i> Đang chờ tích hợp giao diện
-                        </span>
-                    </div>
-                    <h3 class="card-title text-dark">Chức năng Phân công đề tài & Giảng viên</h3>
-                    <p class="text-secondary">
-                        Tầng xử lý dữ liệu, CSDL và Thuật toán đối sánh tự động (Backend) đã sẵn sàng.<br>
-                        Giao diện trực quan (View: <code>' . self::escape($view) . '</code>) đang trong quá trình hoàn thiện.
-                    </p>
-                    <div class="bg-light p-3 rounded text-start mb-3">
-                        <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted">Đợt thực tập ID:</span>
-                            <span class="fw-bold">' . (int)$currentPeriod . '</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted">Tổng sinh viên nộp NV:</span>
-                            <span class="fw-bold">' . (int)$totalRegistered . '</span>
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <span class="text-muted">Số SV đã phân công:</span>
-                            <span class="fw-bold text-success">' . (int)$totalAssigned . '</span>
-                        </div>
-                    </div>
-                    <a href="/CNPM/internship-management/public/dashboard" class="btn btn-primary w-100">
-                        <i class="ti ti-arrow-left me-1"></i> Quay về Bảng điều khiển
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-</body>
-</html>';
     }
 }

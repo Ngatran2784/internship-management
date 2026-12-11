@@ -27,7 +27,7 @@ class UserController extends Controller
 
         $this->respond('users/index', [
             'users'       => User::all($role !== '' ? $role : null, $keyword !== '' ? $keyword : null, $status),
-            'allUsers'    => User::all(),   // dùng cho stat cards toàn cục (không filter)
+            'userStats'   => User::statusCounts(),   // thẻ thống kê toàn hệ thống (không theo bộ lọc)
             'roles'       => Role::all(),
             'filters'     => ['role' => $role, 'keyword' => $keyword, 'status' => $statusRaw],
             'success'     => AuthController::pullFlash('success'),

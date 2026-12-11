@@ -731,7 +731,13 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
 
     // Giữ vị trí cuộn: khóa chiều cao vùng thống kê trong lúc tải để trang không co lại và nhảy lên đầu.
     const jumpTo = (y) => window.scrollTo({ top: Math.max(0, y), left: 0, behavior: 'instant' });
+    // Chỉ hiển thị kết quả của lần tải mới nhất: đổi tab/bộ lọc liên tiếp sẽ hủy request cũ,
+    // tránh phản hồi đến muộn ghi đè dữ liệu của bộ lọc đang chọn.
+    let activeLoad = null;
     const loadStatistics = async (reportOverride, { push = false, y = null } = {}) => {
+        activeLoad?.abort();
+        const controller = new AbortController();
+        activeLoad = controller;
         const params = buildQueryParams(reportOverride);
         const queryString = params.toString();
         const keepY = Number.isFinite(y) ? y : window.scrollY;
@@ -754,21 +760,28 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
         try {
             const response = await fetch(baseUrl + '/statistics/data?' + queryString, {
                 headers: { 'Accept': 'application/json' },
-                credentials: 'same-origin'
+                credentials: 'same-origin',
+                signal: controller.signal
             });
             const payload = await response.json().catch(() => null);
+            if (controller !== activeLoad) return;
             if (!response.ok || !payload || !payload.ok) {
                 showError((payload && payload.error) || `Không thể tải dữ liệu thống kê (HTTP ${response.status}).`);
                 return;
             }
             renderDashboard(payload);
         } catch (err) {
+            if (controller !== activeLoad) return;
             showError('Lỗi kết nối khi tải dữ liệu thống kê. Vui lòng thử lại.');
         } finally {
-            loadingBox?.classList.add('d-none');
-            if (root) root.style.minHeight = '';
-            jumpTo(keepY);
-            window.PageNav?.fitInView(document.getElementById('stats-report-tabs'), root || undefined);
+            // Lần tải mới hơn đang chạy sẽ tự dọn trạng thái chờ và vị trí cuộn.
+            if (controller === activeLoad) {
+                activeLoad = null;
+                loadingBox?.classList.add('d-none');
+                if (root) root.style.minHeight = '';
+                jumpTo(keepY);
+                window.PageNav?.fitInView(document.getElementById('stats-report-tabs'), root || undefined);
+            }
         }
     };
 

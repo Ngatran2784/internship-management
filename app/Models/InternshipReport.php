@@ -133,6 +133,7 @@ class InternshipReport
                    r.status,
                    r.grade,
                    r.submitted_at,
+                   r.period_id,
                    m.title AS milestone_title,
                    m.due_date AS milestone_due_date,
                    p.name AS period_name
@@ -362,6 +363,13 @@ class InternshipReport
             ]);
             $existingReport = $stmtReport->fetch(PDO::FETCH_ASSOC);
 
+            // Chống nộp trùng khi hai yêu cầu chạy song song: người gọi truyền phiên bản đã thấy lúc kiểm tra
+            // (0 = chưa có báo cáo); nếu dòng đã đổi trong lúc chờ khóa thì dừng thay vì tạo thêm phiên bản.
+            if (array_key_exists('expected_version', $data)
+                && (int)($existingReport['current_version'] ?? 0) !== (int)$data['expected_version']) {
+                throw new InvalidArgumentException('Báo cáo vừa được nộp ở một phiên khác. Vui lòng tải lại trang để xem phiên bản mới nhất.');
+            }
+
             if ($existingReport) {
                 // Đã có báo cáo -> Nộp lại phiên bản mới (v+1)
                 $reportId = (int)$existingReport['id'];
@@ -442,7 +450,13 @@ class InternshipReport
             if ($isOwnTransaction && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            throw new RuntimeException('Lỗi hệ thống khi lưu báo cáo: ' . $e->getMessage());
+            if ($e instanceof InvalidArgumentException) {
+                throw $e;
+            }
+            if ($e instanceof \PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) {
+                throw new InvalidArgumentException('Báo cáo vừa được nộp ở một phiên khác. Vui lòng tải lại trang để xem phiên bản mới nhất.', 0, $e);
+            }
+            throw new RuntimeException('Lỗi hệ thống khi lưu báo cáo: ' . $e->getMessage(), 0, $e);
         }
     }
 

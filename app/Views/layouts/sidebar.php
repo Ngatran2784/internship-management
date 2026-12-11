@@ -88,7 +88,10 @@ if ($badgeRoles) {
     try {
         $needed = [];
         foreach ($badgeRoles as $badgeRole) {
-            foreach (\App\Models\InternshipReport::reviewTasks((int)\App\Controllers\AuthController::id(), $badgeRole) as $r) {
+            // Controller có thể đã tính sẵn danh sách này cho cùng tài khoản trong request hiện tại.
+            $badgeTasks = $reviewTasksByRole[$badgeRole]
+                ?? \App\Models\InternshipReport::reviewTasks((int)\App\Controllers\AuthController::id(), $badgeRole);
+            foreach ($badgeTasks as $r) {
                 if ($r['review_task'] === 'needed') {
                     $needed[(int)$r['id']] = true;
                 }
