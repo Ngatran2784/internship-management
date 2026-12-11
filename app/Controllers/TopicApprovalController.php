@@ -40,7 +40,7 @@ class TopicApprovalController extends Controller
 
         try {
             $topics  = Topic::all($filters);
-            $periods = InternshipPeriod::all();
+            $periods = InternshipPeriod::visibleTo(AuthController::roles());
         } catch (Throwable $e) {
             error_log('TopicApprovalController pending error: ' . $e->getMessage());
             $topics  = [];

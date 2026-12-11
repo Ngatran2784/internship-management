@@ -20,8 +20,8 @@ $oldInput = is_array($oldInput ?? null) ? $oldInput : [];
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/dashboard">Bảng điều khiển</a></li>
-            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/milestones">Mốc tiến độ</a></li>
+            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/dashboard"><?= $escape($navigationLabels['/dashboard']) ?></a></li>
+            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/milestones"><?= $escape($navigationLabels['/milestones']) ?></a></li>
             <li class="breadcrumb-item active" aria-current="page">Thêm mới</li>
         </ol>
     </nav>

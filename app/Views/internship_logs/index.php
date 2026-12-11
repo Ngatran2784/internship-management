@@ -12,7 +12,7 @@ $periods = is_array($periods ?? null) ? $periods : [];
 <div class="container-xl my-4">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
-            <h2 class="h2 mb-1"><i class="ti ti-notebook text-primary me-2"></i>Nhật ký thực tập</h2>
+            <h2 class="h2 mb-1"><i class="ti ti-notebook text-primary me-2"></i><?= $escape($pageHeading) ?></h2>
             <p class="text-secondary mb-0"><?= $isStudent ? 'Ghi nhận tiến độ công việc theo từng tuần.' : 'Theo dõi nhật ký của sinh viên trong phạm vi phân công.' ?></p>
         </div>
         <?php if ($isStudent && !empty($assignment)): ?>

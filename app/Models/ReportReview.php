@@ -69,6 +69,21 @@ class ReportReview
         }
 
         try {
+            // Khóa báo cáo để tuần tự hóa với lượt nộp lại: nhận xét phải gắn với phiên bản mới nhất tại thời điểm ghi,
+            // tránh việc nhận xét cho bản cũ ghi đè trạng thái của bản sinh viên vừa nộp.
+            $lock = $pdo->prepare('SELECT r.current_version, s.id AS latest_submission_id
+                FROM `internship_reports` r
+                LEFT JOIN `report_submissions` s ON s.report_id = r.id AND s.version = r.current_version
+                WHERE r.id = ? FOR UPDATE');
+            $lock->execute([(int)$data['report_id']]);
+            $current = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
+                throw new InvalidArgumentException('Báo cáo không tồn tại.');
+            }
+            if (!empty($data['submission_id']) && (int)$current['latest_submission_id'] !== (int)$data['submission_id']) {
+                throw new InvalidArgumentException('Sinh viên vừa nộp phiên bản mới. Vui lòng tải lại trang và nhận xét phiên bản mới nhất.');
+            }
+
             $sql = "
                 INSERT INTO `report_reviews` (
                     `report_id`, `submission_id`, `reviewer_id`, `decision`,
@@ -111,7 +126,10 @@ class ReportReview
             if ($isOwnTransaction && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            throw new RuntimeException('Lỗi hệ thống khi lưu nhận xét báo cáo: ' . $e->getMessage());
+            if ($e instanceof InvalidArgumentException) {
+                throw $e;
+            }
+            throw new RuntimeException('Lỗi hệ thống khi lưu nhận xét báo cáo: ' . $e->getMessage(), 0, $e);
         }
     }
 

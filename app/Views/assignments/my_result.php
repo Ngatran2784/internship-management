@@ -49,7 +49,7 @@ $topicTypeLabel = match ($assignment['topic_type'] ?? '') {
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
             <h2 class="h2 text-dark mb-1">
-                <i class="ti ti-award text-primary me-2"></i>Kết quả phân công đề tài &amp; Giảng viên
+                <i class="ti ti-award text-primary me-2"></i><?= $escape($pageHeading) ?>
             </h2>
             <p class="text-secondary mb-0">
                 Tra cứu kết quả phân công đề tài và giảng viên hướng dẫn chính thức theo từng đợt thực tập / đồ án.
@@ -155,12 +155,12 @@ $topicTypeLabel = match ($assignment['topic_type'] ?? '') {
                         </div>
                         <h3 class="card-title text-dark mb-2">Đợt chưa công bố kết quả phân công chính thức</h3>
                         <p class="text-secondary mb-3">
-                            Hội đồng đối sánh và Ban chủ nhiệm Khoa đang trong quá trình xét duyệt, rà soát đối sánh nguyện vọng và phê duyệt danh sách phân công. Kết quả chính thức sẽ được niêm yết tại đây ngay sau khi Trưởng bộ môn ban hành quyết định công bố.
+                            Bộ môn đang xem xét nguyện vọng và lập danh sách phân công. Kết quả chính thức sẽ hiển thị tại đây khi Trưởng bộ môn công bố.
                         </p>
                         <div class="alert alert-info d-flex align-items-center mb-0" role="status">
                             <i class="ti ti-info-circle fs-2 me-2 flex-shrink-0"></i>
                             <div>
-                                Quá trình phân công sẽ tự động đối sánh theo thứ tự ưu tiên của các nguyện vọng (NV1 &gt; NV2 &gt; NV3) kết hợp điểm rèn luyện, điểm tích lũy và chỉ tiêu tiếp nhận của từng đề tài.
+                                Nguyện vọng được xét theo thứ tự em đăng ký (NV1 → NV2 → NV3), cùng với số suất còn lại của từng đề tài và chỉ tiêu của giảng viên.
                             </div>
                         </div>
                     </div>

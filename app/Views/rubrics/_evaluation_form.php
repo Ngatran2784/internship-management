@@ -129,7 +129,7 @@ if ($isPostRetry) {
 
 <div class="container-xl my-4 rubric-page">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <a href="<?= $escape($baseUrl . $backPath) ?>" class="btn btn-outline-secondary btn-sm">
+        <a href="<?= $escape($baseUrl . $backPath) ?>" data-back-to-list class="btn btn-outline-secondary btn-sm">
             <i class="ti ti-arrow-left me-1"></i><?= $escape($backLabel) ?>
         </a>
         <?php if ($assignment): ?>
@@ -178,7 +178,7 @@ if ($isPostRetry) {
                         ? $escape($error)
                         : 'Chưa có đủ thông tin phân công hoặc bộ tiêu chí đang áp dụng cho loại phiếu này.' ?>
                 </p>
-                <a href="<?= $escape($baseUrl . $backPath) ?>" class="btn btn-outline-primary">
+                <a href="<?= $escape($baseUrl . $backPath) ?>" data-back-to-list class="btn btn-outline-primary">
                     <i class="ti ti-arrow-left me-1"></i><?= $escape($backLabel) ?>
                 </a>
             </div>
@@ -390,7 +390,7 @@ if ($isPostRetry) {
             </div>
 
             <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <a href="<?= $escape($baseUrl . $backPath) ?>" class="btn btn-outline-secondary">
+                <a href="<?= $escape($baseUrl . $backPath) ?>" data-back-to-list class="btn btn-outline-secondary">
                     <i class="ti ti-arrow-left me-1"></i><?= $escape($backLabel) ?>
                 </a>
                 <?php if ($editable && $criteria !== []): ?>

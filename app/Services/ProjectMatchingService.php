@@ -414,7 +414,7 @@ final class ProjectMatchingService
             $expected = $action === 'approve' ? 'preview' : 'approved';
             if ((int)($run['id'] ?? 0) !== $runId || ($run['state'] ?? '') !== $expected
                 || !hash_equals($run['snapshot_hash'], self::hash($s))) {
-                throw new InvalidArgumentException('Phương án không còn hiệu lực. Hãy mô phỏng lại.');
+                throw new InvalidArgumentException('Phương án không còn hiệu lực. Hãy tạo lại phương án.');
             }
             $result = json_decode($run['result'], true, 512, JSON_THROW_ON_ERROR);
             $input = self::inputs($s, (bool)($result['release_manual'] ?? false));
@@ -535,6 +535,23 @@ final class ProjectMatchingService
     }
 
     /** Bảng phân công ngoại lệ đã được tạo (migration create_assignment_exceptions.sql) hay chưa. */
+    public function topicSlotRequestsReady(): bool
+    {
+        return TopicAssignment::tableExists($this->pdo, 'project_topic_slot_requests');
+    }
+
+    /** Đề xuất số sinh viên theo đề tài của đợt: [topic_id => requested_slots]. Chỉ để hiển thị, không dùng khi phân công. */
+    public function topicSlotRequests(int $period): array
+    {
+        if (!$this->topicSlotRequestsReady()) {
+            return [];
+        }
+        return array_map('intval', array_column(
+            $this->rows('SELECT topic_id,requested_slots FROM project_topic_slot_requests WHERE period_id=?', [$period]),
+            'requested_slots', 'topic_id'
+        ));
+    }
+
     public function exceptionsReady(): bool
     {
         return TopicAssignment::tableExists($this->pdo, 'assignment_exceptions');

@@ -156,6 +156,12 @@ rejects(fn() => $positions->transition($posA, 'draft'), 'open không quay về d
 expect(InternshipPosition::canTransition('closed', 'open') && !InternshipPosition::canTransition('inactive', 'open'), 'bảng chuyển trạng thái');
 
 // ---------------- Tiếp nhận ----------------
+expect(in_array($assign[0], array_column($placements->assignableForPosition($posB, true), 'assignment_id')),
+    'vị trí không gắn đề tài vẫn cho chọn sinh viên của doanh nghiệp');
+expect(!in_array($assign[3], array_column($placements->assignableForPosition($posB, true), 'assignment_id')),
+    'doanh nghiệp không thấy sinh viên thuộc đề tài giảng viên trên vị trí không gắn đề tài');
+rejects(fn() => $placements->place($posB, $assign[3], $rep, null, true),
+    'doanh nghiệp không thể tiếp nhận sinh viên ngoài phạm vi bằng ID trực tiếp');
 $p0 = $placements->place($posA, $assign[0], $rep, 'Nhận từ tuần 1');
 $p1 = $placements->place($posA, $assign[1], $rep);
 rejects(fn() => $placements->place($posA, $assign[2], $rep), 'chặn vượt chỉ tiêu');

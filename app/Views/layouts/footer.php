@@ -8,5 +8,13 @@
 </div>
 <script src="<?= $escape($baseUrl) ?>/assets/tabler/js/tabler.min.js"></script>
 <script src="<?= $escape($baseUrl) ?>/assets/js/password-toggle.js"></script>
+<script src="<?= $escape($baseUrl) ?>/assets/js/page-nav.js?v=20261213_1"></script>
+<script src="<?= $escape($baseUrl) ?>/assets/js/tag-input.js?v=20261213_1"></script>
+<?php foreach (($extraScripts ?? []) as $extraScript): ?>
+<script src="<?= $escape($baseUrl . $extraScript) ?>"></script>
+<?php endforeach; ?>
+<?php if (!empty($useAppShell)): ?>
+<script src="<?= $escape($baseUrl) ?>/assets/js/ui-redesign.js"></script>
+<?php endif; ?>
 </body>
 </html>

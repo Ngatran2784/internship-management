@@ -45,7 +45,7 @@ class MilestoneController extends Controller
         $userId    = (int)AuthController::id();
         $isStudent = in_array('student', $userRoles, true) && !self::canManage();
 
-        $allPeriods = InternshipPeriod::all();
+        $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: null;
         $allowedPeriodIds = [];
 
@@ -222,7 +222,7 @@ class MilestoneController extends Controller
     {
         AuthController::requireRole(...self::MANAGING_ROLES);
 
-        $allPeriods = InternshipPeriod::all();
+        $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: null;
 
         $this->render('milestones/create', [
@@ -299,7 +299,7 @@ class MilestoneController extends Controller
             return;
         }
 
-        $allPeriods = InternshipPeriod::all();
+        $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
 
         $this->render('milestones/edit', [
             'milestone'    => $milestone,

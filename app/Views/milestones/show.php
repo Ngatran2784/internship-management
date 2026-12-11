@@ -34,8 +34,8 @@ $progressPeriodId = (int)($milestone['period_id'] ?? 0);
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/dashboard">Bảng điều khiển</a></li>
-            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/milestones?period_id=<?= (int)($milestone['period_id'] ?? 0) ?>">Mốc tiến độ</a></li>
+            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/dashboard"><?= $escape($navigationLabels['/dashboard']) ?></a></li>
+            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/milestones?period_id=<?= (int)($milestone['period_id'] ?? 0) ?>"><?= $escape($navigationLabels['/milestones']) ?></a></li>
             <li class="breadcrumb-item active" aria-current="page">Chi tiết #<?= $mId ?></li>
         </ol>
     </nav>

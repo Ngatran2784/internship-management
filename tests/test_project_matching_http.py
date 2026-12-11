@@ -86,7 +86,21 @@ def topic(label):
 
 x, y, z = topic("X"), topic("Y"), topic("Z")
 path = f"/project-matching?period_id={period}"
-check("admin can see aggregate", admin.call(path)[0] == 200)
+code, _, headers = admin.call(path)
+check("admin project URL redirects to the read-only assignment hub",
+      code == 302 and headers["Location"].endswith(f"/assignments?period_id={period}"))
+
+
+def html(client, page):
+    with client.opener.open(urllib.request.Request(base + page), timeout=30) as response:
+        return response.status, response.read().decode()
+
+
+status, body = html(admin, f"/assignments?period_id={period}&tab=results")
+check("admin hub is read-only", status == 200 and "Chế độ chỉ xem" in body and 'value="preview"' not in body
+      and "/assignments/reviewer" not in body)
+status, body = html(head, f"/assignments?period_id={period}&tab=results")
+check("department head hub keeps project actions", status == 200 and 'name="action" value="preview"' in body)
 check("enterprise has no project role", enterprise.call(path)[0] == 403)
 check("admin cannot run allocation", admin.call("/project-matching", {"action": "preview", "period_id": period})[0] == 403)
 check("invalid CSRF denied", head.call("/project-matching", {"action": "preview", "period_id": period, "_csrf": "wrong"})[0] == 403)
@@ -160,3 +174,25 @@ check("exactly two results published once", sql(
     f"SELECT COUNT(*) FROM topic_assignments WHERE period_id={period} AND status='published'") == "2")
 check("student sees published result", "Nguyện vọng 1 đã xác nhận." in student.call(f"/assignments/my-result?period_id={period}")[1])
 check("legacy HTTP routes cannot bypass project workflow", head.call("/assignments/publish", {"period_id":period})[0] == 409)
+
+# An eligible student without valid wishes needs an explicit, recorded exception.
+head.action("quota", "department_head", period, lecturer_id=ids["gv001"], slots=3)
+head.action("exception", "department_head", period, status=422, student_id=unregistered,
+            topic_id=z, lecturer_id=ids["gv001"], reason="ngắn")
+head.action("exception", "department_head", period, status=422, student_id=unregistered,
+            topic_id=z, lecturer_id=ids["dn001"], reason="Bổ sung theo quyết định của bộ môn")
+head.action("exception", "department_head", period, student_id=unregistered,
+            topic_id=z, lecturer_id=ids["gv001"], reason="Bổ sung theo quyết định của bộ môn")
+check("exception records reason, actor and lock without inventing wishes", sql(f"""
+    SELECT COUNT(*) FROM assignment_exceptions e
+    JOIN topic_assignments a ON a.id=e.assignment_id
+    JOIN project_assignment_locks l ON l.assignment_id=a.id
+    WHERE a.period_id={period} AND a.student_id={unregistered} AND a.status='draft'
+      AND e.created_by={ids['tbm001']} AND LENGTH(e.reason)>10
+      AND NOT EXISTS (SELECT 1 FROM topic_wishes w WHERE w.period_id=a.period_id AND w.student_id=a.student_id)
+""") == "1")
+head.action("preview", "department_head", period)
+head.action("approve", "department_head", period, run_id=run())
+head.action("publish", "department_head", period, run_id=run())
+check("exception can be published without changing the two existing results", sql(
+    f"SELECT COUNT(*) FROM topic_assignments WHERE period_id={period} AND status='published'") == "3")

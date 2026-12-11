@@ -26,7 +26,11 @@ class InternshipLogController extends Controller
         }
 
         try {
-            $periods = InternshipPeriod::all();
+            $periods = InternshipPeriod::visibleTo(AuthController::roles());
+            if ($periodId && !in_array((int)$periodId, array_map('intval', array_column($periods, 'id')), true)) {
+                http_response_code(404);
+                return;
+            }
             $logsById = [];
 
             if (AuthController::hasRole('student')) {

@@ -103,8 +103,11 @@ final class StatisticsController extends Controller
         }
 
         $binary = self::workbook($data)->toString();
-        $name = 'thong-ke-' . $report
-            . ($filters['period'] ? '-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$filters['period']['code']) : '')
+        // Tên tệp không dấu, đọc được: loại báo cáo + mã đợt (nếu lọc) + thời điểm xuất. Nội dung luôn là XLSX thật (ZIP OOXML).
+        $slugs = ['students' => 'sinh-vien', 'topics' => 'de-tai', 'positions' => 'vi-tri-doanh-nghiep',
+            'submissions' => 'nop-bao-cao', 'results' => 'ket-qua-danh-gia'];
+        $name = 'thong-ke-' . ($slugs[$report] ?? $report)
+            . ($filters['period'] ? '-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$filters['period']['code']) : '-tat-ca-dot')
             . '-' . date('Ymd-His') . '.xlsx';
         http_response_code(200);
         header('Content-Type: ' . XlsxWriter::MIME);

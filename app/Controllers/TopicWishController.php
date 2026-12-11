@@ -38,15 +38,13 @@ class TopicWishController extends Controller
         try {
             // Lấy danh sách nguyện vọng của sinh viên
             $wishes = TopicWish::getByStudent($studentId);
+            if (!InternshipPeriod::canViewDrafts($roles)) {
+                $wishes = array_values(array_filter($wishes, static fn(array $wish): bool => $wish['period_status'] !== InternshipPeriod::STATUS_DRAFT));
+            }
 
             // Lấy danh sách các đợt đang mở tiếp nhận đăng ký
-            $activePeriods = InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE]);
-            $openPeriods = [];
-            foreach ($activePeriods as $p) {
-                if (TopicWish::isPeriodOpenForRegistration((int)$p['id'])) {
-                    $openPeriods[] = $p;
-                }
-            }
+            $activePeriods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
+            $openPeriods = array_values(array_filter($activePeriods, [TopicWish::class, 'isPeriodRowOpen']));
         } catch (Throwable $e) {
             error_log('TopicWishController index error: ' . $e->getMessage());
             $wishes = [];
@@ -54,13 +52,10 @@ class TopicWishController extends Controller
             AuthController::setFlash('error', 'Không thể tải danh sách nguyện vọng. Vui lòng thử lại sau.');
         }
 
-        $lockedPeriods = [];
-        foreach (array_unique(array_merge(array_column($wishes, 'period_id'), array_column($openPeriods, 'id'))) as $pid) {
-            $reason = TopicWish::lockReason($studentId, (int)$pid);
-            if ($reason !== null) {
-                $lockedPeriods[(int)$pid] = $reason;
-            }
-        }
+        $lockedPeriods = TopicWish::lockReasons(
+            $studentId,
+            array_merge(array_column($wishes, 'period_id'), array_column($openPeriods, 'id'))
+        );
 
         $this->respond('topic_wishes/index', [
             'wishes'       => $wishes,
@@ -92,9 +87,9 @@ class TopicWishController extends Controller
 
         // Nếu không truyền period_id, tự động lấy đợt active đầu tiên
         if ($periodId <= 0) {
-            $activePeriods = InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE]);
+            $activePeriods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
             foreach ($activePeriods as $p) {
-                if (TopicWish::isPeriodOpenForRegistration((int)$p['id'])) {
+                if (TopicWish::isPeriodRowOpen($p)) {
                     $periodId = (int)$p['id'];
                     break;
                 }

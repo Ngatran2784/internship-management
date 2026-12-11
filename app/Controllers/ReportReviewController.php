@@ -13,6 +13,9 @@ class ReportReviewController extends Controller
     public function index(): void
     {
         AuthController::requireRole('lecturer', 'enterprise');
+        // Giảng viên và doanh nghiệp dùng tab "Cần nhận xét" trong trang Báo cáo; địa chỉ cũ chuyển hướng, giữ đợt nếu có.
+        $period = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
+        AuthController::go('/internship-reports?tab=review' . ($period ? '&period_id=' . $period : ''));
 
         $reportsById = [];
         try {
@@ -49,13 +52,13 @@ class ReportReviewController extends Controller
             return;
         }
         if (!$this->canReview($report) || !$this->isReviewable($report)) {
-            $this->fail('Bạn không thể nhận xét báo cáo này.', '/report-reviews', 403);
+            $this->fail('Bạn không thể nhận xét báo cáo này.', '/internship-reports?tab=review', 403);
             return;
         }
 
         $latestSubmission = $this->latestSubmission($report);
         if (!$latestSubmission) {
-            $this->fail('Báo cáo chưa có phiên bản tệp để nhận xét.', '/report-reviews', 422);
+            $this->fail('Báo cáo chưa có phiên bản tệp để nhận xét.', '/internship-reports?tab=review', 422);
             return;
         }
 
@@ -73,22 +76,22 @@ class ReportReviewController extends Controller
     {
         AuthController::requireRole('lecturer', 'enterprise');
         if (!AuthController::verifyCsrf()) {
-            $this->fail('Phiên làm việc không hợp lệ. Vui lòng thử lại.', '/report-reviews', 403);
+            $this->fail('Phiên làm việc không hợp lệ. Vui lòng thử lại.', '/internship-reports?tab=review', 403);
             return;
         }
 
         $reportId = filter_var($_POST['report_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$reportId || $reportId < 1) {
-            $this->fail('Mã báo cáo không hợp lệ.', '/report-reviews', 400);
+            $this->fail('Mã báo cáo không hợp lệ.', '/internship-reports?tab=review', 400);
             return;
         }
         $report = InternshipReport::findById((int)$reportId);
         if (!$report) {
-            $this->fail('Báo cáo không tồn tại.', '/report-reviews', 404);
+            $this->fail('Báo cáo không tồn tại.', '/internship-reports?tab=review', 404);
             return;
         }
         if (!$this->canReview($report) || !$this->isReviewable($report)) {
-            $this->fail('Bạn không thể nhận xét báo cáo này.', '/report-reviews', 403);
+            $this->fail('Bạn không thể nhận xét báo cáo này.', '/internship-reports?tab=review', 403);
             return;
         }
 
@@ -123,9 +126,13 @@ class ReportReviewController extends Controller
             }
         }
 
+        // Biểu mẫu nhận xét nhúng trong trang chi tiết gửi return=detail: lỗi thì quay lại đúng trang đó, giữ dữ liệu đã nhập.
+        $back = ($_POST['return'] ?? '') === 'detail'
+            ? '/internship-reports/detail?id=' . (int)$reportId
+            : '/report-reviews/create?report_id=' . (int)$reportId;
         if ($errors !== []) {
             AuthController::setFlashData('old_input', $_POST);
-            $this->fail(implode(' ', $errors), '/report-reviews/create?report_id=' . (int)$reportId);
+            $this->fail(implode(' ', $errors), $back);
             return;
         }
 
@@ -143,11 +150,11 @@ class ReportReviewController extends Controller
             AuthController::go('/internship-reports/detail?id=' . (int)$reportId);
         } catch (InvalidArgumentException $e) {
             AuthController::setFlashData('old_input', $_POST);
-            $this->fail($e->getMessage(), '/report-reviews/create?report_id=' . (int)$reportId);
+            $this->fail($e->getMessage(), $back);
         } catch (Throwable $e) {
             error_log('ReportReviewController store error: ' . $e->getMessage());
             AuthController::setFlashData('old_input', $_POST);
-            $this->fail('Không thể lưu nhận xét. Vui lòng thử lại sau.', '/report-reviews/create?report_id=' . (int)$reportId);
+            $this->fail('Không thể lưu nhận xét. Vui lòng thử lại sau.', $back);
         }
     }
 
@@ -155,13 +162,13 @@ class ReportReviewController extends Controller
     {
         $reportId = filter_var($_GET['report_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$reportId || $reportId < 1) {
-            $this->fail('Mã báo cáo không hợp lệ.', '/report-reviews', 400);
+            $this->fail('Mã báo cáo không hợp lệ.', '/internship-reports?tab=review', 400);
             return null;
         }
 
         $report = InternshipReport::findById((int)$reportId);
         if (!$report) {
-            $this->fail('Báo cáo không tồn tại.', '/report-reviews', 404);
+            $this->fail('Báo cáo không tồn tại.', '/internship-reports?tab=review', 404);
             return null;
         }
 

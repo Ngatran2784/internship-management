@@ -35,25 +35,22 @@ foreach ($milestones as $milestoneItem) {
     }
 }
 
-$pageHeadingText = 'Quản lý mốc tiến độ';
 $pageSubheadingText = 'Thiết lập các mốc thời gian, yêu cầu nộp báo cáo và theo dõi tiến độ hoàn thành của sinh viên.';
 if ($isStudent) {
-    $pageHeadingText = 'Tiến độ thực tập của tôi';
     $pageSubheadingText = 'Theo dõi các mốc nộp đề cương, báo cáo tiến độ và hạn chót hoàn thành của bạn.';
 } elseif (in_array('enterprise', $userRoles, true)) {
-    $pageHeadingText = 'Tiến độ thực tập';
     $pageSubheadingText = 'Theo dõi kế hoạch thời gian, các mốc báo cáo và tiến độ thực tập của sinh viên tại đơn vị.';
 } elseif (in_array('lecturer', $userRoles, true) && !$canManage) {
-    $pageHeadingText = 'Tiến độ sinh viên';
     $pageSubheadingText = 'Theo dõi các mốc nộp báo cáo và tiến độ thực hiện đề tài của sinh viên theo đợt.';
 }
+$pageHeadingText = $pageHeading;
 ?>
 
 <div class="container-xl my-4">
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/dashboard">Bảng điều khiển</a></li>
+            <li class="breadcrumb-item"><a href="<?= $escape($baseUrl) ?>/dashboard"><?= $escape($navigationLabels['/dashboard']) ?></a></li>
             <li class="breadcrumb-item active" aria-current="page"><?= $escape($pageHeadingText) ?></li>
         </ol>
     </nav>

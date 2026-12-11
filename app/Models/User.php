@@ -137,14 +137,22 @@ class User
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($users === []) {
+            return [];
+        }
 
-        $rolesByUser = [];
-        $rows = $pdo->query(
+        // Khi có bộ lọc chỉ tải vai trò của các tài khoản vừa lấy, không quét toàn bộ user_roles.
+        $userIds = $where ? array_map(static fn(array $u): int => (int)$u['id'], $users) : [];
+        $roleStmt = $pdo->prepare(
             'SELECT ur.`user_id`, r.`name`
                FROM `user_roles` ur
-         INNER JOIN `roles` r ON r.`id` = ur.`role_id`
-           ORDER BY r.`id` ASC'
-        )->fetchAll(PDO::FETCH_ASSOC);
+         INNER JOIN `roles` r ON r.`id` = ur.`role_id`'
+            . ($userIds ? ' WHERE ur.`user_id` IN (' . implode(',', array_fill(0, count($userIds), '?')) . ')' : '')
+            . ' ORDER BY r.`id` ASC'
+        );
+        $roleStmt->execute($userIds);
+        $rolesByUser = [];
+        $rows = $roleStmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($rows as $row) {
             $rolesByUser[(int)$row['user_id']][] = $row['name'];
@@ -162,6 +170,49 @@ class User
     /**
      * Đếm tổng số người dùng có vai trò cụ thể (tối ưu hiệu năng Dashboard)
      */
+    /**
+     * Số tài khoản toàn hệ thống theo trạng thái, dùng cho thẻ thống kê (không tải danh sách).
+     *
+     * @return array{total:int, active:int, locked:int}
+     */
+    public static function statusCounts(): array
+    {
+        $row = Database::getConnection()->query(
+            'SELECT COUNT(*) AS total, COALESCE(SUM(`status` = 1), 0) AS active FROM `users`'
+        )->fetch(PDO::FETCH_ASSOC);
+        $total = (int)$row['total'];
+        $active = (int)$row['active'];
+
+        return ['total' => $total, 'active' => $active, 'locked' => $total - $active];
+    }
+
+    /**
+     * Số tài khoản (không trùng) theo từng vai trò bằng một truy vấn; vai trò chưa có tài khoản trả 0.
+     *
+     * @param string[] $roleNames
+     * @return array<string,int>
+     */
+    public static function countsByRoles(array $roleNames): array
+    {
+        $counts = array_fill_keys($roleNames, 0);
+        if ($roleNames === []) {
+            return $counts;
+        }
+        $stmt = Database::getConnection()->prepare(
+            'SELECT r.`name`, COUNT(DISTINCT ur.`user_id`) AS total
+               FROM `roles` r
+         INNER JOIN `user_roles` ur ON ur.`role_id` = r.`id`
+              WHERE r.`name` IN (' . implode(',', array_fill(0, count($roleNames), '?')) . ')
+           GROUP BY r.`name`'
+        );
+        $stmt->execute(array_values($roleNames));
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $counts[$row['name']] = (int)$row['total'];
+        }
+
+        return $counts;
+    }
+
     public static function countByRole(string $roleName): int
     {
         $pdo = Database::getConnection();

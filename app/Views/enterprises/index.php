@@ -36,7 +36,7 @@ $statusAction = isset($statusAction) && is_string($statusAction) && $statusActio
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
             <h1 class="h2 mb-1">
-                <i class="ti ti-building-skyscraper text-primary me-2"></i>Quản lý doanh nghiệp thực tập
+                <i class="ti ti-building-skyscraper text-primary me-2"></i><?= $escape($pageHeading) ?>
             </h1>
             <p class="text-secondary mb-0">Danh sách hồ sơ doanh nghiệp tiếp nhận sinh viên thực tập và trạng thái hợp tác.</p>
         </div>

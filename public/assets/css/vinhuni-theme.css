@@ -46,6 +46,27 @@ a:hover {
   color: var(--vinhuni-primary-hover);
 }
 
+/* Gạch chân: Tabler đặt `a:hover{text-decoration:underline}` (và cho .btn-link, .breadcrumb a).
+   Gạch chân của thẻ <a> lan xuống mọi chữ/icon con (nhãn, mô tả, icon trong lối tắt, mã đợt...).
+   Ở ứng dụng này liên kết là điều khiển: báo hiệu tương tác bằng màu/nền/viền, giữ viền focus bàn phím.
+   Chỉ vùng văn bản tự do đánh dấu .prose-content mới giữ gạch chân cho liên kết. */
+a:any-link,
+a:is(:hover, :focus, :focus-visible, :active),
+.btn-link:is(:hover, :focus, :focus-visible, :active),
+.breadcrumb a:is(:hover, :focus, :active) {
+  text-decoration: none;
+}
+a:focus-visible,
+.btn-link:focus-visible {
+  outline: 2px solid #4d8fe8;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.prose-content a:any-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Nút chính (Primary Button #003B71) */
 .btn-primary {
   background-color: var(--vinhuni-primary) !important;
@@ -599,6 +620,43 @@ a:hover {
 
   .topic-propose-button {
     justify-self: end;
+  }
+}
+
+/* Let flex/grid children shrink so wide tables scroll inside their own wrapper. */
+.wish-order-confirm {
+  width: min(30rem, calc(100vw - 2rem));
+}
+.wish-order-confirm::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+.app-page-wrapper,
+.app-page-wrapper .page-body,
+.app-page-wrapper .container-xl,
+.app-page-wrapper .row > *,
+.app-page-wrapper .card,
+.app-page-wrapper .card-body {
+  min-width: 0;
+}
+
+.app-page-wrapper .table-responsive {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.app-page-wrapper .card:has(> .table-responsive) {
+  overflow: clip;
+}
+
+@media (max-width: 575.98px) {
+  .app-page-wrapper .card-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .app-page-wrapper .table-responsive > table {
+    min-width: 40rem;
   }
 }
 

@@ -63,9 +63,7 @@ $formatScore = static function (mixed $score): string {
 <div class="container-xl my-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
-            <h1 class="h2 mb-1">
-                <i class="ti ti-folders text-primary me-2"></i>Danh sách hồ sơ phản biện
-            </h1>
+            <h1 class="h2 mb-1"><i class="ti ti-folders text-primary me-2"></i><?= $escape($pageHeading) ?></h1>
             <p class="text-secondary mb-0">
                 Chỉ hiển thị các hồ sơ thực tập / đồ án được phân công cho bạn với vai trò Giảng viên phản biện.
             </p>

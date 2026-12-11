@@ -121,8 +121,8 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
     <form class="card border-0 shadow-sm mb-4" id="stats-filter-form" method="get" action="<?= $escape($baseUrl . '/statistics') ?>">
         <div class="card-body">
             <input type="hidden" name="report" id="stats-report-input" value="<?= $escape($report) ?>">
-            <div class="row g-3 align-items-end">
-                <div class="col-md-4">
+            <div class="ui-filter-bar">
+                <div class="ui-filter-field">
                     <label class="form-label" for="filter-period">Đợt thực tập / đồ án</label>
                     <select class="form-select" id="filter-period" name="period_id">
                         <option value="">Tất cả các đợt</option>
@@ -135,7 +135,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
                 </div>
 
                 <?php if ($options['enterprises'] !== []): ?>
-                    <div class="col-md-4">
+                    <div class="ui-filter-field">
                         <label class="form-label" for="filter-enterprise">Doanh nghiệp</label>
                         <select class="form-select" id="filter-enterprise" name="enterprise_id">
                             <option value="">Tất cả trong phạm vi</option>
@@ -148,7 +148,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
                     </div>
                 <?php endif; ?>
 
-                <div class="col-md-4 d-flex flex-wrap gap-2">
+                <div class="ui-filter-actions">
                     <button class="btn btn-primary" type="submit" id="btn-apply-filter">
                         <i class="ti ti-filter me-1"></i>Áp dụng bộ lọc
                     </button>
@@ -157,7 +157,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
                        href="<?= $escape($baseUrl . '/statistics?report=' . rawurlencode($report)) ?>">
                         <i class="ti ti-rotate-clockwise me-1"></i>Đặt lại
                     </a>
-                    <a class="btn btn-success ms-auto<?= $data === null ? ' d-none' : '' ?>"
+                    <a class="btn btn-success<?= $data === null ? ' d-none' : '' ?>"
                        id="btn-export-excel"
                        href="<?= $escape($baseUrl . '/statistics/export?' . $queryFor(['report' => $report])) ?>">
                         <i class="ti ti-file-spreadsheet me-1"></i>Xuất Excel
@@ -729,35 +729,69 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
         renderChart(payload);
     };
 
-    const loadStatistics = async (reportOverride) => {
+    // Giữ vị trí cuộn: khóa chiều cao vùng thống kê trong lúc tải để trang không co lại và nhảy lên đầu.
+    const jumpTo = (y) => window.scrollTo({ top: Math.max(0, y), left: 0, behavior: 'instant' });
+    // Chỉ hiển thị kết quả của lần tải mới nhất: đổi tab/bộ lọc liên tiếp sẽ hủy request cũ,
+    // tránh phản hồi đến muộn ghi đè dữ liệu của bộ lọc đang chọn.
+    let activeLoad = null;
+    const loadStatistics = async (reportOverride, { push = false, y = null } = {}) => {
+        activeLoad?.abort();
+        const controller = new AbortController();
+        activeLoad = controller;
         const params = buildQueryParams(reportOverride);
         const queryString = params.toString();
+        const keepY = Number.isFinite(y) ? y : window.scrollY;
+        if (root) root.style.minHeight = root.offsetHeight + 'px';
 
         loadingBox?.classList.remove('d-none');
         errorBox?.classList.add('d-none');
         clearStaleContent();
 
         if (window.history && window.history.replaceState) {
-            window.history.replaceState(null, '', baseUrl + '/statistics?' + queryString);
+            const nextUrl = baseUrl + '/statistics?' + queryString;
+            if (push && nextUrl !== location.pathname + location.search) {
+                window.PageNav?.patchState({ y: Math.round(window.scrollY) });
+                window.history.pushState({ y: Math.round(keepY) }, '', nextUrl);
+            } else {
+                window.history.replaceState({ ...(window.history.state || {}), y: Math.round(keepY) }, '', nextUrl);
+            }
         }
 
         try {
             const response = await fetch(baseUrl + '/statistics/data?' + queryString, {
                 headers: { 'Accept': 'application/json' },
-                credentials: 'same-origin'
+                credentials: 'same-origin',
+                signal: controller.signal
             });
             const payload = await response.json().catch(() => null);
+            if (controller !== activeLoad) return;
             if (!response.ok || !payload || !payload.ok) {
                 showError((payload && payload.error) || `Không thể tải dữ liệu thống kê (HTTP ${response.status}).`);
                 return;
             }
             renderDashboard(payload);
         } catch (err) {
+            if (controller !== activeLoad) return;
             showError('Lỗi kết nối khi tải dữ liệu thống kê. Vui lòng thử lại.');
         } finally {
-            loadingBox?.classList.add('d-none');
+            // Lần tải mới hơn đang chạy sẽ tự dọn trạng thái chờ và vị trí cuộn.
+            if (controller === activeLoad) {
+                activeLoad = null;
+                loadingBox?.classList.add('d-none');
+                if (root) root.style.minHeight = '';
+                jumpTo(keepY);
+                window.PageNav?.fitInView(document.getElementById('stats-report-tabs'), root || undefined);
+            }
         }
     };
+
+    // Back/Forward giữa các tab báo cáo: tải lại báo cáo theo URL, khôi phục vị trí cuộn của mục lịch sử.
+    window.addEventListener('popstate', (event) => {
+        const params = new URLSearchParams(location.search);
+        if (periodSelect) periodSelect.value = params.get('period_id') || '';
+        if (enterpriseSelect) enterpriseSelect.value = params.get('enterprise_id') || '';
+        loadStatistics(params.get('report') || 'students', { y: event.state && event.state.y });
+    });
 
     if (form) {
         form.addEventListener('submit', (event) => {
@@ -778,7 +812,7 @@ $safeJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | J
     document.querySelectorAll('[data-report-tab]').forEach((tab) => {
         tab.addEventListener('click', (event) => {
             event.preventDefault();
-            loadStatistics(tab.dataset.reportTab);
+            loadStatistics(tab.dataset.reportTab, { push: true });
         });
     });
 

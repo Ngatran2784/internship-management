@@ -28,7 +28,10 @@ class TopicAssignmentController extends Controller
     /**
      * Kiểm tra quyền quản lý / phân công đề tài (Trưởng bộ môn)
      */
-    private function redirectProject(int $period): bool
+    /** Các tab của trang gộp "Phân công đề tài". */
+    public const HUB_TABS = ['overview', 'wishes', 'lecturers', 'results'];
+
+    private function redirectProject(int $period, string $tab = 'results'): bool
     {
         if (!$period || (InternshipPeriod::findById($period)['type'] ?? '') !== 'graduation_project') {
             return false;
@@ -37,7 +40,8 @@ class TopicAssignmentController extends Controller
             $this->sendJson(['ok' => false, 'error' => 'Sử dụng quy trình phân công đồ án.'], 409);
             return true;
         }
-        AuthController::go('/project-matching?mode=department_head&period_id=' . $period);
+        // Đợt đồ án dùng quy trình riêng (ProjectMatchingService), hiển thị trong tab tương ứng của trang gộp.
+        AuthController::go('/assignments?period_id=' . $period . '&tab=' . $tab);
     }
 
     public static function canManage(array $roles): bool
@@ -95,7 +99,7 @@ class TopicAssignmentController extends Controller
             ]);
 
             $message = sprintf(
-                'Đối sánh tự động thành công: %d sinh viên được phân công (Dự thảo), %d sinh viên chưa phân công.',
+                'Đã tạo phương án phân công: %d sinh viên được phân công (bản nháp), %d sinh viên chưa phân công.',
                 $result['total_assigned'],
                 $result['total_unassigned']
             );
@@ -114,19 +118,19 @@ class TopicAssignmentController extends Controller
                     $result['total_assigned'], $result['total_unassigned']), 'department_head');
             }
             AuthController::setFlash('success', $message);
-            AuthController::go('/assignments?period_id=' . $periodId);
+            AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (InvalidArgumentException $e) {
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Phân công tự động không hợp lệ.', 'department_head');
             $this->fail($e->getMessage(), 422, '/dashboard');
         } catch (Throwable $e) {
             if ($e instanceof \RuntimeException && $e->getCode() === 409) {
                 \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Từ chối chạy tự động trên đợt đã công bố.', 'department_head');
-                $this->fail($e->getMessage(), 409, '/assignments?period_id=' . $periodId);
+                $this->fail($e->getMessage(), 409, '/assignments?period_id=' . $periodId . '&tab=results');
                 return;
             }
             error_log('AutoMatch error: ' . $e->getMessage());
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, 'Lỗi hệ thống khi phân công tự động.', 'department_head');
-            $this->fail('Không thể thực hiện phân công tự động: ' . $e->getMessage(), 500, '/dashboard');
+            $this->fail('Không thể thực hiện phân công tự động: ' . $this->userMessage($e), 500, '/dashboard');
         }
     }
 
@@ -168,12 +172,16 @@ class TopicAssignmentController extends Controller
                 'data' => $result,
             ], 200);
         } catch (Throwable $e) {
-            $this->fail('Lỗi mô phỏng: ' . $e->getMessage(), 500, '/dashboard');
+            $this->fail('Lỗi mô phỏng: ' . $this->userMessage($e), 500, '/dashboard');
         }
     }
 
     /**
-     * GET /assignments - Danh sách phân công đề tài theo đợt
+     * GET /assignments - Trang gộp "Phân công đề tài" (Quản trị viên: chỉ xem; Trưởng bộ môn: thao tác).
+     *
+     * Chọn loại đợt (thực tập / đồ án) và đợt; nội dung chia 4 tab: tổng quan, nguyện vọng sinh viên,
+     * giảng viên & chỉ tiêu, kết quả phân công. Thực tập dùng TopicMatchingService, đồ án dùng
+     * ProjectMatchingService như trước; trang này chỉ gom điều hướng và hiển thị.
      */
     public function index(): void
     {
@@ -185,25 +193,37 @@ class TopicAssignmentController extends Controller
         $isManager = true;
         $canEdit = AuthController::hasRole('department_head');
 
-        $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
-        $periods  = InternshipPeriod::all();
+        $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
+        $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        $tab = is_string($_GET['tab'] ?? null) && in_array($_GET['tab'], self::HUB_TABS, true) ? $_GET['tab'] : 'overview';
+        $requestedType = is_string($_GET['type'] ?? null) && in_array($_GET['type'], InternshipPeriod::ALLOWED_TYPES, true)
+            ? $_GET['type'] : null;
 
-        if (!$periodId && !empty($periods)) {
-            // Mặc định chọn đợt active đầu tiên hoặc đợt mới nhất
-            foreach ($periods as $p) {
-                if ($p['status'] === 'active') {
-                    $periodId = (int)$p['id'];
+        $selectedPeriod = null;
+        $invalidPeriod = false;
+        if ($periodId) {
+            foreach ($allPeriods as $p) {
+                if ((int)$p['id'] === $periodId) {
+                    $selectedPeriod = $p;
                     break;
                 }
             }
-            if (!$periodId) {
-                $periodId = (int)$periods[0]['id'];
+            $invalidPeriod = $selectedPeriod === null;
+        } else {
+            // Mặc định: đợt đang mở đầu tiên (đúng loại nếu có chọn loại), nếu không có thì đợt mới nhất.
+            $candidates = $requestedType === null ? $allPeriods
+                : array_values(array_filter($allPeriods, static fn(array $p): bool => $p['type'] === $requestedType));
+            foreach ($candidates as $p) {
+                if ($p['status'] === InternshipPeriod::STATUS_ACTIVE) {
+                    $selectedPeriod = $p;
+                    break;
+                }
             }
+            $selectedPeriod ??= $candidates[0] ?? null;
         }
-
-        if ($canEdit && $this->redirectProject((int)$periodId)) {
-            return;
-        }
+        $periodId = $selectedPeriod ? (int)$selectedPeriod['id'] : 0;
+        $type = $selectedPeriod['type'] ?? $requestedType ?? InternshipPeriod::TYPE_INTERNSHIP;
+        $isProject = $type === InternshipPeriod::TYPE_GRADUATION_PROJECT;
 
         // Thu nhận và kiểm tra tính hợp lệ của các bộ lọc đầu vào
         $rawStatus     = isset($_GET['status']) && is_string($_GET['status']) ? trim($_GET['status']) : '';
@@ -229,54 +249,68 @@ class TopicAssignmentController extends Controller
             $validatedLecturerId = (int)$rawLecturerId;
         }
 
-        $assignments    = [];
-        $unassigned     = [];
-        $statistics     = [];
-        $approvedTopics = [];
-
-        if ($periodId) {
-            $assignments    = TopicAssignment::getByPeriod($periodId, $filters);
-            $unassigned     = TopicAssignment::getUnassignedStudents($periodId);
-            $unassigned     = $this->withDiagnosis((int)$periodId, $unassigned);
-            $statistics     = TopicAssignment::getStatistics($periodId);
-            $approvedTopics = TopicAssignment::getApprovedTopicsWithSlots($periodId);
-        }
-
-        $viewData = [
-            'periods'        => $periods,
-            'currentPeriod'  => $periodId,
-            'assignments'    => $assignments,
-            'unassigned'     => $unassigned,
-            'wishes'         => $periodId ? TopicWish::getByPeriod($periodId) : [],
-            'statistics'     => $statistics,
-            'approvedTopics' => $approvedTopics,
-            'lecturers'      => User::all('lecturer', null, 1),
-            'reviewerForms'  => $periodId
-                ? TopicAssignment::reviewerEvaluationStatuses(Database::getConnection(), (int)$periodId)
-                : [],
-            'filters'        => [
-                'status'      => $validatedStatus,
-                'keyword'     => $validatedKeyword,
-                'lecturer_id' => $validatedLecturerId,
-            ],
-            'isManager'      => $isManager,
-            'canEdit'        => $canEdit,
-            'statusLabels'   => TopicAssignment::STATUS_LABELS,
-            'statusBadges'   => TopicAssignment::STATUS_BADGES,
-            'methodLabels'   => TopicAssignment::METHOD_LABELS,
-            'methodBadges'   => TopicAssignment::METHOD_BADGES,
-            'csrf_token'     => AuthController::csrfToken(),
-            'success'        => AuthController::pullFlash('success'),
-            'error'          => AuthController::pullFlash('error'),
-        ];
-
-        // Nếu client yêu cầu JSON (API/Fetch/AJAX):
         if ($this->wantsJson()) {
-            $this->sendJson(array_merge(['ok' => true], $viewData), 200);
+            if ($canEdit && $this->redirectProject($periodId)) {
+                return;
+            }
+            // API JSON giữ nguyên dạng dữ liệu cũ (lọc phía máy chủ).
+            $this->sendJson(array_merge(['ok' => true], [
+                'periods'        => $allPeriods,
+                'currentPeriod'  => $periodId,
+                'assignments'    => $periodId ? TopicAssignment::getByPeriod($periodId, $filters) : [],
+                'unassigned'     => $periodId ? TopicAssignment::getUnassignedStudents($periodId) : [],
+                'wishes'         => $periodId ? TopicWish::getByPeriod($periodId) : [],
+                'statistics'     => $periodId ? TopicAssignment::getStatistics($periodId) : [],
+                'approvedTopics' => $periodId ? TopicAssignment::getApprovedTopicsWithSlots($periodId) : [],
+                'filters'        => ['status' => $validatedStatus, 'keyword' => $validatedKeyword, 'lecturer_id' => $validatedLecturerId],
+                'isManager'      => $isManager,
+                'canEdit'        => $canEdit,
+            ]), 200);
             return;
         }
 
-        // Nếu client duyệt Web thông thường: Phản hồi View hoặc trang thông báo chuẩn
+        $typeCounts = array_count_values(array_column($allPeriods, 'type'));
+        $viewData = [
+            'periods'       => array_values(array_filter($allPeriods, static fn(array $p): bool => $p['type'] === $type)),
+            'typeCounts'    => $typeCounts,
+            'periodType'    => $type,
+            'isProject'     => $isProject,
+            'tab'           => $tab,
+            'currentPeriod' => $periodId,
+            'selectedPeriod'=> $selectedPeriod,
+            'invalidPeriod' => $invalidPeriod,
+            'filters'       => [
+                // Bộ lọc của URL cũ được giữ và áp dụng làm giá trị ban đầu cho ô tìm kiếm / trạng thái.
+                'status'      => $rawStatus === 'unassigned' ? 'unassigned' : $validatedStatus,
+                'keyword'     => $validatedKeyword,
+                'lecturer_id' => $validatedLecturerId,
+            ],
+            'isManager'     => $isManager,
+            'canEdit'       => $canEdit,
+            'statusLabels'  => TopicAssignment::STATUS_LABELS,
+            'statusBadges'  => TopicAssignment::STATUS_BADGES,
+            'methodLabels'  => TopicAssignment::METHOD_LABELS,
+            'methodBadges'  => TopicAssignment::METHOD_BADGES,
+            'csrf_token'    => AuthController::csrfToken(),
+            'success'       => AuthController::pullFlash('success'),
+            'error'         => AuthController::pullFlash('error'),
+        ];
+
+        if ($periodId && $isProject) {
+            $viewData += ProjectMatchingController::hubData($periodId, $canEdit);
+        } elseif ($periodId) {
+            $unassigned = $this->withDiagnosis($periodId, TopicAssignment::getUnassignedStudents($periodId));
+            $viewData += [
+                'assignments'    => TopicAssignment::getByPeriod($periodId),
+                'unassigned'     => $unassigned,
+                'wishes'         => TopicWish::getByPeriod($periodId),
+                'statistics'     => TopicAssignment::getStatistics($periodId),
+                'approvedTopics' => TopicAssignment::getApprovedTopicsWithSlots($periodId),
+                'lecturers'      => User::all('lecturer', null, 1),
+                'reviewerForms'  => TopicAssignment::reviewerEvaluationStatuses(Database::getConnection(), $periodId),
+            ];
+        }
+
         $this->respond('assignments/index', $viewData);
     }
 
@@ -294,7 +328,7 @@ class TopicAssignmentController extends Controller
             return;
         }
 
-        $periods = InternshipPeriod::all();
+        $periods = InternshipPeriod::visibleTo(AuthController::roles());
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$selectedPeriodId && !empty($periods)) {
             foreach ($periods as $p) {
@@ -317,11 +351,6 @@ class TopicAssignmentController extends Controller
         $topics = $selectedPeriodId ? Topic::all(['period_id' => $selectedPeriodId, 'status' => 'approved']) : [];
         $lecturers = User::all('lecturer');
 
-        $baseUrl = rtrim((string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
-        // Trích xuất base URL chuẩn
-        $reqUri = $_SERVER['REQUEST_URI'] ?? '';
-        $base = '/CNPM/internship-management/public';
-
         $this->render('assignments/create', [
             'periods'   => $periods,
             'students'  => $students,
@@ -330,7 +359,8 @@ class TopicAssignmentController extends Controller
             'old'       => ['period_id' => $selectedPeriodId],
             'errors'    => [],
             'csrfToken' => AuthController::csrfToken(),
-            'submitUrl' => $base . '/assignments/create',
+            // Ghép theo thư mục chạy thực tế (XAMPP thư mục con hoặc VirtualHost trỏ vào public).
+            'submitUrl' => AuthController::url('/assignments/create'),
             'canSubmit' => true,
             'success'   => AuthController::pullFlash('success'),
             'error'     => AuthController::pullFlash('error'),
@@ -385,10 +415,10 @@ class TopicAssignmentController extends Controller
             TopicAssignment::assignManual($periodId, $studentId, $topicId, $lecturerId, $userId, $notes ?: null);
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, true, "Phân công thủ công sinh viên #$studentId vào đề tài #$topicId.", 'department_head');
             AuthController::setFlash('success', 'Phân công đề tài thủ công thành công.');
-            AuthController::go('/assignments?period_id=' . $periodId);
+            AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('assign', 'period', (int)$periodId, false, "Phân công thủ công sinh viên #$studentId không thành công.", 'department_head');
-            $this->fail('Lỗi phân công: ' . $e->getMessage(), 422, '/assignments?period_id=' . $periodId);
+            $this->fail('Lỗi phân công: ' . $this->userMessage($e), 422, '/assignments?period_id=' . $periodId . '&tab=results');
         }
     }
 
@@ -458,10 +488,10 @@ class TopicAssignmentController extends Controller
             $count = TopicAssignment::publishPeriodAssignments((int)$periodId, $userId);
             \App\Models\AuditLog::event('publish', 'period', (int)$periodId, true, "Công bố phân công cho $count sinh viên.", 'department_head');
             AuthController::setFlash('success', "Công bố kết quả phân công thành công cho {$count} sinh viên.");
-            AuthController::go('/assignments?period_id=' . $periodId);
+            AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('publish', 'period', (int)$periodId, false, 'Công bố phân công không thành công.', 'department_head');
-            $this->fail('Lỗi công bố kết quả: ' . $e->getMessage(), 500, '/assignments?period_id=' . $periodId);
+            $this->fail('Lỗi công bố kết quả: ' . $this->userMessage($e), 500, '/assignments?period_id=' . $periodId . '&tab=results');
         }
     }
 
@@ -499,10 +529,10 @@ class TopicAssignmentController extends Controller
             $count = TopicAssignment::unpublishPeriodAssignments((int)$periodId);
             \App\Models\AuditLog::event('unpublish', 'period', (int)$periodId, true, "Rút lại công bố phân công của $count sinh viên.", 'department_head');
             AuthController::setFlash('success', "Đã rút lại công bố kết quả phân công về bản dự thảo cho {$count} sinh viên. Các phân công đã có nhật ký, báo cáo, phiếu chấm hoặc lịch sử tiếp nhận được giữ nguyên.");
-            AuthController::go('/assignments?period_id=' . $periodId);
+            AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
             \App\Models\AuditLog::event('unpublish', 'period', (int)$periodId, false, 'Rút lại công bố không thành công.', 'department_head');
-            $this->fail('Lỗi rút lại công bố: ' . $e->getMessage(), 500, '/assignments?period_id=' . $periodId);
+            $this->fail('Lỗi rút lại công bố: ' . $this->userMessage($e), 500, '/assignments?period_id=' . $periodId . '&tab=results');
         }
     }
 
@@ -542,17 +572,17 @@ class TopicAssignmentController extends Controller
                 return;
             }
             if (!TopicAssignment::cancelAssignment($assignmentId, $reason ?: 'Hủy bởi người quản lý', $periodId)) {
-                $this->fail('Phân công không thuộc đợt đã chọn hoặc đã hủy.', 422, '/assignments?period_id=' . $periodId);
+                $this->fail('Phân công không thuộc đợt đã chọn hoặc đã hủy.', 422, '/assignments?period_id=' . $periodId . '&tab=results');
                 return;
             }
             \App\Models\AuditLog::event('cancel', 'assignment', (int)$assignmentId, true, 'Hủy phân công.', 'department_head');
             AuthController::setFlash('success', 'Đã hủy phân công thành công.');
-            AuthController::go('/assignments?period_id=' . ($periodId ?: ''));
+            AuthController::go('/assignments?period_id=' . ($periodId ?: '') . '&tab=results');
         } catch (InvalidArgumentException $e) {
             \App\Models\AuditLog::event('cancel', 'assignment', (int)$assignmentId, false, 'Từ chối hủy phân công đã có lịch sử.', 'department_head');
-            $this->fail($e->getMessage(), 422, '/assignments?period_id=' . ($periodId ?: ''));
+            $this->fail($e->getMessage(), 422, '/assignments?period_id=' . ($periodId ?: '') . '&tab=results');
         } catch (Throwable $e) {
-            $this->fail('Lỗi hủy phân công: ' . $e->getMessage(), 500, '/assignments?period_id=' . ($periodId ?: ''));
+            $this->fail('Lỗi hủy phân công: ' . $this->userMessage($e), 500, '/assignments?period_id=' . ($periodId ?: '') . '&tab=results');
         }
     }
 
@@ -561,6 +591,7 @@ class TopicAssignmentController extends Controller
      * Giao hoặc đổi giảng viên phản biện (chỉ Trưởng bộ môn).
      * - Áp dụng cho phân công nháp hoặc đã công bố (không áp dụng phân công đã hủy).
      * - Giảng viên phản biện phải có vai trò giảng viên, đang hoạt động và khác giảng viên hướng dẫn.
+     * - Chỉ giao/đổi khi phân công đề tài đã công bố (bản nháp hoặc đã hủy bị từ chối).
      * - Khi phiếu phản biện đã được lập (bất kỳ trạng thái nào) thì không đổi sang người khác,
      *   để không làm thay đổi điểm hoặc phiếu đã khóa/công bố.
      */
@@ -581,16 +612,29 @@ class TopicAssignmentController extends Controller
         try {
             $stmt = $pdo->prepare("SELECT a.period_id, a.lecturer_id, a.status, ar.lecturer_id AS reviewer_id
                 FROM topic_assignments a LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
-                WHERE a.id = ? AND a.status IN ('draft', 'published') FOR UPDATE");
+                WHERE a.id = ? FOR UPDATE");
             $stmt->execute([$assignment]);
             $row = $stmt->fetch() ?: null;
             if (!$row || !$periodId || (int)$row['period_id'] !== $periodId) {
-                throw new \InvalidArgumentException('Phân công không tồn tại, đã hủy hoặc không thuộc đợt đã chọn.');
+                $row = null;
+                throw new \InvalidArgumentException('Phân công không tồn tại hoặc không thuộc đợt đã chọn.');
+            }
+            // Điều kiện giao/đổi GVPB là "Công bố phân công đề tài" (khác với "Công bố điểm" sau khi đánh giá).
+            // Chỉ chặn thao tác mới; dữ liệu phản biện đã có không bị sửa hoặc xóa.
+            if ($row['status'] === 'draft') {
+                throw new \InvalidArgumentException('Công bố phân công đề tài trước khi giao phản biện.');
+            }
+            if ($row['status'] !== 'published') {
+                throw new \InvalidArgumentException('Phân công đề tài đã hủy nên không thể giao phản biện.');
             }
             if (!$lecturer || (int)$row['lecturer_id'] === $lecturer
                 || !in_array('lecturer', User::getRoles($lecturer), true)
                 || (int)(User::findById($lecturer)['status'] ?? 0) !== 1) {
                 throw new \InvalidArgumentException('Chọn giảng viên phản biện đang hoạt động, có vai trò giảng viên và khác người hướng dẫn.');
+            }
+            // Không tự nhận hồ sơ: Trưởng bộ môn kiêm giảng viên không được tự giao phản biện cho chính mình.
+            if ($lecturer === (int)AuthController::id()) {
+                throw new \InvalidArgumentException('Không thể tự phân công mình làm giảng viên phản biện. Hãy chọn giảng viên khác.');
             }
             $current = $row['reviewer_id'] === null ? null : (int)$row['reviewer_id'];
             if ($current === $lecturer) {
@@ -608,11 +652,10 @@ class TopicAssignmentController extends Controller
                 'assignment',
                 (int)$assignment,
                 true,
-                ($current === null ? 'Gán' : "Đổi từ #$current sang") . " giảng viên phản biện #$lecturer"
-                    . ($row['status'] === 'published' ? ' (phân công đã công bố).' : '.'),
+                ($current === null ? 'Gán' : "Đổi từ #$current sang") . " giảng viên phản biện #$lecturer (phân công đã công bố).",
                 'department_head'
             );
-            AuthController::setFlash('success', 'Đã lưu giảng viên phản biện.');
+            AuthController::setFlash('success', 'Đã phân công giảng viên phản biện. Hồ sơ đã có trong mục Phản biện của giảng viên.');
         } catch (\InvalidArgumentException $error) {
             $pdo->rollBack();
             AuthController::setFlash('error', $error->getMessage());
@@ -620,11 +663,8 @@ class TopicAssignmentController extends Controller
             $pdo->rollBack();
             throw $error;
         }
-        $back = $_POST['return_to'] ?? '';
-        if ($row && $back === 'project-matching') {
-            $this->redirect('/project-matching?mode=department_head&period_id=' . (int)$row['period_id']);
-        }
-        $this->redirect('/assignments' . (empty($row) ? '' : '?period_id=' . (int)$row['period_id']));
+        // Cả thực tập và đồ án đều quay lại tab "Kết quả phân công" của trang gộp.
+        $this->redirect('/assignments' . (empty($row) ? '' : '?period_id=' . (int)$row['period_id'] . '&tab=results'));
     }
 
     public function progress(): void
@@ -673,19 +713,16 @@ class TopicAssignmentController extends Controller
         AuthController::requireRole('lecturer');
 
         $lecturerId = (int)($_SESSION['user_id'] ?? 0);
-        $periods    = InternshipPeriod::all();
+        $periods    = InternshipPeriod::visibleTo(AuthController::roles());
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
 
-        if (!$selectedPeriodId && !empty($periods)) {
-            foreach ($periods as $p) {
-                if (($p['status'] ?? '') === 'active') {
-                    $selectedPeriodId = (int)$p['id'];
-                    break;
-                }
-            }
-            if (!$selectedPeriodId) {
-                $selectedPeriodId = (int)$periods[0]['id'];
-            }
+        if ($selectedPeriodId && !in_array((int)$selectedPeriodId, array_map('intval', array_column($periods, 'id')), true)) {
+            http_response_code(404);
+            return;
+        }
+        if (!$selectedPeriodId) {
+            $selected = InternshipPeriod::defaultFor($periods, $lecturerId, AuthController::roles());
+            $selectedPeriodId = $selected ? (int)$selected['id'] : null;
         }
 
         $students = [];
@@ -714,8 +751,12 @@ class TopicAssignmentController extends Controller
         AuthController::requireRole('enterprise');
 
         $enterpriseId = (int)($_SESSION['user_id'] ?? 0);
-        $periods      = InternshipPeriod::all(['type' => InternshipPeriod::TYPE_INTERNSHIP]);
+        $periods      = InternshipPeriod::visibleTo(AuthController::roles(), ['type' => InternshipPeriod::TYPE_INTERNSHIP]);
         $selectedPeriodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($selectedPeriodId && !in_array((int)$selectedPeriodId, array_map('intval', array_column($periods, 'id')), true)) {
+            http_response_code(404);
+            return;
+        }
 
         if (!$selectedPeriodId && !empty($periods)) {
             foreach ($periods as $p) {
@@ -752,7 +793,7 @@ class TopicAssignmentController extends Controller
         AuthController::requireRole('student');
 
         $studentId = (int)AuthController::id();
-        $allPeriods = InternshipPeriod::all();
+        $allPeriods = InternshipPeriod::visibleTo(AuthController::roles());
         $isStudentOnly = !AuthController::hasRole('admin');
 
         if ($isStudentOnly) {
@@ -814,21 +855,26 @@ class TopicAssignmentController extends Controller
     // =========================================================================
 
     /**
-     * Phản hồi chuẩn: Nếu View tồn tại thì render, ngược lại hiển thị trang chờ tích hợp chuẩn Tabler
-     * (Tuyệt đối không xuất JSON thô ra màn hình duyệt Web thông thường)
+     * Thông báo lỗi an toàn để hiển thị: giữ thông báo nghiệp vụ (vượt chỉ tiêu, đã công bố...),
+     * nhưng không đưa lỗi SQL hay lỗi PHP nội bộ (có thể chứa câu lệnh, đường dẫn tệp) ra giao diện.
+     */
+    private function userMessage(Throwable $e): string
+    {
+        if ($e instanceof \PDOException || $e instanceof \Error || str_contains($e->getMessage(), 'SQLSTATE')) {
+            error_log('TopicAssignmentController: ' . $e::class . ': ' . $e->getMessage());
+            return 'Hệ thống gặp sự cố khi xử lý dữ liệu. Vui lòng thử lại sau.';
+        }
+
+        return $e->getMessage();
+    }
+
+    /**
+     * Phản hồi HTML chuẩn với mã trạng thái HTTP.
      */
     protected function respond(string $view, array $data, int $statusCode = 200): void
     {
         http_response_code($statusCode);
-        $viewPath = dirname(__DIR__) . '/Views/' . str_replace('.', '/', $view) . '.php';
-
-        if (file_exists($viewPath)) {
-            $this->render($view, $data);
-            return;
-        }
-
-        // Xử lý trường hợp View chưa được triển khai cho trang HTML thông thường:
-        $this->renderPendingView($view, $data);
+        $this->render($view, $data);
     }
 
     /**
@@ -873,71 +919,5 @@ class TopicAssignmentController extends Controller
             header('Content-Type: application/json; charset=UTF-8');
         }
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    }
-
-    /**
-     * Render trang HTML thông báo trạng thái chờ tích hợp giao diện (thay vì in JSON thô)
-     */
-    private function renderPendingView(string $view, array $data): void
-    {
-        $title = 'Phân công đề tài & Giảng viên';
-        $currentPeriod = $data['currentPeriod'] ?? 0;
-        $stats = $data['statistics'] ?? [];
-        $totalAssigned = $stats['active_assignments'] ?? 0;
-        $totalRegistered = $stats['total_registered'] ?? 0;
-
-        echo '<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>' . self::escape($title) . ' - Trường Đại học Vinh</title>
-    <link rel="stylesheet" href="/CNPM/internship-management/public/assets/css/tabler.min.css">
-    <link rel="stylesheet" href="/CNPM/internship-management/public/assets/css/vinhuni-theme.css">
-</head>
-<body class="border-top-wide border-primary d-flex flex-column">
-    <div class="page page-center">
-        <div class="container-tight py-4">
-            <div class="text-center mb-4">
-                <a href="/CNPM/internship-management/public/dashboard" class="navbar-brand navbar-brand-autodark">
-                    <h2 class="text-primary m-0">HỆ THỐNG QUẢN LÝ THỰC TẬP</h2>
-                </a>
-            </div>
-            <div class="card card-md shadow-sm">
-                <div class="card-status-top bg-warning"></div>
-                <div class="card-body text-center py-4">
-                    <div class="mb-3">
-                        <span class="badge bg-warning-lt fs-2 p-2">
-                            <i class="ti ti-clock-pause"></i> Đang chờ tích hợp giao diện
-                        </span>
-                    </div>
-                    <h3 class="card-title text-dark">Chức năng Phân công đề tài & Giảng viên</h3>
-                    <p class="text-secondary">
-                        Tầng xử lý dữ liệu, CSDL và Thuật toán đối sánh tự động (Backend) đã sẵn sàng.<br>
-                        Giao diện trực quan (View: <code>' . self::escape($view) . '</code>) đang trong quá trình hoàn thiện.
-                    </p>
-                    <div class="bg-light p-3 rounded text-start mb-3">
-                        <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted">Đợt thực tập ID:</span>
-                            <span class="fw-bold">' . (int)$currentPeriod . '</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted">Tổng sinh viên nộp NV:</span>
-                            <span class="fw-bold">' . (int)$totalRegistered . '</span>
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <span class="text-muted">Số SV đã phân công:</span>
-                            <span class="fw-bold text-success">' . (int)$totalAssigned . '</span>
-                        </div>
-                    </div>
-                    <a href="/CNPM/internship-management/public/dashboard" class="btn btn-primary w-100">
-                        <i class="ti ti-arrow-left me-1"></i> Quay về Bảng điều khiển
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-</body>
-</html>';
     }
 }

@@ -1,0 +1,192 @@
+/* Trang gộp "Phân công đề tài" — dùng cho Quản trị viên và Trưởng bộ môn.
+   Cỡ chữ: tiêu đề 28px, nội dung/bảng 14–15px, chú thích 13px; chữ phụ #4f5f77 (tương phản >= 4.5:1 trên nền trắng). */
+.ah-page {
+  --ah-blue: #1761cf;
+  --ah-blue-soft: #eaf2ff;
+  --ah-text: #16233b;
+  --ah-muted: #4f5f77;
+  --ah-line: #dfe6f0;
+  color: var(--ah-text);
+  font-size: 15px;
+  padding-bottom: 24px;
+}
+.ah-head { margin: 22px 0 18px; }
+.ah-title { font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -.3px; margin: 0; color: var(--ah-text); }
+.ah-lead { margin: 6px 0 0; font-size: 15px; color: var(--ah-muted); }
+
+.ah-readonly { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 16px; margin-bottom: 16px;
+  background: #e8f1ff; border: 1px solid #b9d3f8; border-radius: 10px; color: #12408a; font-size: 14px; }
+.ah-readonly > .ti { font-size: 20px; }
+.ah-readonly strong { font-size: 15px; font-weight: 700; }
+.ah-readonly span { color: #2a4f86; }
+
+.ah-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px 18px; margin-bottom: 8px;
+  background: #fff; border: 1px solid var(--ah-line); border-radius: 12px; }
+.ah-filter-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ah-filter-label { font-size: 14px; font-weight: 600; color: var(--ah-text); white-space: nowrap; margin: 0; }
+.ah-filter-period { flex: 1 1 360px; }
+.ah-filter-period .form-select { min-width: 0; flex: 1; font-size: 14px; min-height: 40px; }
+.ah-segment { display: inline-flex; padding: 3px; border: 1px solid var(--ah-line); border-radius: 9px; background: #f4f7fb; }
+.ah-segment-item { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 7px; font-size: 14px; font-weight: 600;
+  color: #33476a; text-decoration: none; white-space: nowrap; }
+.ah-segment-item:hover, .ah-segment-item:focus { color: var(--ah-blue); background: #fff; }
+.ah-segment-item.active { background: var(--ah-blue); color: #fff; box-shadow: 0 2px 6px #1761cf33; }
+.ah-segment-count { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: #dfe8f6; color: #24406b; font-size: 12px; font-weight: 700; }
+.ah-segment-item.active .ah-segment-count { background: #ffffff33; color: #fff; }
+.ah-period-meta { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 10px;
+  border-top: 1px dashed var(--ah-line); font-size: 14px; color: var(--ah-muted); }
+.ah-period-code { font-weight: 700; color: #1b4f9c; }
+.ah-period-name { color: var(--ah-text); font-weight: 600; overflow-wrap: anywhere; }
+.ah-period-dates { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+.ah-scope { display: flex; align-items: center; gap: 6px; margin: 10px 0; font-size: 13px; color: var(--ah-muted); }
+.ah-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.ah-stat { display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: #fff; border: 1px solid var(--ah-line); border-radius: 12px; min-width: 0; }
+.ah-stat-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 11px; font-size: 24px; flex-shrink: 0; }
+.ah-stat-copy { min-width: 0; }
+.ah-stat-label { font-size: 14px; font-weight: 600; color: #3d4e68; }
+.ah-stat-value { font-size: 28px; font-weight: 700; line-height: 1.15; color: var(--ah-text); font-variant-numeric: tabular-nums; }
+.ah-stat-hint { font-size: 13px; color: var(--ah-muted); margin-top: 2px; }
+.ah-tone-blue { background: #eaf2ff; color: #1f5fbf; }
+.ah-tone-green { background: #e6f6ec; color: #1f7a4a; }
+.ah-tone-violet { background: #efebff; color: #5b45b0; }
+.ah-tone-red { background: #fdeceb; color: #b42d2d; }
+
+.ah-tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.ah-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--ah-line); border-radius: 9px;
+  background: #fff; color: #33476a; font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ah-tab > .ti { font-size: 18px; }
+.ah-tab:hover, .ah-tab:focus { color: var(--ah-blue); border-color: #b9d3f8; background: #f5f9ff; }
+.ah-tab.active { color: #0f4fb0; background: #dfeafc; border-color: #9fc1f3; }
+
+.ah-panel { display: flex; flex-direction: column; gap: 16px; }
+.ah-card { background: #fff; border: 1px solid var(--ah-line); border-radius: 12px; overflow: hidden; }
+.ah-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; }
+.ah-card-title { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 18px; font-weight: 700; color: var(--ah-text); }
+.ah-card-title > .ti { color: var(--ah-blue); font-size: 22px; }
+.ah-card-desc { margin: 5px 0 0; font-size: 14px; color: var(--ah-muted); max-width: 900px; }
+.ah-card-foot { padding: 0 20px 18px; }
+.ah-actions { padding-bottom: 18px; }
+.ah-actions > :not(.ah-card-head) { margin-left: 20px; margin-right: 20px; }
+.ah-action-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.ah-action-row > form { margin: 0; }
+.ah-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ah-grid-tight { gap: 14px; }
+.ah-form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.ah-form-stack, .ah-form-card > div { display: flex; flex-direction: column; gap: 10px; }
+.ah-form-card { padding: 14px; border: 1px solid var(--ah-line); border-radius: 10px; background: #fafcff; }
+.ah-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; flex: 1 1 280px; margin: 0; }
+.ah-form-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ah-page .form-label { font-size: 14px; font-weight: 600; }
+.ah-page .btn { font-size: 14px; font-weight: 600; }
+
+.ah-facts { margin: 0; padding: 0 20px 16px; }
+.ah-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid #edf1f7; font-size: 15px; }
+.ah-facts dt { font-weight: 500; color: #3d4e68; }
+.ah-facts dd { margin: 0; font-weight: 700; color: var(--ah-text); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ah-steps { list-style: none; margin: 0; padding: 0 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ah-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.ah-steps strong { display: block; font-size: 15px; }
+.ah-steps small { display: block; font-size: 14px; color: var(--ah-muted); }
+.ah-step-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #eef2f7; color: #5c6b82; flex-shrink: 0; }
+.ah-steps li.is-done .ah-step-icon { background: #e6f6ec; color: #1f7a4a; }
+
+.ah-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 0 20px 14px; }
+.ah-search { position: relative; flex: 1 1 320px; max-width: 520px; margin: 0; }
+.ah-search > .ti { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #5c6b82; font-size: 18px; pointer-events: none; }
+.ah-search .form-control { padding-left: 38px; font-size: 14px; min-height: 40px; }
+.ah-select { margin: 0 0 0 auto; flex: 0 1 240px; }
+.ah-select .form-select { font-size: 14px; min-height: 40px; }
+.ah-count { font-size: 13px; color: var(--ah-muted); white-space: nowrap; }
+
+/* Bảng cuộn trong vùng riêng, không làm tràn trang. */
+.ah-table-wrap { overflow-x: auto; border-top: 1px solid var(--ah-line); -webkit-overflow-scrolling: touch; }
+.ah-table-wrap:focus-visible { outline: 2px solid #5f9cef; outline-offset: -2px; }
+.ah-table { margin: 0; min-width: 760px; font-size: 14px; }
+.ah-table thead th { background: #f5f8fc; color: #33476a; font-size: 13px; font-weight: 700; text-transform: none; letter-spacing: 0;
+  padding: 11px 14px; border-bottom: 1px solid var(--ah-line); white-space: nowrap; }
+.ah-table td { padding: 12px 14px; vertical-align: middle; color: #2b3a52; border-color: #edf1f7; }
+.ah-table tbody tr:hover { background: #fafcff; }
+.ah-table th:first-child, .ah-table td:first-child { padding-left: 20px; }
+.ah-table th:last-child, .ah-table td:last-child { padding-right: 20px; }
+.ah-person { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+.ah-person strong { display: block; font-size: 14px; font-weight: 700; color: var(--ah-text); }
+.ah-person small { display: block; font-size: 14px; color: #3d4e68; }
+.ah-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--ah-blue-soft); color: var(--ah-blue); font-size: 18px; flex-shrink: 0; }
+.ah-cell-title { font-weight: 600; color: var(--ah-text); min-width: 160px; }
+.ah-cell-sub { font-size: 13px; color: var(--ah-muted); margin-top: 3px; }
+.ah-muted { color: var(--ah-muted); }
+.ah-empty-cell { text-align: center; padding: 28px 16px !important; color: var(--ah-muted) !important; }
+.ah-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.ah-row-actions form { display: inline-flex; gap: 6px; margin: 0; }
+.ah-inline-form { display: flex; gap: 6px; margin-top: 6px; min-width: 220px; }
+.ah-icon-btn { display: inline-grid; place-items: center; width: 36px; height: 34px; border: 1px solid #cfe0f7; border-radius: 8px;
+  background: #f1f6ff; color: var(--ah-blue); font-size: 19px; padding: 0; }
+.ah-icon-btn:hover, .ah-icon-btn:focus { background: #dfeafc; color: #0f4fb0; }
+
+.ah-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; line-height: 1.5; }
+.ah-badge-blue { background: #e6efff; color: #174ea6; }
+.ah-badge-green { background: #e3f5ea; color: #19663d; }
+.ah-badge-amber { background: #fff1d9; color: #8a5300; }
+.ah-badge-red { background: #fde8e7; color: #a32222; }
+.ah-badge-violet { background: #eee9ff; color: #4c3a9e; }
+.ah-badge-gray { background: #eef1f5; color: #44526a; }
+
+.ah-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--ah-line); font-size: 14px; color: var(--ah-muted); }
+.ah-pagination-buttons { display: inline-flex; gap: 8px; }
+.ah-alert-warning { display: flex; align-items: center; gap: 8px; margin: 0 20px 16px; padding: 11px 14px; border-radius: 9px;
+  background: #fff4dc; border: 1px solid #f3d595; color: #6e4300; font-size: 14px; font-weight: 600; }
+.ah-pagination + .ah-alert-warning, .ah-table-wrap + .ah-alert-warning { margin-top: 14px; }
+.ah-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 20px; text-align: center; color: var(--ah-muted); font-size: 15px; }
+.ah-empty > .ti { font-size: 34px; color: #7d8ba1; }
+.ah-empty strong { color: var(--ah-text); font-size: 17px; }
+.ah-footnote { display: flex; align-items: center; gap: 7px; margin: 16px 0 0; padding: 11px 14px; border: 1px solid var(--ah-line); border-radius: 9px; background: #fff; font-size: 14px; color: var(--ah-muted); }
+
+.ah-detail-list { margin: 0; }
+.ah-detail-list > div { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid #edf1f7; font-size: 14px; }
+.ah-detail-list dt { font-weight: 600; color: #3d4e68; }
+.ah-detail-list dd { margin: 0; color: var(--ah-text); overflow-wrap: anywhere; }
+
+/* Khối giữ nguyên từ trang đồ án cũ (phương án, xác nhận trung lập) nằm trong thẻ mới. */
+.ah-page .ah-actions p { font-size: 14px; }
+.ah-page .ah-actions .ah-table-wrap { margin: 10px 0; border: 1px solid var(--ah-line); border-radius: 8px; }
+.ah-page .card .table { font-size: 14px; }
+
+@media (max-width: 1199.98px) {
+  .ah-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767.98px) {
+  .ah-grid-2 { grid-template-columns: 1fr; }
+  .ah-title { font-size: 26px; }
+  .ah-filter { padding: 12px 14px; gap: 12px; }
+  .ah-filter-group { width: 100%; flex-wrap: wrap; }
+  .ah-filter-period .form-select { width: 100%; flex-basis: 100%; }
+  .ah-segment { width: 100%; }
+  .ah-segment-item { flex: 1; justify-content: center; }
+  .ah-select { margin-left: 0; flex: 1 1 100%; }
+  .ah-search { max-width: none; flex-basis: 100%; }
+  .ah-card-head { flex-wrap: wrap; padding: 14px 16px 10px; }
+  .ah-toolbar { padding: 0 16px 12px; }
+  .ah-actions > :not(.ah-card-head) { margin-left: 16px; margin-right: 16px; }
+}
+@media (max-width: 575.98px) {
+  .ah-stats { gap: 10px; }
+  .ah-stat { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; }
+  .ah-stat-icon { width: 40px; height: 40px; font-size: 21px; }
+  .ah-stat-value { font-size: 26px; }
+  .ah-tab { padding: 9px 14px; font-size: 14px; }
+  .ah-facts > div { flex-direction: column; gap: 2px; }
+  .ah-facts dd { text-align: left; }
+}
+
+/* Đang tải nội dung tab tại chỗ: làm mờ nhẹ, giữ nguyên bố cục. */
+[data-nav-region][aria-busy="true"] .ah-panel { opacity: .55; transition: opacity .15s ease; pointer-events: none; }
+
+/* Thông tin mở rộng (giải thích thuật toán, điểm nghẽn) – không nằm trong luồng thao tác chính. */
+.ah-more { margin-top: 16px; border: 1px solid #e5ebf3; border-radius: 10px; padding: 10px 14px; background: #f8fafd; }
+.ah-more > summary { cursor: pointer; font-weight: 600; color: #1c5cba; font-size: 14px; }
+.ah-more[open] > summary { margin-bottom: 10px; }
+
+/* Cột GV phản biện: đủ rộng cho nút và lời giải thích, không bóp chữ trên màn hình hẹp. */
+.ah-reviewer-cell { min-width: 12.5rem; }

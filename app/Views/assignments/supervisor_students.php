@@ -22,7 +22,7 @@ foreach ($periods as $period) {
 ?>
 <div class="container-xl assignment-page">
     <div class="mb-4">
-        <h2 class="h3 mb-1">Sinh viên hướng dẫn và phản biện</h2>
+        <h2 class="h3 mb-1"><?= $escape($pageHeading) ?></h2>
         <p class="text-secondary mb-0">Chỉ hiển thị sinh viên được phân công cho tài khoản giảng viên hiện tại.</p>
     </div>
 

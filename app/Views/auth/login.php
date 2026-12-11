@@ -176,14 +176,6 @@ $pageTitle = 'Đăng nhập | ' . $systemName;
                 </div>
               </div>
 
-              <!-- Ghi nhớ đăng nhập -->
-              <div class="mb-3">
-                <label class="form-check">
-                  <input type="checkbox" name="remember" class="form-check-input"/>
-                  <span class="form-check-label text-secondary small">Ghi nhớ đăng nhập trên thiết bị này</span>
-                </label>
-              </div>
-
               <!-- Nút Đăng nhập -->
               <div class="form-footer mt-3">
                 <button type="submit" class="btn btn-primary w-100 py-2 fs-4 fw-medium">

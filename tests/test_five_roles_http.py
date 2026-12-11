@@ -121,7 +121,7 @@ for who, link in [(admin, "/periods"), (head, "/topics/pending"), (lecturer, "/a
 dual.expect("dual-role review menu", "/dashboard", text=f'href="{urllib.parse.urlsplit(URL).path}/topics/pending"')
 admin.expect("admin period management", "/periods/create")
 # Quyết định nghiệp vụ: Quản trị viên xem phân công ở chế độ chỉ đọc; mọi thao tác thay đổi vẫn chỉ dành cho TBM.
-admin.expect("admin views assignments read-only", "/assignments", text="Chế độ chỉ đọc")
+admin.expect("admin views assignments read-only", "/assignments", text="Chế độ chỉ xem")
 admin.expect("admin cannot run assignment matching", "/assignments/auto-match", 403, {"period_id": 1})
 admin.expect("admin cannot cancel assignments", "/assignments/cancel", 403, {"assignment_id": 1, "period_id": 1})
 admin.expect("admin direct approval denied", "/topics/pending", 403)
@@ -181,18 +181,50 @@ check("invalid reviewer requests do not mutate data", sql(f"SELECT COUNT(*) FROM
 head.expect("wrong-period cancellation denied", "/assignments/cancel", 422,
             {"assignment_id": assignment_id, "period_id": outside}, json_response=True)
 admin_student.expect("other student cannot see draft result", f"/assignments/my-result?period_id={period_id}", text="chưa")
-head.expect("assign reviewer", "/assignments/reviewer", 302, {"assignment_id": assignment_id, "reviewer_id": dual_id, "period_id": period_id})
-check("reviewer persisted", sql(f"SELECT lecturer_id FROM assignment_reviewers WHERE assignment_id={assignment_id}") == str(dual_id))
+# Điều kiện giao GVPB là "Công bố phân công đề tài": bản nháp bị từ chối kể cả khi gọi thẳng endpoint.
+head.expect("draft assignment rejects reviewer", "/assignments/reviewer", 302,
+            {"assignment_id": assignment_id, "reviewer_id": dual_id, "period_id": period_id})
+check("draft reviewer request does not mutate data", sql(f"SELECT COUNT(*) FROM assignment_reviewers WHERE assignment_id={assignment_id}") == "0")
+head.expect("draft hub explains publication first", f"/assignments?period_id={period_id}&tab=results",
+            text="Công bố phân công đề tài trước khi giao phản biện")
 head.expect("edit draft to another topic", "/assignments/manual", 302,
             {"period_id": period_id, "topic_id": auto_topic, "student_id": student_id, "lecturer_id": lecturer_id})
-check("reviewer cleared when draft changes topic", sql(f"SELECT COUNT(*) FROM assignment_reviewers WHERE assignment_id={assignment_id}") == "0")
 check("manual reassignment keeps one student row", sql(f"SELECT COUNT(*) FROM topic_assignments WHERE period_id={period_id} AND student_id={student_id}") == "1")
 head.expect("restore draft topic", "/assignments/manual", 302,
             {"period_id": period_id, "topic_id": topic_id, "student_id": student_id, "lecturer_id": lecturer_id})
-head.expect("restore reviewer", "/assignments/reviewer", 302,
-            {"assignment_id": assignment_id, "reviewer_id": dual_id, "period_id": period_id})
 
 head.expect("publish", "/assignments/publish", 302, {"period_id": period_id})
+# Publication locks both wish write routes and is the precondition for appointing a reviewer.
+before_wishes = sql(f"SELECT CONCAT(id, ':', topic_id, ':', priority) FROM topic_wishes WHERE period_id={period_id} AND student_id={student_id}")
+student.expect("published wishes cannot be replaced", "/wishes/save", 302,
+               {"period_id": period_id, "topic_id_1": auto_topic})
+student.expect("published wishes cannot be deleted", "/wishes/delete", 302, {"period_id": period_id})
+check("publication preserves wishes", before_wishes == sql(
+    f"SELECT CONCAT(id, ':', topic_id, ':', priority) FROM topic_wishes WHERE period_id={period_id} AND student_id={student_id}"))
+check("publication does not create a reviewer", sql(f"SELECT COUNT(*) FROM assignment_reviewers WHERE assignment_id={assignment_id}") == "0")
+head.expect("appoint first reviewer after publication", "/assignments/reviewer", 302,
+            {"assignment_id": assignment_id, "reviewer_id": dual_id, "period_id": period_id})
+check("published reviewer persisted", sql(f"SELECT lecturer_id FROM assignment_reviewers WHERE assignment_id={assignment_id}") == str(dual_id))
+replacement = int(sql(f"INSERT INTO users(username,email,password,full_name,status) "
+    f"SELECT 'reviewer_{suffix}','reviewer_{suffix}@example.test',password,'Replacement reviewer',1 FROM users WHERE id={lecturer_id}; SELECT LAST_INSERT_ID()"))
+sql(f"INSERT INTO user_roles(user_id,role_id) SELECT {replacement},id FROM roles WHERE name='lecturer'")
+rubric = int(sql(f"INSERT INTO rubrics(period_id,form_type,name,status) VALUES({period_id},'reviewer','HTTP reviewer rubric','active'); SELECT LAST_INSERT_ID()"))
+sql(f"INSERT INTO rubric_evaluations(assignment_id,rubric_id,form_type,evaluator_id) VALUES({assignment_id},{rubric},'reviewer',{dual_id})")
+for form_status in ["draft", "submitted", "locked", "published"]:
+    sql(f"UPDATE rubric_evaluations SET status='{form_status}' WHERE assignment_id={assignment_id} AND form_type='reviewer'")
+    head.expect(f"reviewer cannot change with {form_status} form", "/assignments/reviewer", 302,
+                {"assignment_id": assignment_id, "reviewer_id": replacement, "period_id": period_id})
+    check(f"{form_status} form retains its reviewer", sql(
+        f"SELECT lecturer_id FROM assignment_reviewers WHERE assignment_id={assignment_id}") == str(dual_id))
+# A department head who also proposes topics must use another head's review.
+own_topic = json.loads(dual.expect("head lecturer proposes topic", "/topics/create", 201,
+    {"code": f"HTTP-SELF-{suffix}", "name": "Đề tài kiểm tra tự duyệt", **kind}, json_response=True))["id"]
+dual.expect("head lecturer submits own topic", "/topics/submit", 200, {"id": own_topic}, json_response=True)
+dual.expect("head cannot approve own topic", "/topics/approve", 422, {"id": own_topic}, json_response=True)
+dual.expect("head cannot reject own topic", "/topics/reject", 422,
+            {"id": own_topic, "comments": "Tự từ chối đề tài."}, json_response=True)
+check("self review leaves pending topic and no review history", sql(
+    f"SELECT CONCAT(status, ':', (SELECT COUNT(*) FROM topic_approvals WHERE topic_id={own_topic})) FROM topics WHERE id={own_topic}") == "pending:0")
 student.expect("reviewer visible after publication", f"/assignments/my-result?period_id={period_id}", text="Giảng viên phản biện")
 dual.expect("reviewer sees assigned student", f"/assignments/my-students?period_id={period_id}", text="Phản biện")
 enterprise.expect("enterprise sees published assignment", f"/assignments/enterprise-students?period_id={period_id}", text="sv001")

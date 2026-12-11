@@ -130,7 +130,8 @@ check("giảng viên không xem báo cáo vị trí", lecturer.get("/statistics/
 
 status, body, _ = admin.get("/statistics?" + query(report="students", period_id=period))
 html = body.decode("utf-8")
-check("trang thống kê hiển thị cho admin", status == 200 and "Thống kê và xuất Excel" in html)
+# Tiêu đề trang đồng bộ với tên mục menu ("Thống kê").
+check("trang thống kê hiển thị cho admin", status == 200 and '<h1 class="page-title">Thống kê</h1>' in html and "Xuất Excel" in html)
 check("tên đợt chứa <script> được escape", "<script>alert(1)</script>" not in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html)
 check("trang có liên kết xuất Excel giữ bộ lọc", f"/statistics/export?period_id={period}&amp;report=students" in html
       or f"/statistics/export?report=students&amp;period_id={period}" in html)

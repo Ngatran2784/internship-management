@@ -16,9 +16,11 @@ function checkSidebar(string $name, bool $ok): void
 $routes = [
     'admin' => ['/users', '/periods', '/milestones', '/admin/audit-logs', '/admin/settings'],
     'department_head' => ['/topics/pending', '/assignments'],
-    'lecturer' => ['/topics/create', '/assignments/my-students', '/report-reviews'],
+    // "Báo cáo cần nhận xét" là tab trong mục Báo cáo (/internship-reports?tab=review).
+    'lecturer' => ['/topics/create', '/assignments/my-students', '/internship-reports'],
     'student' => ['/wishes', '/assignments/my-result', '/internship-reports'],
-    'enterprise' => ['/topics/create', '/assignments/enterprise-students', '/report-reviews'],
+    // Doanh nghiệp: "Báo cáo cần nhận xét" nằm trong tab của mục Báo cáo (/internship-reports?tab=review).
+    'enterprise' => ['/topics/create', '/assignments/enterprise-students', '/internship-reports'],
 ];
 
 foreach ([...array_map(static fn(string $role): array => [$role], array_keys($routes)), ['department_head', 'lecturer']] as $roles) {
@@ -63,7 +65,8 @@ foreach (['/admin/audit-logs?q=period&page=2', '/admin/settings?return=dashboard
     $href = $escapedBase . parse_url($request, PHP_URL_PATH);
     checkSidebar("active theo đường dẫn $request", str_contains($html, 'href="' . $href . '" aria-current="page"')
         && substr_count($html, 'aria-current="page"') === 1);
-    checkSidebar('hiển thị tên đã cấu hình và escape ký tự', str_contains($html, 'Cổng quản lý &amp; đào tạo'));
+    // Dòng phụ được tách thành hai cụm không ngắt dòng trước dấu "&"; vẫn phải escape ký tự.
+    checkSidebar('hiển thị tên đã cấu hình và escape ký tự', str_contains($html, '<span>Cổng quản lý</span> <span>&amp; đào tạo</span>'));
     checkSidebar('nhóm quản trị ở cuối, sau Mốc tiến độ', preg_match(
         '~Mốc tiến độ.*Quản trị hệ thống.*Nhật ký hệ thống.*Cấu hình hệ thống(?!.*nav-link-icon)~s', $html
     ) === 1);

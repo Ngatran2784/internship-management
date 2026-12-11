@@ -63,7 +63,7 @@ final class PositionPlacementController extends Controller
             'assignableStudents' => $assignable,
             'history' => $placementModel->history($filters),
             'moveTargets' => [],
-            'periods' => InternshipPeriod::all(['type' => 'internship']),
+            'periods' => InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'internship']),
             'csrf' => AuthController::csrfToken(),
             'canPlace' => true,
             'canManagePlacement' => true,

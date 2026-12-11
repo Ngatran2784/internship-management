@@ -46,7 +46,7 @@ $evalMeta = match ($evalStatus) {
 
 <div class="container-xl my-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <a href="<?= $escape($baseUrl . $backPath) ?>" class="btn btn-outline-secondary btn-sm">
+        <a href="<?= $escape($baseUrl . $backPath) ?>" data-back-to-list class="btn btn-outline-secondary btn-sm">
             <i class="ti ti-arrow-left me-1"></i>Quay lại danh sách
         </a>
         <?php if ($dossier && $canEvaluate && $evaluateUrl !== null && in_array($evalStatus, ['', 'draft', 'submitted'], true)): ?>
@@ -82,7 +82,7 @@ $evalMeta = match ($evalStatus) {
                 <span class="empty-state-icon mb-3"><i class="ti ti-folder-off fs-2"></i></span>
                 <h2 class="h4 mb-1">Không tìm thấy hồ sơ phản biện</h2>
                 <p class="text-secondary mb-3">Hồ sơ không tồn tại hoặc nằm ngoài phạm vi phân công phản biện của bạn.</p>
-                <a href="<?= $escape($baseUrl . $backPath) ?>" class="btn btn-outline-primary">
+                <a href="<?= $escape($baseUrl . $backPath) ?>" data-back-to-list class="btn btn-outline-primary">
                     <i class="ti ti-arrow-left me-1"></i>Quay lại danh sách
                 </a>
             </div>

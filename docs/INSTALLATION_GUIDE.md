@@ -35,7 +35,8 @@
        & C:\xampp\php\php.exe database/migrations/standardize_roles.php C:\backup\role-mapping.json
        & C:\xampp\php\php.exe database/migrations/standardize_roles.php
 
-6. Đăng nhập bằng Quản trị viên để kiểm tra các đợt. Trưởng bộ môn có thể bổ sung phản biện khi xử lý phân công nháp.
+6. Với bản sửa phân công ngoại lệ, sau khi đã có các bảng của `create_project_matching.sql`, chạy `database/migrations/create_assignment_exceptions.sql`. Sao lưu DB ra ngoài thư mục web trước khi nâng cấp; không nạp lại seed trên DB đang sử dụng. Migration dùng `CREATE TABLE IF NOT EXISTS`, có thể chạy lại.
+7. Đăng nhập bằng Quản trị viên để kiểm tra các đợt. Trưởng bộ môn có thể bổ sung phản biện cho phân công nháp hoặc đã công bố; không đổi người phản biện sau khi đã lập phiếu chấm.
 
 ## Database kiểm thử, test và demo
 

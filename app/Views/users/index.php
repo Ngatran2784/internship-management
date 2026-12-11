@@ -7,8 +7,7 @@ require dirname(__DIR__) . '/layouts/header.php';
 
 $escape  = static fn(mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $users      = $users    ?? [];
-$allUsers   = $allUsers ?? $users;
-$roles      = $roles    ?? [];
+$roles     = $roles    ?? [];
 $filters    = $filters  ?? ['role' => '', 'keyword' => '', 'status' => ''];
 $success    = $success  ?? null;
 $error      = $error    ?? null;
@@ -37,10 +36,15 @@ $initials = static function (string $name): string {
 $avatarBgs = ['bg-blue','bg-azure','bg-indigo','bg-purple','bg-pink','bg-red','bg-orange','bg-yellow','bg-lime','bg-green','bg-teal','bg-cyan'];
 
 // Khi server đã xử lý filter status, $users là kết quả filter
-// Stat cards luôn tính từ $allUsers (toàn bộ hệ thống, không theo filter)
+// Stat cards luôn tính trên toàn hệ thống (User::statusCounts), không theo filter
 $filteredUsers = $users;
-$totalActive   = count(array_filter($allUsers, fn($u) => (int)($u['status'] ?? 1) === 1));
-$totalLocked   = count($allUsers) - $totalActive;
+$userStats     = $userStats ?? [
+    'total'  => count($users),
+    'active' => count(array_filter($users, fn($u) => (int)($u['status'] ?? 1) === 1)),
+];
+$totalUsers    = (int)$userStats['total'];
+$totalActive   = (int)$userStats['active'];
+$totalLocked   = $totalUsers - $totalActive;
 ?>
 <div class="container-xl">
 
@@ -72,7 +76,7 @@ $totalLocked   = count($allUsers) - $totalActive;
                         </div>
                         <div class="col">
                             <div class="subheader">Tổng tài khoản</div>
-                            <div class="h3 mb-0"><?= count($allUsers) ?></div>
+                            <div class="h3 mb-0"><?= $totalUsers ?></div>
                         </div>
                     </div>
                 </div>

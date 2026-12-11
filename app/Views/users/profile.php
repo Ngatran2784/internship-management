@@ -382,7 +382,7 @@ $isActive = (int)($user['status'] ?? 1) === 1;
 
                 <!-- Tab header -->
                 <div class="card-header p-0 border-bottom">
-                    <ul class="nav pr-tabs" id="profileTabs" role="tablist">
+                    <ul class="nav pr-tabs" id="profileTabs" role="tablist" data-url-tab="tab" data-url-tab-default="info">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link <?= $activeTab === 'info' ? 'active' : '' ?>"
                                     id="tab-btn-info"

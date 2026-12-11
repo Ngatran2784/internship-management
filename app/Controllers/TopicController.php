@@ -54,6 +54,7 @@ class TopicController extends Controller
         $isStudent         = in_array('student', $userRoles, true) && !$isAdmin;
         $isProposerRole = (bool)array_intersect(['lecturer', 'enterprise'], $userRoles);
         $isReviewer = in_array('department_head', $userRoles, true);
+        $filters['exclude_draft_periods'] = !InternshipPeriod::canViewDrafts($userRoles);
         $enterpriseOnly = in_array('enterprise', $userRoles, true)
             && !array_intersect(['admin', 'department_head', 'lecturer', 'student'], $userRoles);
         if ($enterpriseOnly) {
@@ -77,8 +78,8 @@ class TopicController extends Controller
             $pagination = Topic::paginate($filters, $page && $page > 0 ? $page : 1);
             $topics = $pagination['items'];
             $periods = $isStudent && !$isProposerRole && !$isReviewer
-                ? InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE])
-                : InternshipPeriod::all();
+                ? InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE])
+                : InternshipPeriod::visibleTo(AuthController::roles());
         } catch (Throwable $e) {
             error_log('TopicController index error: ' . $e->getMessage());
             $topics  = [];
@@ -228,9 +229,9 @@ class TopicController extends Controller
         $userRoles = AuthController::roles();
         $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('lecturer', $userRoles, true);
 
-        $periods = InternshipPeriod::all(['status' => InternshipPeriod::STATUS_ACTIVE]);
+        $periods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
         if (AuthController::hasRole('admin')) {
-            $periods = InternshipPeriod::all();
+            $periods = InternshipPeriod::visibleTo(AuthController::roles());
         }
         if ($isEnterpriseOnly) {
             $periods = array_values(array_filter($periods, fn($p) => ($p['type'] ?? '') === InternshipPeriod::TYPE_INTERNSHIP));
@@ -402,7 +403,7 @@ class TopicController extends Controller
         $errors = $_SESSION['topic_errors'] ?? [];
         unset($_SESSION['topic_old'], $_SESSION['topic_errors']);
 
-        $periods = InternshipPeriod::all();
+        $periods = InternshipPeriod::visibleTo(AuthController::roles());
 
         $this->respond('topics/edit', [
             'topic'        => $topic,
