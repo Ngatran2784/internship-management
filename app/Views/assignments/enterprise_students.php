@@ -26,7 +26,7 @@ $statusBadges = [
 ?>
 <div class="container-xl assignment-page">
     <div class="mb-4">
-        <h2 class="h3 mb-1">Sinh viên thực tập được giao</h2>
+        <h2 class="h3 mb-1"><?= $escape($pageHeading) ?></h2>
         <p class="text-secondary mb-0">Danh sách sinh viên được phân công vào các đề tài/vị trí do đơn vị tiếp nhận.</p>
     </div>
 

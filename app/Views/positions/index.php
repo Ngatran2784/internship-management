@@ -63,9 +63,7 @@ $transitionLabels = [
 <div class="container-xl my-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
-            <h1 class="h2 mb-1">
-                <i class="ti ti-briefcase text-primary me-2"></i>Quản lý vị trí thực tập
-            </h1>
+            <h1 class="h2 mb-1"><i class="ti ti-briefcase text-primary me-2"></i><?= $escape($pageHeading) ?></h1>
             <p class="text-secondary mb-0">
                 Theo dõi vị trí tiếp nhận của doanh nghiệp theo đợt, yêu cầu sinh viên, chỉ tiêu và số lượng còn trống.
             </p>

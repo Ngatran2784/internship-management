@@ -56,9 +56,7 @@ $posOpenForPlace = $selectedPosition
 <div class="container-xl my-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
-            <h1 class="h2 mb-1">
-                <i class="ti ti-user-check text-primary me-2"></i>Tiếp nhận sinh viên thực tập
-            </h1>
+            <h1 class="h2 mb-1"><i class="ti ti-user-check text-primary me-2"></i><?= $escape($pageHeading) ?></h1>
             <p class="text-secondary mb-0">
                 Chọn doanh nghiệp, vị trí thực tập, kiểm tra chỉ tiêu còn trống và quản lý lịch sử tiếp nhận sinh viên.
             </p>

@@ -86,7 +86,21 @@ def topic(label):
 
 x, y, z = topic("X"), topic("Y"), topic("Z")
 path = f"/project-matching?period_id={period}"
-check("admin can see aggregate", admin.call(path)[0] == 200)
+code, _, headers = admin.call(path)
+check("admin project URL redirects to the read-only assignment hub",
+      code == 302 and headers["Location"].endswith(f"/assignments?period_id={period}"))
+
+
+def html(client, page):
+    with client.opener.open(urllib.request.Request(base + page), timeout=30) as response:
+        return response.status, response.read().decode()
+
+
+status, body = html(admin, f"/assignments?period_id={period}&tab=results")
+check("admin hub is read-only", status == 200 and "Chế độ chỉ xem" in body and 'value="preview"' not in body
+      and "/assignments/reviewer" not in body)
+status, body = html(head, f"/assignments?period_id={period}&tab=results")
+check("department head hub keeps project actions", status == 200 and 'name="action" value="preview"' in body)
 check("enterprise has no project role", enterprise.call(path)[0] == 403)
 check("admin cannot run allocation", admin.call("/project-matching", {"action": "preview", "period_id": period})[0] == 403)
 check("invalid CSRF denied", head.call("/project-matching", {"action": "preview", "period_id": period, "_csrf": "wrong"})[0] == 403)

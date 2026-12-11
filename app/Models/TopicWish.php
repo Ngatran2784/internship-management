@@ -68,7 +68,7 @@ class TopicWish
      */
     public static function getByPeriod(int $periodId): array
     {
-        $stmt = Database::getConnection()->prepare('SELECT u.username, u.full_name, w.priority,
+        $stmt = Database::getConnection()->prepare('SELECT w.student_id, u.username, u.full_name, w.priority, w.status,
             t.code AS topic_code, t.name AS topic_name
             FROM topic_wishes w JOIN users u ON u.id = w.student_id JOIN topics t ON t.id = w.topic_id
             WHERE w.period_id = ? ORDER BY u.username, w.priority');

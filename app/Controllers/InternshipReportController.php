@@ -46,12 +46,22 @@ class InternshipReportController extends Controller
                 }
             }
 
+            $rank = ['none' => 0, 'reviewed' => 1, 'needed' => 2];
             foreach (['lecturer', 'enterprise', 'admin'] as $role) {
                 if (!AuthController::hasRole($role)) {
                     continue;
                 }
-                foreach (InternshipReport::getByReviewer($userId, $role) as $report) {
-                    $reportsById[(int)$report['id']] = $report;
+                // Lecturer/doanh nghiệp: kèm nhiệm vụ nhận xét của CHÍNH tài khoản (không dựa vào nhận xét của người khác).
+                $rows = $role === 'admin' ? InternshipReport::getByReviewer($userId, $role) : InternshipReport::reviewTasks($userId, $role);
+                foreach ($rows as $report) {
+                    $id = (int)$report['id'];
+                    $task = $report['review_task'] ?? 'none';
+                    if ($task === 'needed' && !$this->canReview($report)) {
+                        $task = 'none';
+                    }
+                    $report['review_task'] = max($rank[$task], $rank[$reportsById[$id]['review_task'] ?? 'none']) === $rank[$task]
+                        ? $task : $reportsById[$id]['review_task'];
+                    $reportsById[$id] = $report;
                 }
             }
         } catch (Throwable $e) {
@@ -63,11 +73,43 @@ class InternshipReportController extends Controller
         $reports = array_values($reportsById);
         usort($reports, static fn(array $a, array $b): int => strcmp((string)$b['submitted_at'], (string)$a['submitted_at']));
 
+        // Tab cho người nhận xét (giảng viên/doanh nghiệp): Tất cả / Cần nhận xét / Đã nhận xét. Chỉ lọc trên danh sách đã giới hạn phạm vi.
+        // Cần nhận xét: phiên bản mới nhất chưa được CHÍNH tài khoản nhận xét, thuộc nhiệm vụ (GVHD hoặc doanh nghiệp).
+        // Đã nhận xét: tài khoản đã nhận xét và không còn phiên bản mới chờ. Sinh viên nộp bản mới → quay lại "Cần nhận xét".
+        $hasReviewTabs = AuthController::hasRole('lecturer', 'enterprise');
+        $tab = is_string($_GET['tab'] ?? null) && in_array($_GET['tab'], ['all', 'review', 'reviewed'], true) ? $_GET['tab'] : 'all';
+        $periodOptions = [];
+        foreach ($reports as $r) {
+            $periodOptions[(int)$r['period_id']] = (string)($r['period_name'] ?? ('#' . $r['period_id']));
+        }
+        $periodFilter = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        if ($periodFilter && !isset($periodOptions[$periodFilter])) {
+            $periodFilter = 0; // Đợt không có báo cáo trong phạm vi: bỏ lọc, không lộ thông tin đợt khác.
+        }
+        if ($periodFilter) {
+            $reports = array_values(array_filter($reports, static fn(array $r): bool => (int)$r['period_id'] === $periodFilter));
+        }
+        $tabCounts = [
+            'all' => count($reports),
+            'review' => count(array_filter($reports, static fn(array $r): bool => ($r['review_task'] ?? '') === 'needed')),
+            'reviewed' => count(array_filter($reports, static fn(array $r): bool => ($r['review_task'] ?? '') === 'reviewed')),
+        ];
+        if ($hasReviewTabs && $tab === 'review') {
+            $reports = array_values(array_filter($reports, static fn(array $r): bool => ($r['review_task'] ?? '') === 'needed'));
+        } elseif ($hasReviewTabs && $tab === 'reviewed') {
+            $reports = array_values(array_filter($reports, static fn(array $r): bool => ($r['review_task'] ?? '') === 'reviewed'));
+        }
+
         $this->render('internship_reports/index', [
             'reports' => $reports,
             'submissionMilestones' => $submissionMilestones,
             'assignment' => $assignment,
             'isStudent' => AuthController::hasRole('student'),
+            'hasReviewTabs' => $hasReviewTabs,
+            'tab' => $hasReviewTabs ? $tab : 'all',
+            'tabCounts' => $tabCounts,
+            'periodOptions' => $periodOptions,
+            'periodFilter' => $periodFilter,
             // Ở trang danh sách, cờ này chỉ dùng để hiện cột Sinh viên (Admin xem chỉ đọc cũng cần cột này).
             'canReview' => AuthController::hasRole('lecturer', 'enterprise', 'admin'),
             'statusLabels' => InternshipReport::STATUS_LABELS,
@@ -213,6 +255,9 @@ class InternshipReportController extends Controller
             'statusLabels' => InternshipReport::STATUS_LABELS,
             'statusBadges' => InternshipReport::STATUS_BADGES,
             'decisionLabels' => \App\Models\ReportReview::DECISION_LABELS,
+            // Nhận xét ngay trong trang chi tiết: phiên bản mới nhất + dữ liệu đã nhập khi lỗi.
+            'csrfToken' => AuthController::csrfToken(),
+            'reviewOldInput' => (array)(AuthController::pullFlashData('old_input') ?: []),
             'decisionBadges' => \App\Models\ReportReview::DECISION_BADGES,
             'success' => AuthController::pullFlash('success'),
             'error' => AuthController::pullFlash('error'),

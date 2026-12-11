@@ -209,6 +209,50 @@ class InternshipReport
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Báo cáo trong phạm vi người nhận xét kèm nhiệm vụ nhận xét của CHÍNH tài khoản đó:
+     * - review_task = 'needed'   : báo cáo đang chờ nhận xét (đã nộp/đang xem) và tài khoản chưa nhận xét phiên bản mới nhất;
+     * - review_task = 'reviewed' : tài khoản đã nhận xét ít nhất một phiên bản;
+     * - review_task = 'none'     : còn lại (chưa đến lượt hoặc không cần nhận xét).
+     * Không dựa vào nhận xét của người khác. Phạm vi báo cáo giữ nguyên như getByReviewer().
+     */
+    public static function reviewTasks(int $reviewerId, string $role): array
+    {
+        $rows = self::getByReviewer($reviewerId, $role);
+        if ($rows === []) {
+            return [];
+        }
+        $ids = array_map(static fn(array $row): int => (int)$row['id'], $rows);
+        $stmt = Database::getConnection()->prepare(
+            'SELECT report_id, submission_id, MAX(reviewed_at) AS reviewed_at FROM report_reviews
+             WHERE reviewer_id = ? AND report_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+             GROUP BY report_id, submission_id'
+        );
+        $stmt->execute([$reviewerId, ...$ids]);
+        $mine = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $review) {
+            $mine[(int)$review['report_id']][(int)$review['submission_id']] = $review['reviewed_at'];
+        }
+        $unique = [];
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
+            if (isset($unique[$id])) {
+                continue; // Một báo cáo có thể lặp khi có nhiều dòng phản biện.
+            }
+            $latest = (int)($row['latest_submission_id'] ?? 0);
+            $reviewedLatest = $latest > 0 && isset($mine[$id][$latest]);
+            // Giảng viên chỉ nhận xét báo cáo của sinh viên mình hướng dẫn (giảng viên phản biện chỉ xem), như ReportReviewController::canReview.
+            $mayReview = ($row['assignment_status'] ?? '') === 'published'
+                && ($role !== 'lecturer' || (int)($row['lecturer_id'] ?? 0) === $reviewerId);
+            $reviewable = $mayReview && in_array($row['status'], [self::STATUS_SUBMITTED, self::STATUS_REVIEWING], true) && $latest > 0;
+            $row['reviewed_by_me'] = isset($mine[$id]);
+            $row['my_last_review_at'] = isset($mine[$id]) ? max($mine[$id]) : null;
+            $row['review_task'] = $reviewable && !$reviewedLatest ? 'needed' : (isset($mine[$id]) ? 'reviewed' : 'none');
+            $unique[$id] = $row;
+        }
+        return array_values($unique);
+    }
+
     public static function findSubmissionById(int $submissionId): ?array
     {
         $pdo = Database::getConnection();
@@ -263,9 +307,11 @@ class InternshipReport
         $stmt = $pdo->prepare("
             SELECT rev.*,
                    u.full_name AS reviewer_name,
-                   u.username AS reviewer_username
+                   u.username AS reviewer_username,
+                   sub.version AS submission_version
             FROM `report_reviews` rev
             INNER JOIN `users` u ON rev.reviewer_id = u.id
+            LEFT JOIN `report_submissions` sub ON sub.id = rev.submission_id
             WHERE rev.report_id = :report_id
             ORDER BY rev.created_at DESC
         ");

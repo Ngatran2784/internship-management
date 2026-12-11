@@ -1,4 +1,12 @@
 <?php
+if (($primaryRole ?? null) === 'admin') {
+    require __DIR__ . '/admin.php';
+    return;
+}
+if (!empty($workspaceRole)) {
+    require __DIR__ . '/role.php';
+    return;
+}
 $pageTitle       = 'Bảng điều khiển tổng quan - Hệ thống quản lý thực tập và đồ án sinh viên';
 $pageHeading     = 'Bảng điều khiển tổng quan';
 $pageDescription = 'Tổng quan thông tin và tiến độ thực tập - đồ án';

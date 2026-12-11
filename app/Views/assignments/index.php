@@ -1,358 +1,224 @@
 <?php
+/**
+ * Trang gộp "Phân công đề tài" cho Quản trị viên (chỉ xem) và Trưởng bộ môn (thao tác).
+ * Thực tập và đồ án giữ quy trình riêng; trang chỉ gom điều hướng: chọn loại đợt, đợt và 4 tab.
+ */
+use App\Models\InternshipPeriod;
+
 $pageTitle = 'Phân công đề tài';
-$pageHeading = 'Phân công đề tài và kết quả đối sánh';
-$pageDescription = 'QUẢN LÝ PHÂN CÔNG ĐỀ TÀI THEO ĐỢT';
+$pageHeading = 'Phân công đề tài';
 $activePage = 'assignments';
 $hidePageHeader = true;
+$extraStyles = ['/assets/css/assignment-hub.css?v=20261213_1'];
+$extraScripts = ['/assets/js/assignment-hub.js?v=20261213_1'];
 require dirname(__DIR__) . '/layouts/header.php';
 
-$escape = static fn(mixed $value): string => htmlspecialchars(
-    is_scalar($value) ? (string)$value : '',
-    ENT_QUOTES,
-    'UTF-8'
-);
+$h = static fn(mixed $value): string => htmlspecialchars(is_scalar($value) ? (string)$value : '', ENT_QUOTES, 'UTF-8');
 $periods = is_array($periods ?? null) ? $periods : [];
-$assignments = is_array($assignments ?? null) ? $assignments : [];
-$unassigned = is_array($unassigned ?? null) ? $unassigned : [];
-$statistics = is_array($statistics ?? null) ? $statistics : [];
-$statusLabels = is_array($statusLabels ?? null) ? $statusLabels : [];
-$statusBadges = is_array($statusBadges ?? null) ? $statusBadges : [];
-$methodLabels = is_array($methodLabels ?? null) ? $methodLabels : [];
-$methodBadges = is_array($methodBadges ?? null) ? $methodBadges : [];
-$filters = is_array($filters ?? null) ? $filters : [];
-$selectedStatus = is_string($_GET['status'] ?? null)
-    ? trim($_GET['status'])
-    : (string)($filters['status'] ?? '');
-if ($selectedStatus !== 'unassigned' && !array_key_exists($selectedStatus, $statusLabels)) {
-    $selectedStatus = '';
-}
-$isManager = !empty($isManager);
-$canEdit = !isset($canEdit) || !empty($canEdit);
+$canEdit = !empty($canEdit);
+$isProject = !empty($isProject);
+$tab = $tab ?? 'overview';
 $currentPeriod = (int)($currentPeriod ?? 0);
-$keyword = is_string($filters['keyword'] ?? null) ? trim($filters['keyword']) : '';
-$searchKeyword = mb_strtolower($keyword, 'UTF-8');
-$assignments = array_values(array_filter(
-    $assignments,
-    static function (array $assignment) use ($selectedStatus, $statusLabels, $searchKeyword): bool {
-        $status = (string)($assignment['status'] ?? '');
-        if ($selectedStatus === 'unassigned'
-            || ($selectedStatus !== '' && isset($statusLabels[$selectedStatus]) && $status !== $selectedStatus)) {
-            return false;
-        }
+$selectedPeriod = is_array($selectedPeriod ?? null) ? $selectedPeriod : null;
+$filters = is_array($filters ?? null) ? $filters : [];
+$typeCounts = is_array($typeCounts ?? null) ? $typeCounts : [];
+$periodType = $periodType ?? InternshipPeriod::TYPE_INTERNSHIP;
+$typeLabels = [InternshipPeriod::TYPE_INTERNSHIP => 'Thực tập', InternshipPeriod::TYPE_GRADUATION_PROJECT => 'Đồ án'];
+$periodStatusLabels = InternshipPeriod::STATUS_LABELS;
+$hubUrl = static function (array $query) use ($baseUrl): string {
+    return $baseUrl . '/assignments' . ($query ? '?' . http_build_query($query) : '');
+};
+$tabs = [
+    'overview'  => ['Tổng quan', 'ti-layout-dashboard'],
+    'wishes'    => ['Nguyện vọng sinh viên', 'ti-list-numbers'],
+    'lecturers' => ['Giảng viên & chỉ tiêu', 'ti-users-group'],
+    'results'   => ['Kết quả phân công', 'ti-list-check'],
+];
+$assignmentStatus = [
+    'draft'      => ['Bản dự thảo', 'ah-badge-amber'],
+    'published'  => ['Đã công bố', 'ah-badge-green'],
+    'cancelled'  => ['Đã hủy', 'ah-badge-gray'],
+    'unassigned' => ['Chưa phân công', 'ah-badge-red'],
+];
+$formatDate = static fn(?string $date): string => $date ? date('d/m/Y', strtotime($date)) : '';
 
-        if ($searchKeyword === '') {
-            return true;
+// Số liệu theo đợt đang chọn.
+$cards = [];
+if ($selectedPeriod && $isProject) {
+    $users = $input['users'] ?? ['student' => [], 'lecturer' => []];
+    $eligible = $input['eligible'] ?? [];
+    $registeredEligible = array_values(array_intersect($eligible, array_keys($input['registered'] ?? [])));
+    $assignedStudents = [];
+    foreach ($s['assignments'] ?? [] as $row) {
+        if ($row['status'] !== 'cancelled') {
+            $assignedStudents[(int)$row['student_id']] = true;
         }
-
-        $studentText = mb_strtolower(
-            (string)($assignment['student_code'] ?? '') . ' ' . (string)($assignment['student_name'] ?? ''),
-            'UTF-8'
-        );
-        return str_contains($studentText, $searchKeyword);
     }
-));
-$unassigned = array_values(array_filter(
-    $unassigned,
-    static function (array $student) use ($selectedStatus, $searchKeyword): bool {
-        if ($selectedStatus !== '' && $selectedStatus !== 'unassigned') {
-            return false;
-        }
-
-        if ($searchKeyword === '') {
-            return true;
-        }
-
-        $studentText = mb_strtolower(
-            (string)($student['student_code'] ?? '') . ' ' . (string)($student['student_name'] ?? ''),
-            'UTF-8'
-        );
-        return str_contains($studentText, $searchKeyword);
-    }
-));
-$selectedPeriod = null;
-foreach ($periods as $period) {
-    if ((int)($period['id'] ?? 0) === $currentPeriod) {
-        $selectedPeriod = $period;
-        break;
-    }
+    $unassignedEligible = array_values(array_filter($eligible, static fn(int $id): bool => !isset($assignedStudents[$id])));
+    $cards = [
+        ['Đủ điều kiện', count($eligible), 'ti-users', 'green', 'Trong danh sách đủ điều kiện của đợt'],
+        ['Đã đăng ký', count($registeredEligible), 'ti-clipboard-check', 'blue', 'Sinh viên đủ điều kiện đã nộp nguyện vọng'],
+        ['Đã phân công', count($assignedStudents), 'ti-stack-2', 'violet', 'Gồm bản dự thảo và đã công bố'],
+        ['Chưa phân công', count($unassignedEligible), 'ti-user-x', 'red', 'Sinh viên đủ điều kiện chưa có phân công'],
+    ];
+} elseif ($selectedPeriod) {
+    $statistics = is_array($statistics ?? null) ? $statistics : [];
+    $cards = [
+        ['Đã đăng ký nguyện vọng', (int)($statistics['total_registered'] ?? 0), 'ti-clipboard-check', 'blue', 'Sinh viên có ít nhất một nguyện vọng'],
+        ['Đã phân công', (int)($statistics['active_assignments'] ?? 0), 'ti-stack-2', 'violet', 'Gồm bản dự thảo và đã công bố'],
+        ['Chưa phân công', (int)($statistics['unassigned_count'] ?? 0), 'ti-user-x', 'red', 'Đã đăng ký nhưng chưa có phân công'],
+        ['Đã công bố', (int)($statistics['published_count'] ?? 0), 'ti-speakerphone', 'green', 'Sinh viên đã xem được kết quả'],
+    ];
 }
 ?>
-<div class="container-xl assignment-page">
+<div class="container-xl ah-page" id="ah-region" data-nav-region>
+    <header class="ah-head">
+        <h1 class="ah-title">Phân công đề tài</h1>
+        <p class="ah-lead">Theo dõi nguyện vọng, giảng viên – chỉ tiêu và kết quả phân công theo từng đợt.</p>
+    </header>
+
     <?php if (!empty($success)): ?>
-        <div class="alert alert-success alert-dismissible d-flex align-items-center gap-2" role="alert">
-            <i class="ti ti-circle-check fs-3"></i>
-            <div><?= $escape($success) ?></div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
-        </div>
+        <div class="alert alert-success alert-dismissible" role="alert"><i class="ti ti-circle-check me-2" aria-hidden="true"></i><?= $h($success) ?><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button></div>
     <?php endif; ?>
     <?php if (!empty($error)): ?>
-        <div class="alert alert-danger alert-dismissible d-flex align-items-center gap-2" role="alert">
-            <i class="ti ti-alert-circle fs-3"></i>
-            <div><?= $escape($error) ?></div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        <div class="alert alert-danger alert-dismissible" role="alert"><i class="ti ti-alert-circle me-2" aria-hidden="true"></i><?= $h($error) ?><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button></div>
+    <?php endif; ?>
+
+    <?php if (!$canEdit): ?>
+        <div class="ah-readonly" role="note">
+            <i class="ti ti-lock" aria-hidden="true"></i>
+            <strong>Chế độ chỉ xem · Quản trị viên</strong>
+            <span>Được tìm kiếm, lọc và xem chi tiết. Phân công, duyệt và công bố do Trưởng bộ môn thực hiện.</span>
         </div>
     <?php endif; ?>
 
-    <?php if (!$isManager): ?>
-        <div class="alert alert-warning" role="alert">
-            Bạn không có quyền xem danh sách phân công. Chức năng này chỉ dành cho cán bộ có quyền quản lý.
-        </div>
-    <?php else: ?>
-        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4">
-            <div>
-                <h2 class="h3 mb-1">Phân công đề tài</h2>
-                <p class="text-secondary mb-0">Tra cứu kết quả phân công và đối sánh nguyện vọng theo đợt.</p>
-                <?php if (!$canEdit): ?>
-                    <span class="badge bg-secondary-lt text-secondary mt-2"><i class="ti ti-eye me-1"></i>Chế độ chỉ đọc</span>
-                <?php endif; ?>
-            </div>
-            <?php if ($currentPeriod > 0 && $canEdit): ?>
-                <div class="assignment-action-form d-flex flex-column flex-sm-row flex-wrap gap-2">
-                    <a class="btn btn-outline-primary" href="#assignment-results">
-                        <i class="ti ti-list-check me-1"></i>Xem kết quả
+    <form class="ah-filter" method="get" action="<?= $h($baseUrl) ?>/assignments" data-ah-period-form>
+        <div class="ah-filter-group">
+            <span class="ah-filter-label" id="ah-type-label">Loại đợt</span>
+            <div class="ah-segment" role="group" aria-labelledby="ah-type-label">
+                <?php foreach ($typeLabels as $typeKey => $typeLabel): ?>
+                    <a class="ah-segment-item<?= $typeKey === $periodType ? ' active' : '' ?>"
+                       href="<?= $h($hubUrl(['type' => $typeKey, 'tab' => $tab])) ?>"
+                       <?= $typeKey === $periodType ? 'aria-current="true"' : '' ?>>
+                        <?= $h($typeLabel) ?><span class="ah-segment-count" aria-label="<?= (int)($typeCounts[$typeKey] ?? 0) ?> đợt"><?= (int)($typeCounts[$typeKey] ?? 0) ?></span>
                     </a>
-                    <a class="btn btn-outline-secondary" href="<?= $escape($baseUrl) ?>/assignments/create?period_id=<?= $currentPeriod ?>">
-                        <i class="ti ti-user-plus me-1"></i>Phân công thủ công
-                    </a>
-                    <form method="post" action="<?= $escape($baseUrl) ?>/assignments/auto-match"
-                          class="assignment-action-form d-inline"
-                          onsubmit="return confirm('Chạy đối sánh cho đợt này? Kết quả được lưu ở trạng thái dự thảo.');">
-                        <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">
-                        <input type="hidden" name="period_id" value="<?= $currentPeriod ?>">
-                        <button type="submit" class="btn btn-primary">
-                            <i class="ti ti-arrows-shuffle me-1"></i>Chạy đối sánh tự động
-                        </button>
-                    </form>
-                    <?php if (!empty($statistics['draft_count']) && (int)$statistics['draft_count'] > 0): ?>
-                    <form method="post" action="<?= $escape($baseUrl) ?>/assignments/publish"
-                          class="assignment-action-form d-inline"
-                          onsubmit="return confirm('Công bố kết quả phân công cho toàn bộ sinh viên trong đợt này?');">
-                        <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">
-                        <input type="hidden" name="period_id" value="<?= $currentPeriod ?>">
-                        <button type="submit" class="btn btn-success">
-                            <i class="ti ti-speakerphone me-1"></i>Công bố kết quả
-                        </button>
-                    </form>
-                    <?php elseif (!empty($statistics['published_count']) && (int)$statistics['published_count'] > 0): ?>
-                    <form method="post" action="<?= $escape($baseUrl) ?>/assignments/unpublish"
-                          class="assignment-action-form d-inline"
-                          onsubmit="return confirm('Rút lại công bố kết quả phân công về trạng thái dự thảo?');">
-                        <input type="hidden" name="_csrf" value="<?= $escape($csrf_token ?? '') ?>">
-                        <input type="hidden" name="period_id" value="<?= $currentPeriod ?>">
-                        <button type="submit" class="btn btn-warning">
-                            <i class="ti ti-arrow-back-up me-1"></i>Rút lại công bố
-                        </button>
-                    </form>
-                    <?php endif; ?>
-                </div>
-            <?php endif; ?>
-        </div>
-
-        <div class="card mb-4">
-            <div class="card-body">
-                <form method="get" action="<?= $escape($baseUrl) ?>/assignments"
-                      class="assignment-filter-toolbar">
-                    <div class="assignment-filter-field assignment-filter-period">
-                        <label class="form-label" for="assignment-period">Đợt thực tập / đồ án</label>
-                        <select class="form-select" id="assignment-period" name="period_id" required>
-                            <option value="">Chọn đợt</option>
-                            <?php foreach ($periods as $period): ?>
-                                <?php $periodId = (int)($period['id'] ?? 0); ?>
-                                <option value="<?= $periodId ?>" <?= $periodId === $currentPeriod ? 'selected' : '' ?>>
-                                    [<?= $escape($period['code'] ?? '') ?>] <?= $escape($period['name'] ?? '') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="assignment-filter-field assignment-filter-keyword">
-                        <label class="form-label" for="assignment-search">Tìm sinh viên</label>
-                        <input type="search" class="form-control" id="assignment-search" name="keyword"
-                               value="<?= $escape($keyword) ?>"
-                               placeholder="Mã sinh viên hoặc họ tên">
-                    </div>
-                    <div class="assignment-filter-field assignment-filter-status">
-                        <label class="form-label" for="assignment-status">Trạng thái</label>
-                        <select class="form-select" id="assignment-status" name="status">
-                            <option value="">Tất cả trạng thái</option>
-                            <option value="unassigned" <?= $selectedStatus === 'unassigned' ? 'selected' : '' ?>>
-                                Chưa phân công
-                            </option>
-                            <?php foreach ($statusLabels as $status => $label): ?>
-                                <option value="<?= $escape($status) ?>"
-                                    <?= $selectedStatus === $status ? 'selected' : '' ?>>
-                                    <?= $escape($label) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="assignment-filter-actions">
-                        <button type="submit" class="btn btn-outline-primary">
-                            <i class="ti ti-filter me-1"></i>Lọc kết quả
-                        </button>
-                        <a class="btn btn-outline-secondary"
-                           href="<?= $escape($baseUrl) ?>/assignments?period_id=<?= $currentPeriod ?>">
-                            Xóa lọc
-                        </a>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <?php if (!$periods): ?>
-            <div class="card">
-                <div class="card-body text-center py-5">
-                    <span class="empty-state-icon mb-3"><i class="ti ti-calendar-off fs-2"></i></span>
-                    <h3 class="h4">Chưa có đợt thực tập hoặc đồ án</h3>
-                    <p class="text-secondary mb-0">Tạo đợt trước khi xem hoặc thực hiện đối sánh phân công.</p>
-                </div>
-            </div>
-        <?php elseif (!$selectedPeriod): ?>
-            <div class="alert alert-info" role="status">Vui lòng chọn một đợt hợp lệ để xem kết quả.</div>
-        <?php else: ?>
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                <span class="badge bg-blue-lt text-blue"><?= $escape($selectedPeriod['code'] ?? '') ?></span>
-                <h3 class="h4 mb-0"><?= $escape($selectedPeriod['name'] ?? '') ?></h3>
-                <span class="badge bg-secondary-lt text-secondary">
-                    <?= $escape(\App\Models\InternshipPeriod::STATUS_LABELS[$selectedPeriod['status'] ?? ''] ?? ($selectedPeriod['status'] ?? '')) ?>
-                </span>
-            </div>
-
-            <div class="row row-deck row-cards mb-4">
-                <?php
-                $statCards = [
-                    ['label' => 'Sinh viên đăng ký', 'value' => $statistics['total_registered'] ?? 0, 'icon' => 'ti-users', 'color' => 'blue'],
-                    ['label' => 'Đã phân công', 'value' => $statistics['active_assignments'] ?? 0, 'icon' => 'ti-user-check', 'color' => 'green'],
-                    ['label' => 'Chưa phân công', 'value' => $statistics['unassigned_count'] ?? 0, 'icon' => 'ti-user-question', 'color' => 'yellow'],
-                    ['label' => 'Đã công bố', 'value' => $statistics['published_count'] ?? 0, 'icon' => 'ti-speakerphone', 'color' => 'purple'],
-                ];
-                ?>
-                <?php foreach ($statCards as $stat): ?>
-                    <div class="col-6 col-xl-3">
-                        <div class="card card-sm h-100">
-                            <div class="card-body">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="avatar bg-<?= $escape($stat['color']) ?>-lt text-<?= $escape($stat['color']) ?>">
-                                        <i class="ti <?= $escape($stat['icon']) ?> fs-2"></i>
-                                    </span>
-                                    <div>
-                                        <div class="subheader"><?= $escape($stat['label']) ?></div>
-                                        <div class="h2 mb-0"><?= (int)$stat['value'] ?></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 <?php endforeach; ?>
             </div>
-
-            <div class="d-flex justify-content-end mb-3">
-                <span class="text-secondary small" id="assignment-result-count" aria-live="polite">
-                    <?= count($assignments) + count($unassigned) ?> sinh viên
-                </span>
+        </div>
+        <div class="ah-filter-group ah-filter-period">
+            <label class="ah-filter-label" for="ah-period">Đợt</label>
+            <select class="form-select" id="ah-period" name="period_id" data-ah-autosubmit
+                    title="<?= $h($selectedPeriod ? '[' . $selectedPeriod['code'] . '] ' . $selectedPeriod['name'] : '') ?>"
+                    <?= $periods ? '' : 'disabled' ?>>
+                <?php if (!$periods): ?><option value="">Chưa có đợt <?= $h(mb_strtolower($typeLabels[$periodType] ?? '')) ?></option><?php endif; ?>
+                <?php foreach ($periods as $period): ?>
+                    <option value="<?= (int)$period['id'] ?>" <?= (int)$period['id'] === $currentPeriod ? 'selected' : '' ?>
+                            title="<?= $h('[' . $period['code'] . '] ' . $period['name']) ?>">
+                        [<?= $h($period['code']) ?>] <?= $h($period['name']) ?> — <?= $h($periodStatusLabels[$period['status']] ?? $period['status']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <input type="hidden" name="tab" value="<?= $h($tab) ?>">
+            <button class="btn btn-outline-primary ah-filter-submit" type="submit">Xem</button>
+        </div>
+        <?php if ($selectedPeriod): ?>
+            <div class="ah-period-meta" aria-live="polite">
+                <span class="ah-badge <?= $isProject ? 'ah-badge-violet' : 'ah-badge-blue' ?>"><?= $h($typeLabels[$selectedPeriod['type']] ?? '') ?></span>
+                <span class="ah-period-code"><?= $h($selectedPeriod['code']) ?></span>
+                <span class="ah-period-name"><?= $h($selectedPeriod['name']) ?></span>
+                <span class="ah-period-dates"><i class="ti ti-calendar" aria-hidden="true"></i><?= $h($formatDate($selectedPeriod['start_date'] ?? null)) ?> – <?= $h($formatDate($selectedPeriod['end_date'] ?? null)) ?></span>
+                <span class="ah-badge <?= $selectedPeriod['status'] === 'active' ? 'ah-badge-green' : 'ah-badge-gray' ?>"><?= $h($periodStatusLabels[$selectedPeriod['status']] ?? $selectedPeriod['status']) ?></span>
             </div>
+        <?php endif; ?>
+    </form>
 
-            <?php require __DIR__ . '/results.php'; ?>
+    <?php if (!empty($invalidPeriod)): ?>
+        <div class="ah-empty card"><i class="ti ti-calendar-question" aria-hidden="true"></i><strong>Không tìm thấy đợt đã chọn</strong><span>Đợt không tồn tại hoặc bạn không có quyền xem. Hãy chọn một đợt trong danh sách.</span></div>
+    <?php elseif (!$selectedPeriod): ?>
+        <div class="ah-empty card"><i class="ti ti-calendar-off" aria-hidden="true"></i><strong>Chưa có đợt <?= $h(mb_strtolower($typeLabels[$periodType] ?? '')) ?></strong><span>Khi có đợt <?= $h(mb_strtolower($typeLabels[$periodType] ?? '')) ?>, nguyện vọng và kết quả phân công sẽ hiển thị tại đây.</span></div>
+    <?php else: ?>
+        <p class="ah-scope"><i class="ti ti-info-circle" aria-hidden="true"></i>Số liệu tính theo đợt đang chọn (<?= $h($selectedPeriod['code']) ?>).</p>
+        <div class="ah-stats">
+            <?php foreach ($cards as [$label, $value, $icon, $tone, $hint]): ?>
+                <div class="ah-stat">
+                    <span class="ah-stat-icon ah-tone-<?= $h($tone) ?>"><i class="ti <?= $h($icon) ?>" aria-hidden="true"></i></span>
+                    <div class="ah-stat-copy">
+                        <div class="ah-stat-label"><?= $h($label) ?></div>
+                        <div class="ah-stat-value"><?= number_format((int)$value, 0, ',', '.') ?></div>
+                        <div class="ah-stat-hint"><?= $h($hint) ?></div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
 
-            <section class="card">
-                <h3 class="card-header">Nguyện vọng đã đăng ký</h3>
-                <?php if (empty($wishes)): ?>
-                    <div class="card-body text-secondary">Chưa có nguyện vọng trong đợt này.</div>
-                <?php else: ?>
-                    <div class="table-responsive"><table class="table">
-                        <thead><tr><th>Mã sinh viên</th><th>Họ tên</th><th>Ưu tiên</th><th>Đề tài</th></tr></thead>
-                        <tbody><?php foreach ($wishes as $wish): ?>
-                            <tr><td><?= $escape($wish['username']) ?></td><td><?= $escape($wish['full_name']) ?></td>
-                                <td><?= (int)$wish['priority'] ?></td><td><?= $escape($wish['topic_code'] . ' — ' . $wish['topic_name']) ?></td></tr>
-                        <?php endforeach; ?></tbody>
-                    </table></div>
-                <?php endif; ?>
-            </section>
+        <nav class="ah-tabs" aria-label="Nội dung phân công" data-nav-anchor>
+            <?php foreach ($tabs as $key => [$label, $icon]): ?>
+                <a class="ah-tab<?= $key === $tab ? ' active' : '' ?>" href="<?= $h($hubUrl(['period_id' => $currentPeriod, 'tab' => $key])) ?>"
+                   <?= $key === $tab ? 'aria-current="page"' : '' ?>><i class="ti <?= $h($icon) ?>" aria-hidden="true"></i><span><?= $h($label) ?></span></a>
+            <?php endforeach; ?>
+        </nav>
+
+        <section class="ah-panel" data-nav-content aria-label="<?= $h($tabs[$tab][0]) ?>">
+            <?php
+            if ($isProject) {
+                // Biến dùng chung cho các tab đồ án (giống trang /project-matching cũ).
+                $url = $baseUrl . '/project-matching';
+                $escape = $h;
+                $users = $input['users'] ?? ['student' => [], 'lecturer' => []];
+                $topics = $input['topics'] ?? [];
+                $name = static fn(string $kind, int $id): string => $users[$kind][$id]['full_name'] ?? ('Tài khoản #' . $id);
+                $code = static fn(string $kind, int $id): string => $users[$kind][$id]['username'] ?? '';
+                $topicName = static function (int $id) use ($topics, $s): string {
+                    if (isset($topics[$id])) {
+                        return $topics[$id]['name'];
+                    }
+                    foreach ($s['topics'] ?? [] as $topic) {
+                        if ((int)$topic['id'] === $id) {
+                            return $topic['name'];
+                        }
+                    }
+                    return 'Đề tài #' . $id;
+                };
+                $fields = ['fields' => 'Lĩnh vực', 'keywords' => 'Từ khóa', 'skills' => 'Kỹ năng', 'technology' => 'Công nghệ',
+                    'research' => 'Hướng nghiên cứu', 'requirements' => 'Kỹ năng bắt buộc', 'difficulty' => 'Mức độ khó'];
+                $hidden = static function (string $action) use ($csrf, $role, $currentPeriod, $h): void {
+                    ?>
+                    <input type="hidden" name="_csrf" value="<?= $h($csrf) ?>">
+                    <input type="hidden" name="mode" value="<?= $h($role) ?>">
+                    <input type="hidden" name="period_id" value="<?= $currentPeriod ?>">
+                    <input type="hidden" name="action" value="<?= $h($action) ?>">
+                    <?php
+                };
+                $userOptions = static function (string $kind, array $ids) use ($name, $code, $h): void {
+                    foreach ($ids as $id) {
+                        $label = trim($code($kind, (int)$id) . ' · ' . $name($kind, (int)$id), ' ·');
+                        echo '<option value="' . (int)$id . '">' . $h($label) . '</option>';
+                    }
+                };
+                $period = $currentPeriod;
+                require __DIR__ . '/hub/project_' . $tab . '.php';
+            } else {
+                require __DIR__ . '/hub/internship_' . $tab . '.php';
+            }
+            ?>
+        </section>
+
+        <?php if (!$canEdit): ?>
+            <p class="ah-footnote"><i class="ti ti-info-circle" aria-hidden="true"></i>Việc phân công và công bố kết quả do Trưởng bộ môn thực hiện.</p>
         <?php endif; ?>
     <?php endif; ?>
 </div>
-<script>
-(() => {
-    const searchInput = document.getElementById('assignment-search');
-    const statusSelect = document.getElementById('assignment-status');
-    if (!searchInput || !statusSelect) return;
 
-    const count = document.getElementById('assignment-result-count');
-    const pageSize = 10;
-    const sections = [...document.querySelectorAll('[data-assignment-table]')].map((table) => {
-        const type = table.dataset.assignmentTable;
-        const pagination = document.querySelector(`[data-assignment-pagination="${type}"]`);
-        const section = {
-            type,
-            rows: [...table.querySelectorAll('.assignment-filter-row')],
-            empty: table.querySelector(type === 'assigned'
-                ? '#assignment-empty-filter'
-                : '#unassigned-empty-filter'),
-            pagination,
-            previous: pagination?.querySelector('[data-page-previous]'),
-            next: pagination?.querySelector('[data-page-next]'),
-            summary: pagination?.querySelector('[data-page-summary]'),
-            page: 1,
-            filteredRows: [],
-        };
-        section.filteredRows = section.rows;
-        return section;
-    });
-
-    const renderSection = (section) => {
-        const pageCount = Math.max(1, Math.ceil(section.filteredRows.length / pageSize));
-        section.page = Math.min(section.page, pageCount);
-        const start = (section.page - 1) * pageSize;
-        const visibleRows = new Set(section.filteredRows.slice(start, start + pageSize));
-
-        section.rows.forEach((row) => {
-            row.hidden = !visibleRows.has(row);
-        });
-        if (section.empty) section.empty.hidden = section.filteredRows.length > 0;
-        if (!section.pagination) return;
-
-        section.pagination.hidden = section.filteredRows.length <= pageSize;
-        if (section.summary) {
-            const first = section.filteredRows.length ? start + 1 : 0;
-            const last = Math.min(start + pageSize, section.filteredRows.length);
-            section.summary.textContent = `${first}–${last} / ${section.filteredRows.length} kết quả`;
-        }
-        if (section.previous) section.previous.disabled = section.page <= 1;
-        if (section.next) section.next.disabled = section.page >= pageCount;
-    };
-
-    const filterRows = () => {
-        const keyword = searchInput.value.trim().toLocaleLowerCase();
-        const status = statusSelect.value;
-        let visible = 0;
-
-        sections.forEach((section) => {
-            section.filteredRows = section.rows.filter((row) => {
-                const matchesSearch = (row.dataset.search || '').includes(keyword);
-                const matchesStatus = !status || (row.dataset.status || '') === status;
-                return matchesSearch && matchesStatus;
-            });
-            section.page = 1;
-            visible += section.filteredRows.length;
-            renderSection(section);
-        });
-
-        if (count) count.textContent = `${visible} sinh viên`;
-    };
-
-    sections.forEach((section) => {
-        section.previous?.addEventListener('click', () => {
-            section.page--;
-            renderSection(section);
-        });
-        section.next?.addEventListener('click', () => {
-            section.page++;
-            renderSection(section);
-        });
-    });
-
-    searchInput.addEventListener('input', filterRows);
-    statusSelect.addEventListener('change', filterRows);
-    filterRows();
-})();
-</script>
+<div class="modal fade" id="ah-detail" tabindex="-1" aria-labelledby="ah-detail-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="ah-detail-title">Chi tiết</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body"><dl class="ah-detail-list" data-ah-detail-body></dl></div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button></div>
+        </div>
+    </div>
+</div>
 <?php require dirname(__DIR__) . '/layouts/footer.php'; ?>

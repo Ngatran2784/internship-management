@@ -1,7 +1,7 @@
 <?php
 $pageTitle = 'Nhận xét báo cáo';
 $pageHeading = $pageTitle;
-$activePage = 'report-reviews';
+$activePage = 'internship-reports';
 $hidePageHeader = true;
 require dirname(__DIR__) . '/layouts/header.php';
 $escape = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
@@ -12,7 +12,7 @@ $decisionLabels = is_array($decisionLabels ?? null) ? $decisionLabels : [];
 ?>
 
 <div class="container-xl my-4">
-    <a href="<?= $escape($baseUrl) ?>/report-reviews" class="btn btn-outline-secondary btn-sm mb-3"><i class="ti ti-arrow-left me-1"></i>Danh sách cần nhận xét</a>
+    <a href="<?= $escape($baseUrl) ?>/internship-reports?tab=review" class="btn btn-outline-secondary btn-sm mb-3" data-back-to-list><i class="ti ti-arrow-left me-1"></i>Báo cáo cần nhận xét</a>
     <h2 class="h2 mb-1"><i class="ti ti-message-dots text-primary me-2"></i>Nhận xét báo cáo</h2>
     <p class="text-secondary mb-4"><?= $escape($report['student_name'] ?? '') ?> · <?= $escape($report['title'] ?? '') ?> · Phiên bản v<?= (int)($submission['version'] ?? 0) ?></p>
     <?php if (!empty($error)): ?><div class="alert alert-danger" role="alert"><?= $escape($error) ?></div><?php endif; ?>

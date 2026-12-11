@@ -53,6 +53,18 @@ $displayRole = $primaryRole !== null ? ($roleLabels[$primaryRole] ?? $primaryRol
 $isAdmin = in_array('admin', $currentRoles, true);
 $isStudent = in_array('student', $currentRoles, true);
 $canManagePeriods = $isAdmin;
+// Khung giao diện chung (sidebar nhóm, thanh trên, kiểu chữ) theo bản Admin cho mọi vai trò đã đăng nhập.
+$useAppShell = !empty($isLoggedIn);
+$navigationLabels = require __DIR__ . '/navigation_labels.php';
+$navigationPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+if ($baseUrl !== '' && str_starts_with($navigationPath, $baseUrl . '/')) {
+    $navigationPath = substr($navigationPath, strlen($baseUrl));
+}
+$navigationPath = preg_replace('~^/index\.php(?=/|$)~', '', $navigationPath);
+if (isset($navigationLabels[$navigationPath])
+    && !($navigationPath === '/topics' && ($_GET['proposer'] ?? '') === 'me')) {
+    $pageTitle = $pageHeading = $navigationLabels[$navigationPath];
+}
 ?>
 <!doctype html>
 <html lang="vi">
@@ -74,7 +86,8 @@ $canManagePeriods = $isAdmin;
     <link href="<?= $escape($baseUrl) ?>/assets/tabler/css/tabler-icons.min.css" rel="stylesheet">
     <style>
         :root {
-            --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            /* Một bộ font hệ thống hỗ trợ đầy đủ tiếng Việt, không phụ thuộc tải font qua mạng. */
+            --tblr-font-sans-serif: "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
         }
         body { overflow-x: hidden; }
         .app-page-wrapper { min-height: 100vh; display: flex; flex-direction: column; }
@@ -206,13 +219,23 @@ $canManagePeriods = $isAdmin;
             transition: color 0.15s ease-in-out !important;
         }
     </style>
-    <link href="<?= $escape($baseUrl) ?>/assets/css/vinhuni-theme.css?v=20261210_v5" rel="stylesheet">
+    <link href="<?= $escape($baseUrl) ?>/assets/css/vinhuni-theme.css?v=20261211_1" rel="stylesheet">
+    <?php if ($useAppShell): ?>
+    <link href="<?= $escape($baseUrl) ?>/assets/css/ui-redesign.css?v=20261213_1" rel="stylesheet">
+    <?php endif; ?>
+    <link href="<?= $escape($baseUrl) ?>/assets/css/sidebar-behavior.css?v=20261211_1" rel="stylesheet">
+    <?php foreach (($extraStyles ?? []) as $extraStyle): ?>
+    <link href="<?= $escape($baseUrl . $extraStyle) ?>" rel="stylesheet">
+    <?php endforeach; ?>
 </head>
-<body>
+<body class="<?= $useAppShell ? 'ui-redesign' : '' ?>">
 <div class="page">
     <?php $sidebarSiteName = \App\Models\SystemSetting::all()['site_name']; require __DIR__ . '/sidebar.php'; ?>
 
     <div class="page-wrapper app-page-wrapper">
+        <?php if ($useAppShell): ?>
+            <?php require __DIR__ . '/admin_topbar.php'; ?>
+        <?php else: ?>
         <header class="navbar navbar-expand-md app-topbar d-print-none bg-white border-bottom">
             <div class="container-xl">
                 <div class="navbar-nav flex-row ms-auto align-items-center">
@@ -274,6 +297,7 @@ $canManagePeriods = $isAdmin;
                 </div>
             </div>
         </header>
+        <?php endif; ?>
 
         <?php if (empty($hidePageHeader)): ?>
         <div class="page-header d-print-none py-2">

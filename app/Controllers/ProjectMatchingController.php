@@ -16,6 +16,22 @@ final class ProjectMatchingController extends Controller
     {
         AuthController::requireRole('student','lecturer','department_head','admin');
         $role = $this->mode();
+        if (in_array($role, ['department_head', 'admin'], true)) {
+            // Quản trị viên và Trưởng bộ môn dùng trang gộp "Phân công đề tài"; giữ đợt, tab và bộ lọc của URL cũ.
+            $query = [];
+            $period = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($period) {
+                $query['period_id'] = $period;
+            } else {
+                $query['type'] = InternshipPeriod::TYPE_GRADUATION_PROJECT;
+            }
+            foreach (['tab', 'keyword', 'status'] as $key) {
+                if (is_string($_GET[$key] ?? null) && $_GET[$key] !== '') {
+                    $query[$key] = mb_substr($_GET[$key], 0, 100);
+                }
+            }
+            AuthController::go('/assignments?' . http_build_query($query));
+        }
         $periods = InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'graduation_project']);
         $period = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         if ($period && !in_array($period, array_map('intval', array_column($periods, 'id')), true)) {
@@ -49,6 +65,9 @@ final class ProjectMatchingController extends Controller
             $profile = json_decode($row['fields'] ?? '{}', true);
         }
         $this->render('project_matching/index', compact('periods','period','role','s','input','run','actor','profile','requests') + [
+            'topicSlotRequests' => $period && $role === 'lecturer' ? $service->topicSlotRequests($period) : [],
+            'topicSlotRequestsReady' => $service->topicSlotRequestsReady(),
+            'suggestions' => $s ? $this->suggestions($input) : [],
             'exceptionIds' => $role === 'department_head' && $period ? $service->exceptionIds($period) : [],
             'exceptionsReady' => $service->exceptionsReady(),
             'reviewerForms' => $role === 'department_head' && $period
@@ -80,7 +99,30 @@ final class ProjectMatchingController extends Controller
                 throw new InvalidArgumentException('Đợt này chưa được mở để sử dụng.');
             }
             if ($action === 'profile' && in_array($role, ['student','lecturer'], true)) {
-                $fields = $this->fields(['fields','skills','technology','keywords','research']);
+                // Chỉ ghi các mục có trên biểu mẫu; mục không gửi (ví dụ Từ khóa cũ) được giữ nguyên để tương thích dữ liệu.
+                $old = $service->rows('SELECT fields FROM project_profiles WHERE user_id=? AND kind=?', [$actor, $role])[0]['fields'] ?? '{}';
+                $fields = (array)(json_decode($old, true) ?: []);
+                $posted = array_values(array_filter(['fields','skills','technology','keywords','research'],
+                    static fn(string $key): bool => array_key_exists($key, $_POST)));
+                $fields = $this->fields($posted) + $fields;
+                if (in_array('research', $posted, true)) {
+                    // Giữ nguyên câu chữ để hiển thị lại; 'research' (nhãn) vẫn được lưu như cũ cho thuật toán gợi ý.
+                    $fields['research_text'] = $this->value('research', 1000);
+                }
+                if ($role === 'student' && array_key_exists('known', $_POST)) {
+                    // "Kỹ năng/công nghệ đã biết" là một danh sách; tách theo danh mục đề tài để thuật toán đọc như trước:
+                    // mục là công nghệ của đề tài → technology; còn lại (kể cả mục tự nhập) → skills. Không tự suy ra từ lĩnh vực.
+                    $known = ProjectMatchingService::labels($this->value('known', 1000));
+                    $s = $period ? $service->snapshot($period) : [];
+                    $techKeys = [];
+                    foreach (($s ? ProjectMatchingService::inputs($s)['topics'] : []) as $topic) {
+                        foreach ($topic['metadata']['technology'] ?? [] as $label) {
+                            $techKeys[ProjectMatchingService::labelKey($label)] = true;
+                        }
+                    }
+                    $fields['technology'] = array_values(array_filter($known, static fn(string $l): bool => isset($techKeys[ProjectMatchingService::labelKey($l)])));
+                    $fields['skills'] = array_values(array_filter($known, static fn(string $l): bool => !isset($techKeys[ProjectMatchingService::labelKey($l)])));
+                }
                 $preferred = $role === 'student' ? $this->integer('preferred_lecturer', 0) : 0;
                 if ($preferred && !$service->rows("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
                     JOIN roles r ON r.id=ur.role_id WHERE u.id=? AND u.status=1 AND r.name='lecturer'", [$preferred])) {
@@ -110,6 +152,26 @@ final class ProjectMatchingController extends Controller
                         }
                         $service->write('INSERT INTO project_quota_requests VALUES (?,?,?)
                             ON DUPLICATE KEY UPDATE requested_slots=VALUES(requested_slots)', [$period, $actor, $slots]);
+                    } elseif ($role === 'lecturer' && $action === 'topic_slots') {
+                        // Đề xuất số sinh viên cho đề tài do chính giảng viên hướng dẫn; không đổi giới hạn đã duyệt của đề tài.
+                        if (!$service->topicSlotRequestsReady()) {
+                            throw new InvalidArgumentException('Chức năng đề xuất theo đề tài chưa được kích hoạt trên hệ thống.');
+                        }
+                        $id = $this->integer('topic_id');
+                        if ((int)($input['topics'][$id]['supervisor_id'] ?? 0) !== $actor) {
+                            throw new InvalidArgumentException('Bạn chỉ được đề xuất cho đề tài mình hướng dẫn trong đợt này.');
+                        }
+                        $raw = $_POST['slots'] ?? '';
+                        if ($raw === '' || $raw === null) {
+                            $service->write('DELETE FROM project_topic_slot_requests WHERE period_id=? AND topic_id=?', [$period, $id]);
+                        } else {
+                            $slots = $this->integer('slots', 0);
+                            if ($slots < 1 || $slots > 50) {
+                                throw new InvalidArgumentException('Số sinh viên đề xuất cho một đề tài phải từ 1 đến 50.');
+                            }
+                            $service->write('INSERT INTO project_topic_slot_requests (period_id,topic_id,lecturer_id,requested_slots) VALUES (?,?,?,?)
+                                ON DUPLICATE KEY UPDATE lecturer_id=VALUES(lecturer_id), requested_slots=VALUES(requested_slots)', [$period, $id, $actor, $slots]);
+                        }
                     } elseif ($action === 'review' && in_array($role, ['lecturer','department_head'], true)) {
                         $this->review($service, $s, $input, $actor, $role);
                     } elseif ($role === 'lecturer' && $action === 'topic') {
@@ -127,7 +189,15 @@ final class ProjectMatchingController extends Controller
                     }
                 });
             }
-            AuthController::setFlash('success', 'Đã lưu thao tác.');
+            AuthController::setFlash('success', match ($action) {
+                'profile' => 'Đã lưu hồ sơ.',
+                'topic_slots' => 'Đã cập nhật đề xuất số sinh viên của đề tài.',
+                'quota_request' => 'Đã gửi đề xuất tổng chỉ tiêu.',
+                'choices' => 'Đã lưu lựa chọn đề tài.',
+                'review' => 'Đã lưu đánh giá.',
+                'topic' => 'Đã lưu thông tin đề tài.',
+                default => 'Đã lưu thao tác.',
+            });
         } catch (InvalidArgumentException $exception) {
             if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
                 http_response_code(422);
@@ -137,7 +207,45 @@ final class ProjectMatchingController extends Controller
             }
             AuthController::setFlash('error', $exception->getMessage());
         }
+        if ($role === 'department_head') {
+            $tab = match ($action) {
+                'eligible', 'review' => 'wishes',
+                'quota', 'supervisor' => 'lecturers',
+                default => 'results',
+            };
+            AuthController::go('/assignments?period_id=' . $period . '&tab=' . $tab);
+        }
         AuthController::go('/project-matching?period_id=' . $period . '&mode=' . $role);
+    }
+
+    /**
+     * Dữ liệu đồ án cho trang gộp "Phân công đề tài" (chỉ đọc; không ghi CSDL).
+     * $canEdit chỉ quyết định phần hiển thị thao tác; mọi POST vẫn qua store() và kiểm tra quyền Trưởng bộ môn.
+     */
+    public static function hubData(int $period, bool $canEdit): array
+    {
+        $pdo = Database::getConnection();
+        $service = new ProjectMatchingService($pdo);
+        $s = $service->snapshot($period);
+        $input = ProjectMatchingService::inputs($s);
+        return [
+            's' => $s,
+            'input' => $input,
+            'role' => $canEdit ? 'department_head' : 'admin',
+            'actor' => (int)AuthController::id(),
+            'run' => $canEdit ? ($service->rows(
+                'SELECT * FROM project_matching_runs WHERE period_id=? ORDER BY id DESC LIMIT 1', [$period]
+            )[0] ?? null) : null,
+            'requests' => array_map('intval', array_column(
+                $service->rows('SELECT lecturer_id,requested_slots FROM project_quota_requests WHERE period_id=?', [$period]),
+                'requested_slots', 'lecturer_id'
+            )),
+            'exceptionIds' => $service->exceptionIds($period),
+            'exceptionsReady' => $service->exceptionsReady(),
+            'topicSlotRequests' => $service->topicSlotRequests($period),
+            'reviewerForms' => \App\Models\TopicAssignment::reviewerEvaluationStatuses($pdo, $period),
+            'csrf' => AuthController::csrfToken(),
+        ];
     }
 
     private function saveChoices(ProjectMatchingService $service, array $s, array $input, int $actor, int $period): void
@@ -322,6 +430,36 @@ final class ProjectMatchingController extends Controller
             }
         }
         throw new InvalidArgumentException('Không tìm thấy bản ghi phù hợp để cập nhật.');
+    }
+
+    /**
+     * Gợi ý cho ô chọn nhiều: lấy từ đề tài đồ án đã duyệt của đợt (người dùng được xem) và lĩnh vực giảng viên đã khai báo.
+     */
+    private function suggestions(array $input): array
+    {
+        $bag = ['fields' => [], 'known' => [], 'technology' => []];
+        $add = static function (string $kind, array $labels) use (&$bag): void {
+            foreach ($labels as $label) {
+                $key = ProjectMatchingService::labelKey((string)$label);
+                if ($key !== '' && !isset($bag[$kind][$key])) {
+                    $bag[$kind][$key] = (string)$label;
+                }
+            }
+        };
+        foreach ($input['topics'] ?? [] as $topic) {
+            $meta = $topic['metadata'] ?? [];
+            $add('fields', $meta['fields'] ?? []);
+            $add('known', array_merge($meta['skills'] ?? [], $meta['technology'] ?? [], $meta['requirements'] ?? []));
+            $add('technology', array_merge($meta['technology'] ?? [], $meta['skills'] ?? []));
+        }
+        foreach ($input['profiles']['lecturer'] ?? [] as $profile) {
+            $add('fields', $profile['fields'] ?? []);
+        }
+        foreach ($bag as &$items) {
+            $items = array_values($items);
+            sort($items, SORT_STRING | SORT_FLAG_CASE);
+        }
+        return $bag;
     }
 
     private function mode(): string

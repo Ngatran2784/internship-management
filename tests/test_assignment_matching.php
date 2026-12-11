@@ -497,7 +497,7 @@ try {
     t("Controller: GET /assignments cho duyệt Web trả về HTML (không phải JSON thô)", (bool)preg_match('/<!doctype\s+html>/i', $htmlIndex));
     t("Controller: Giao diện Web phân công đề tài chứa các thành phần điều khiển chuẩn", 
         str_contains($htmlIndex, 'Phân công đề tài') && 
-        (str_contains($htmlIndex, 'assignment-filter-toolbar') || str_contains($htmlIndex, 'assignment-page') || str_contains($htmlIndex, 'Đang chờ tích hợp giao diện'))
+        str_contains($htmlIndex, 'ah-page') && str_contains($htmlIndex, 'Kết quả phân công') && str_contains($htmlIndex, 'Giảng viên &amp; chỉ tiêu')
     );
 
     // 8.4. Kiểm thử GET /assignments qua API JSON với các bộ lọc (status, keyword, lecturer_id)
