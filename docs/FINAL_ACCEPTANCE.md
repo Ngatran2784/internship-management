@@ -1,6 +1,6 @@
 # Nghiệm thu cuối dự án CNPM — 13/12/2026
 
-Phạm vi: checkout CNPM hiện tại, MariaDB XAMPP `127.0.0.1:3306`, database vận hành `internship_management`; kiểm thử có thao tác ghi chạy trên database cách ly. Nhánh giữ nguyên `claude/code-audit-optimization`, commit lúc tiếp nhận `5205b27`, HEAD lúc bàn giao `2b9500d`. Codex không stage, commit, push, merge, chuyển nhánh hoặc tạo PR. Trong lúc làm việc, một tiến trình bên ngoài đã tạo commit `2b9500d` lúc 22:57:58 ngày 13/12/2026; không hoàn tác hay sửa commit này. Không tác động dự án TTCN, MySQL80 cổng 3307 hay database khác.
+Phạm vi: checkout CNPM hiện tại, MariaDB XAMPP `127.0.0.1:3306`, database vận hành `internship_management`; kiểm thử có thao tác ghi chạy trên database cách ly. Nhánh giữ nguyên `claude/code-audit-optimization`, commit lúc tiếp nhận `5205b27`, HEAD quan sát trước lần cập nhật báo cáo này `bb0fd7d`. Codex không stage, commit, push, merge, chuyển nhánh hoặc tạo PR. Trong lúc làm việc, bên ngoài phiên công cụ đã có commit `2b9500d` (22:57:58) và `bb0fd7d` (23:04:25) ngày 13/12/2026; không hoàn tác hay sửa các commit này. Metadata Git dưới đây là ảnh chụp tại thời điểm ghi, có thể tiếp tục thay đổi bởi tiến trình bên ngoài. Không tác động dự án TTCN, MySQL80 cổng 3307 hay database khác.
 
 ## 1. Kết quả database chính
 
@@ -224,7 +224,7 @@ Giữ `internship_management`, `internship_defense_full`, database TTCN, databas
 
 ## 16. Tệp mới, sửa, xóa
 
-Danh sách toàn bộ thay đổi so với commit tiếp nhận `5205b27` (kể cả 998 PDF đã được commit bởi tiến trình bên ngoài) tại `C:/xampp/backups/CNPM/internship-management/20261213-codex-current-223619/git-files-since-handoff.json`. Trạng thái working tree thực tế lúc bàn giao tại `git-files-final.json` và `git-status-final.txt`: ` M` `database/01_schema.sql`; `??` `docs/FINAL_ACCEPTANCE.md`. Sửa schema sau commit bên ngoài chỉ bỏ dòng trắng thừa cuối tệp được phát hiện bởi diff --check, không đổi câu SQL. Các xóa SQL/migration/seed cũ đã tồn tại khi nhận bàn giao; không phục hồi đè công việc trước và không xóa thêm công cụ/migration. Công cụ migration hợp nhất và fixture lịch sử còn trong repository. **998 tệp `public/uploads/reports/seed/**/*.pdf` hiện đã được Git theo dõi**, không nằm trong các mục bị bỏ qua.
+Danh sách toàn bộ thay đổi so với commit tiếp nhận `5205b27` (kể cả 998 PDF đã được commit bởi tiến trình bên ngoài) tại `C:/xampp/backups/CNPM/internship-management/20261213-codex-current-223619/git-files-since-handoff.json`. Ảnh chụp working tree trước lần cập nhật báo cáo: sạch trước khi cập nhật báo cáo này; bản ghi cuối ở `git-files-final.json` và `git-status-final.txt`. Sửa schema sau commit bên ngoài chỉ bỏ dòng trắng thừa cuối tệp được phát hiện bởi diff --check, không đổi câu SQL; thay đổi này đã có trong commit bên ngoài `bb0fd7d`. Các xóa SQL/migration/seed cũ đã tồn tại khi nhận bàn giao; không phục hồi đè công việc trước và không xóa thêm công cụ/migration. Công cụ migration hợp nhất và fixture lịch sử còn trong repository. **998 tệp `public/uploads/reports/seed/**/*.pdf` hiện đã được Git theo dõi**, không nằm trong các mục bị bỏ qua.
 
 Các đường dẫn ngoài nhóm PDF:
 
@@ -302,6 +302,7 @@ Các đường dẫn ngoài nhóm PDF:
 - `D` `database/seeds/topics.sql`
 - `M` `docs/ACADEMIC_WORKFLOW.md`
 - `M` `docs/ENTERPRISE_STATISTICS.md`
+- `A` `docs/FINAL_ACCEPTANCE.md`
 - `M` `docs/INSTALLATION_GUIDE.md`
 - `M` `docs/P0_P1_XAMPP_VERIFICATION.md`
 - `M` `docs/P2_P3_POSTMERGE_VERIFICATION.md`
@@ -352,7 +353,6 @@ Các đường dẫn ngoài nhóm PDF:
 - `M` `tests/test_topics.php`
 - `M` `tests/test_user_management.php`
 - `M` `tests/test_wish_redirect_and_db.php`
-- `??` `docs/FINAL_ACCEPTANCE.md`
 
 Hai hướng dẫn nội bộ `.md` đã sửa nhưng bị Git bỏ qua theo chủ ý. Git diff --check cuối trả 0. Cảnh báo LF/CRLF là quy tắc working copy Windows; không có lỗi khoảng trắng. Codex chưa chạy bất kỳ thao tác ghi Git nào; commit/push quan sát được đến từ ngoài phiên công cụ này.
 
