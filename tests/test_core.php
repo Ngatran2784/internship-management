@@ -67,9 +67,9 @@ assertTest("Tệp view layouts/footer.php tồn tại", file_exists($projectRoot
 assertTest("Tệp view auth/login.php tồn tại", file_exists($projectRoot . '/app/Views/auth/login.php'));
 assertTest("Tệp view dashboard/index.php tồn tại", file_exists($projectRoot . '/app/Views/dashboard/index.php'));
 
-// 7. Kiểm tra tệp DDL database/schema.sql
-assertTest("Tệp DDL database/schema.sql tồn tại", file_exists($projectRoot . '/database/schema.sql'));
-$schemaSql = file_get_contents($projectRoot . '/database/schema.sql');
+// 7. Kiểm tra tệp DDL database/01_schema.sql
+assertTest("Tệp DDL database/01_schema.sql tồn tại", file_exists($projectRoot . '/database/01_schema.sql'));
+$schemaSql = file_get_contents($projectRoot . '/database/01_schema.sql');
 assertTest("Schema chứa bảng roles, users, user_roles với InnoDB", 
     strpos($schemaSql, 'CREATE TABLE IF NOT EXISTS `roles`') !== false &&
     strpos($schemaSql, 'CREATE TABLE IF NOT EXISTS `users`') !== false &&

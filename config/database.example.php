@@ -6,6 +6,8 @@
  * 1. Sao chép file này và đổi tên thành 'database.php' trong cùng thư mục config/
  * 2. Cập nhật thông tin kết nối phù hợp với môi trường cục bộ của bạn
  * 3. File 'database.php' đã được thêm vào .gitignore để đảm bảo bảo mật thông tin
+ * 4. XAMPP dùng MariaDB cổng 3306. Dịch vụ MySQL khác (ví dụ MySQL80 cổng 3307) là máy chủ riêng, không dùng chung dữ liệu.
+ * 5. Chỉ CSDL chính ở trên được dùng khi chạy ứng dụng. Kiểm thử đặt INTERNSHIP_TEST_DB (tên khác CSDL chính)
  */
 
 return [

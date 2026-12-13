@@ -12,7 +12,14 @@ if (PHP_SAPI !== 'cli') {
 require dirname(__DIR__, 2) . '/public/index.php';
 
 $pdo = Database::getConnection();
-$manifest = $argv[1] ?? null;
+$args = array_slice($argv, 1);
+$confirmMain = in_array('--confirm-main-db', $args, true);
+$manifest = array_values(array_filter($args, static fn(string $a): bool => !str_starts_with($a, '--')))[0] ?? null;
+// Thao tác ghi trên CSDL chính (không phải CSDL kiểm thử) phải được xác nhận rõ ràng.
+if ($manifest !== null && !Database::isTestMode() && !$confirmMain) {
+    fwrite(STDERR, 'Đang trỏ tới CSDL chính "' . Database::databaseName() . "\". Thêm --confirm-main-db để xác nhận áp dụng, hoặc đặt INTERNSHIP_TEST_DB để chạy thử.\n");
+    exit(2);
+}
 try {
     $pdo->beginTransaction();
     $roles = $pdo->query('SELECT id, name FROM roles ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_KEY_PAIR);

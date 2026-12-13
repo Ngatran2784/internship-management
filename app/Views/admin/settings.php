@@ -44,7 +44,7 @@ $numberField = static function (string $key, string $unit) use ($schema, $values
     <?php if (!$tableReady): ?>
         <div class="alert alert-warning d-flex align-items-center gap-2" role="alert">
             <i class="ti ti-database-exclamation fs-3"></i>
-            <div>Cơ sở dữ liệu chưa có bảng cấu hình. Hệ thống đang dùng giá trị mặc định; chạy database/migrations/upgrade_admin_audit_security.sql để lưu được cấu hình.</div>
+            <div>Cơ sở dữ liệu chưa có bảng cấu hình. Hệ thống đang dùng giá trị mặc định; chạy php database/migrations/upgrade_database.php --apply để lưu được cấu hình.</div>
         </div>
     <?php endif; ?>
 

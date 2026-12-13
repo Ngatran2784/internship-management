@@ -3,7 +3,7 @@
  * KIỂM THỬ QUẢN LÝ NGƯỜI DÙNG
  * Chạy: C:\xampp\php\php.exe tests/test_user_management.php
  *
- * Yêu cầu: MySQL đang chạy, đã import database/schema.sql.
+ * Yêu cầu: MySQL đang chạy, đã import database/01_schema.sql.
  * Toàn bộ dữ liệu test nằm trong 1 transaction và được ROLLBACK ở cuối => không làm bẩn CSDL.
  */
 

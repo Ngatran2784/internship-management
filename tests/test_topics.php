@@ -407,7 +407,7 @@ try {
     t('Bộ lọc theo trạng thái đề tài (status=approved) chính xác', $onlyApproved && count($filteredByStatus) >= 1);
 
     $filteredByKw = Topic::all(['keyword' => 'Học máy']);
-    t('Tìm kiếm đề tài theo từ khóa hoạt động chính xác', count($filteredByKw) >= 1 && $filteredByKw[0]['code'] === 'TEST-DA-002');
+    t('Tìm kiếm đề tài theo từ khóa hoạt động chính xác', in_array('TEST-DA-002', array_column($filteredByKw, 'code'), true));
 
     $visibleToUser = Topic::all(['visible_to' => $testUserId1]);
     $allVisibleToUser = true;

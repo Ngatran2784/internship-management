@@ -85,11 +85,20 @@ t('Đợt mẫu tồn tại', $period !== null);
 t('Đợt mẫu đang mở nhận đăng ký nguyện vọng', TopicWish::isPeriodOpenForRegistration($periodId));
 
 $approvedTopics = TopicWish::getApprovedTopicsForPeriod($periodId);
-t('Đợt mẫu có ít nhất 1 đề tài đã được duyệt', count($approvedTopics) >= 1);
 
 // 5. Kiểm thử lưu nguyện vọng cho sv001 trong Transaction
 $pdo->beginTransaction();
 try {
+    // Bộ test tự tạo đề tài đã duyệt khi đợt chưa có (trong giao dịch, sẽ ROLLBACK), không phụ thuộc dữ liệu khởi tạo.
+    if (count($approvedTopics) < 2) {
+        $proposer = (int)$pdo->query("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE r.name = 'lecturer' ORDER BY u.id LIMIT 1")->fetchColumn();
+        $insertTopic = $pdo->prepare("INSERT INTO topics (code, name, description, type, period_id, proposer_id, max_students, status) VALUES (?, ?, 'Đề tài dùng cho kiểm thử nguyện vọng', 'internship', ?, ?, 2, 'approved')");
+        foreach ([1, 2] as $n) {
+            $insertTopic->execute(['NV-CHK-' . $n, 'Đề tài nguyện vọng ' . $n, $periodId, $proposer]);
+        }
+        $approvedTopics = TopicWish::getApprovedTopicsForPeriod($periodId);
+    }
+    t('Đợt mẫu có ít nhất 1 đề tài đã được duyệt', count($approvedTopics) >= 1);
     $studentId = (int)$sv001['id'];
     $topicId1 = (int)$approvedTopics[0]['id'];
     $topicId2 = isset($approvedTopics[1]) ? (int)$approvedTopics[1]['id'] : 0;

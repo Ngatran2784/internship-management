@@ -534,7 +534,7 @@ final class ProjectMatchingService
             $note ?? ($row['priority'] ? 'Nguyện vọng ' . $row['priority'] . ' đã xác nhận.' : 'Phương án dự phòng do sinh viên xác nhận.')]);
     }
 
-    /** Bảng phân công ngoại lệ đã được tạo (migration create_assignment_exceptions.sql) hay chưa. */
+    /** Bảng phân công ngoại lệ đã được tạo (database/01_schema.sql) hay chưa. */
     public function topicSlotRequestsReady(): bool
     {
         return TopicAssignment::tableExists($this->pdo, 'project_topic_slot_requests');
@@ -578,7 +578,7 @@ final class ProjectMatchingService
     public function assignException(array $s, array $input, int $period, int $student, int $topic, int $lecturer, string $reason, int $actor): int
     {
         if (!$this->exceptionsReady()) {
-            throw new InvalidArgumentException('Chưa cài đặt bảng phân công ngoại lệ (database/migrations/create_assignment_exceptions.sql).');
+            throw new InvalidArgumentException('Chưa cài đặt bảng phân công ngoại lệ (chạy database/migrations/upgrade_database.php).');
         }
         $reason = trim(preg_replace('/\s+/u', ' ', $reason) ?? '');
         if (mb_strlen($reason) < 10 || mb_strlen($reason) > 255) {

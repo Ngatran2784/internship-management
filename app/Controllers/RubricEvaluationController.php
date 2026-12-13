@@ -154,8 +154,10 @@ final class RubricEvaluationController extends Controller
         }
         unset($result);
 
+        $pager = \App\Core\Pager::slice($results);
         $this->render('rubrics/results', [
-            'results' => $results,
+            'results' => $pager['rows'],
+            'pager' => $pager,
             'periods' => InternshipPeriod::visibleTo(AuthController::roles()),
             'filters' => $filters,
             'csrf' => AuthController::csrfToken(),

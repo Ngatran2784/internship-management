@@ -57,11 +57,13 @@ final class PositionPlacementController extends Controller
                 static fn(array $assignment): bool => ($assignment['status'] ?? '') === 'published'
             ))
             : [];
+        $pager = \App\Core\Pager::slice($placementModel->history($filters));
         $this->render('placements/index', [
             'positions' => $positions,
             'selectedPosition' => $selectedPosition,
             'assignableStudents' => $assignable,
-            'history' => $placementModel->history($filters),
+            'history' => $pager['rows'],
+            'pager' => $pager,
             'moveTargets' => [],
             'periods' => InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'internship']),
             'csrf' => AuthController::csrfToken(),

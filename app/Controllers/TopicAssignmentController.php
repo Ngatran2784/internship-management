@@ -589,7 +589,6 @@ class TopicAssignmentController extends Controller
     /** POST /assignments/reviewer */
     /**
      * Giao hoặc đổi giảng viên phản biện (chỉ Trưởng bộ môn).
-     * - Áp dụng cho phân công nháp hoặc đã công bố (không áp dụng phân công đã hủy).
      * - Giảng viên phản biện phải có vai trò giảng viên, đang hoạt động và khác giảng viên hướng dẫn.
      * - Chỉ giao/đổi khi phân công đề tài đã công bố (bản nháp hoặc đã hủy bị từ chối).
      * - Khi phiếu phản biện đã được lập (bất kỳ trạng thái nào) thì không đổi sang người khác,
@@ -667,9 +666,13 @@ class TopicAssignmentController extends Controller
         $this->redirect('/assignments' . (empty($row) ? '' : '?period_id=' . (int)$row['period_id'] . '&tab=results'));
     }
 
+    /**
+     * Theo dõi tiến độ một sinh viên (chỉ đọc). Quản trị viên và Trưởng bộ môn xem toàn trường;
+     * giảng viên chỉ xem sinh viên mình hướng dẫn/phản biện; doanh nghiệp chỉ xem sinh viên thuộc phạm vi tiếp nhận.
+     */
     public function progress(): void
     {
-        AuthController::requireRole('department_head', 'lecturer', 'enterprise');
+        AuthController::requireRole('admin', 'department_head', 'lecturer', 'enterprise');
         $periodId = filter_input(INPUT_GET, 'period_id', FILTER_VALIDATE_INT);
         $studentId = filter_input(INPUT_GET, 'student_id', FILTER_VALIDATE_INT);
         if (!$periodId || !$studentId) {
@@ -678,7 +681,7 @@ class TopicAssignmentController extends Controller
         }
         $assignment = TopicAssignment::getByStudent($studentId, $periodId, true);
         $id = (int)AuthController::id();
-        $inScope = AuthController::hasRole('department_head');
+        $inScope = AuthController::hasRole('admin', 'department_head');
         if ($assignment && AuthController::hasRole('lecturer')) {
             $inScope = $inScope || in_array($id, [(int)$assignment['lecturer_id'], (int)$assignment['reviewer_id']], true);
         }
@@ -696,6 +699,7 @@ class TopicAssignmentController extends Controller
         }
 
         $this->render('assignments/progress', [
+            'readOnlyView' => AuthController::hasRole('admin') && !AuthController::hasRole('department_head'),
             'student' => User::findById($studentId),
             'assignment' => $assignment,
             'milestones' => Milestone::getStudentMilestones($studentId, $periodId),

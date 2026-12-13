@@ -53,7 +53,7 @@ try {
 
     file_put_contents($mappingFile, '{}');
     [$status] = runMigration($mappingFile);
-    verifyMigration('Từ chối ánh xạ thiếu', $status === 1 && count(Role::all()) === 8);
+    verifyMigration('Từ chối ánh xạ thiếu', $status === 1 && (int)$pdo->query('SELECT COUNT(*) FROM roles')->fetchColumn() === 8);
 
     file_put_contents($mappingFile, '{"training_dept":{"admin":"admin"},"faculty_staff":{"sv001":"lecturer"},"company":{"dn001":"enterprise"}}');
     [$status, $output] = runMigration($mappingFile);
@@ -70,6 +70,20 @@ try {
     verifyMigration('Chạy lại chuyển 0 liên kết', $status === 0 && str_contains($output, 'Đã chuyển 0 liên kết'));
     $after = $pdo->query('CHECKSUM TABLE ' . $businessTables)->fetchAll(PDO::FETCH_KEY_PAIR);
     verifyMigration('Checksum dữ liệu nghiệp vụ và tài khoản nguyên vẹn', $before === $after);
+    // Phương án "disable": giữ tài khoản và dữ liệu, gỡ vai trò cũ, khóa đăng nhập, không nâng quyền.
+    $pdo->exec("INSERT INTO roles (name, display_name) VALUES ('training_dept', 'Phòng Đào tạo')");
+    $pdo->exec("INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u JOIN roles r ON u.username = 'sv001' AND r.name = 'training_dept'");
+    $studentLinksBefore = (int)$pdo->query("SELECT COUNT(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.username = 'sv001'")->fetchColumn();
+    file_put_contents($mappingFile, '{"training_dept":{"sv001":"disable"}}');
+    [$status, $output] = runMigration($mappingFile);
+    $row = $pdo->query("SELECT status FROM users WHERE username = 'sv001'")->fetchColumn();
+    $roleNames = $pdo->query('SELECT GROUP_CONCAT(name ORDER BY name) FROM roles')->fetchColumn();
+    $legacyLinks = (int)$pdo->query("SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE r.name = 'training_dept'")->fetchColumn();
+    verifyMigration('Phương án disable: khóa tài khoản, gỡ liên kết cũ, giữ nguyên tài khoản',
+        $status === 0 && (int)$row === 0 && $legacyLinks === 0 && $studentLinksBefore === 3
+        && $roleNames === 'admin,department_head,enterprise,lecturer,student');
+    [$status, $output] = runMigration($mappingFile);
+    verifyMigration('Chạy lại sau disable chuyển 0 liên kết', $status === 0 && str_contains($output, 'Đã chuyển 0 liên kết'));
     echo "$passed PASS, 0 FAIL\n";
 } finally {
     unlink($mappingFile);

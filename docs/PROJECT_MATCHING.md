@@ -2,9 +2,9 @@
 
 ## Cập nhật cơ sở dữ liệu
 
-Bản cài mới dùng một trong hai tệp SQL tổng hợp. Trên bản sao của cơ sở dữ liệu hiện có, chạy database/migrations/create_project_matching.sql sau các migration nền và chuẩn hóa vai trò. Tệp này dùng CREATE TABLE IF NOT EXISTS. Dữ liệu nguyện vọng và phân công sẵn có tiếp tục được đọc từ các bảng cũ.
+Bản cài mới nạp `database/01_schema.sql` rồi `database/02_seed_data.sql`. Trên bản sao của cơ sở dữ liệu hiện có, chạy `database/migrations/upgrade_database.php` sau khi chuẩn hóa vai trò. Dữ liệu nguyện vọng và phân công hiện có được giữ nguyên.
 
-Để tạo dữ liệu minh họa, chạy tests/seed_dev.php trên cơ sở dữ liệu thử rồi nhập database/seeds/project_matching.sql. Seed chỉ thêm danh sách đủ điều kiện, chỉ tiêu và hồ sơ minh họa. Đề tài, nguyện vọng, xác nhận và phân công thử được tạo bằng bài kiểm thử HTTP hoặc thao tác qua giao diện.
+Dữ liệu minh họa đối sánh đã có sẵn trong `02_seed_data.sql`: đợt DA-TUYEN-CNTT (30 sinh viên đủ điều kiện, cạnh tranh cùng nguyện vọng 1, chưa phân công) và DA-TOIUU-CNTT (36 sinh viên, 19 đề tài, chưa lưu phân công) để chạy thuật toán Min-Cost Max-Flow.
 
 ## Thao tác
 

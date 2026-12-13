@@ -4,7 +4,7 @@
  * Chạy: C:\xampp\php\php.exe tests/test_topic_approval.php
  *
  * Yêu cầu: MySQL đang chạy, đã có các bảng topics và internship_periods, và đã chạy migration
- * database/migrations/create_topic_approvals_table.sql.
+ * database/01_schema.sql.
  * Toàn bộ dữ liệu test nằm trong 1 transaction và được ROLLBACK ở cuối.
  */
 
@@ -61,7 +61,7 @@ try {
 foreach (['topics', 'internship_periods', 'topic_approvals'] as $table) {
     if ($pdo->query("SHOW TABLES LIKE '{$table}'")->fetchColumn() === false) {
         echo "Thiếu bảng `{$table}`.\n";
-        echo "Hãy import các file trong database/migrations (create_internship_periods.sql, create_topics_table.sql, create_topic_approvals_table.sql) bằng phpMyAdmin.\n";
+        echo "Hãy import database/01_schema.sql và database/02_seed_data.sql bằng phpMyAdmin.\n";
         exit(1);
     }
 }

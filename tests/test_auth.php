@@ -3,7 +3,7 @@
  * KIỂM THỬ XÁC THỰC & NGƯỜI DÙNG
  * Chạy: C:\xampp\php\php.exe tests/test_auth.php
  *
- * Yêu cầu: MySQL đang chạy, đã import database/schema.sql, đã có config/database.php.
+ * Yêu cầu: MySQL đang chạy, đã import database/01_schema.sql, đã có config/database.php.
  * Toàn bộ dữ liệu test nằm trong 1 transaction và được ROLLBACK ở cuối => không làm bẩn CSDL.
  */
 
@@ -40,7 +40,7 @@ try {
     $pdo = Database::getConnection();
 } catch (Throwable $e) {
     echo "Không kết nối được CSDL: " . $e->getMessage() . "\n";
-    echo "Hãy bật MySQL trong XAMPP, import database/schema.sql và tạo config/database.php.\n";
+    echo "Hãy bật MySQL trong XAMPP, import database/01_schema.sql và tạo config/database.php.\n";
     exit(1);
 }
 

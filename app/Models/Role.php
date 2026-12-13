@@ -27,15 +27,33 @@ class Role
         $stmt = $pdo->query('SELECT * FROM `roles` ORDER BY `id` ASC');
 
         // Hệ thống dùng đúng 5 vai trò; vai trò cũ còn trong CSDL (ví dụ training_dept) không được gán/hiển thị.
-        return array_values(array_filter(
-            $stmt->fetchAll(PDO::FETCH_ASSOC),
-            static fn(array $role): bool => self::isValid((string)$role['name'])
-        ));
+        // Tên hiển thị lấy từ LABELS để giao diện luôn thống nhất, kể cả khi CSDL ghi tên khác.
+        $roles = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $role) {
+            if (self::isValid((string)$role['name'])) {
+                $role['display_name'] = self::LABELS[$role['name']];
+                $roles[] = $role;
+            }
+        }
+
+        return $roles;
     }
 
     public static function isValid(string $name): bool
     {
         return array_key_exists($name, self::LABELS);
+    }
+
+    /** Nhãn hiển thị của vai trò hợp lệ; mã không hợp lệ trả về null (không lộ mã kỹ thuật ra giao diện). */
+    public static function label(string $name): ?string
+    {
+        return self::LABELS[$name] ?? null;
+    }
+
+    /** @return string[] Mã các vai trò hợp lệ */
+    public static function validNames(): array
+    {
+        return array_keys(self::LABELS);
     }
 
     /**

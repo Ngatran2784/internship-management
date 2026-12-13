@@ -92,7 +92,8 @@
             !anchor.contains(alert) && !alert.closest('.modal, [data-nav-region] .ah-panel')
             && (alert.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING));
         const failed = flashes.some((alert) => alert.classList.contains('alert-danger'));
-        const form = entry.form ? document.getElementById(entry.form) : anchor.querySelector('form') || anchor;
+        // Biểu mẫu có thể đã biến mất sau khi xử lý (ví dụ dòng đã được duyệt): quay về biểu mẫu trong vùng neo hoặc chính vùng neo.
+        const form = (entry.form ? document.getElementById(entry.form) : null) || anchor.querySelector('form') || anchor;
         if (failed && form instanceof HTMLFormElement && entry.values) {
             Object.entries(entry.values).forEach(([name, value]) => {
                 const fields = [...form.elements].filter((field) => field.name === name);

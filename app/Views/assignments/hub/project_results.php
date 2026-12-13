@@ -139,7 +139,7 @@ $waiting = array_values(array_filter($input['eligible'], static fn(int $id): boo
             <?php $hidden('exception') ?>
             <div class="form-label">Phân công ngoại lệ (sinh viên không có nguyện vọng hợp lệ)</div>
             <?php if (empty($exceptionsReady)): ?>
-                <div class="text-secondary small">Chưa cài đặt bảng phân công ngoại lệ (database/migrations/create_assignment_exceptions.sql).</div>
+                <div class="text-secondary small">Chưa cài đặt bảng phân công ngoại lệ (chạy database/migrations/upgrade_database.php).</div>
             <?php elseif ($exceptionStudents === []): ?>
                 <div class="text-secondary small">Không có sinh viên đủ điều kiện nào thiếu nguyện vọng hợp lệ.</div>
             <?php else: ?>

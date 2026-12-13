@@ -103,7 +103,7 @@ $initialStatus = (string)($filters['status'] ?? '');
                     <td><span class="ah-badge <?= $h($assignmentStatus[$status][1] ?? 'ah-badge-gray') ?>"><?= $h($assignmentStatus[$status][0] ?? $status) ?></span></td>
                     <td class="text-end">
                         <div class="ah-row-actions">
-                            <?php if ($canEdit && $status === 'published'): ?>
+                            <?php if ($status === 'published'): ?>
                                 <a class="btn btn-sm btn-outline-primary" href="<?= $h($baseUrl) ?>/assignments/progress?period_id=<?= (int)$a['period_id'] ?>&amp;student_id=<?= (int)$a['student_id'] ?>">Tiến độ</a>
                             <?php endif; ?>
                             <?php if ($canEdit && $status !== 'cancelled'): ?>

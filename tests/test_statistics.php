@@ -7,7 +7,7 @@ declare(strict_types=1);
  * rồi ghi tệp .xlsx và mở lại để so nội dung.
  *
  *   $env:INTERNSHIP_TEST_DB = 'internship_roles_enterprise_qa'
- *   $env:INTERNSHIP_TEST_LEGACY_DB = 'internship_roles_enterprise_legacy'   # tùy chọn: CSDL chưa có migration doanh nghiệp/Rubric
+ *   $env:INTERNSHIP_TEST_LEGACY_DB = 'internship_roles_xxx'   # tùy chọn; nếu bỏ trống, test tự tạo và tự xóa CSDL cũ cách ly
  *   & C:/xampp/php/php.exe tests/test_statistics.php
  *
  * Ghi tmp/statistics_fixture.json cho tests/test_statistics_http.py.
@@ -329,6 +329,33 @@ expect(XlsxWriter::looksLikeFormula('@SUM(A1)') && XlsxWriter::looksLikeFormula(
 
 // ---------------- CSDL chưa có migration (tùy chọn) ----------------
 $legacyDb = getenv('INTERNSHIP_TEST_LEGACY_DB') ?: '';
+$legacyCreated = false;
+if ($legacyDb === '') {
+    // Tự tạo CSDL cách ly thiếu các bảng doanh nghiệp/Rubric từ 01_schema.sql và tự xóa sau khi kiểm tra.
+    $legacyDb = 'internship_roles_stat_legacy_' . getmypid();
+    $legacyAdmin = new PDO('mysql:host=127.0.0.1;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $legacyAdmin->exec("CREATE DATABASE `$legacyDb` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    $legacyCreated = true;
+    register_shutdown_function(static function () use ($legacyDb): void {
+        // Dọn CSDL cách ly kể cả khi một kiểm tra thất bại giữa chừng.
+        (new PDO('mysql:host=127.0.0.1;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]))->exec("DROP DATABASE IF EXISTS `$legacyDb`");
+    });
+    $legacyAdmin->exec("USE `$legacyDb`");
+    $legacyAdmin->exec('SET FOREIGN_KEY_CHECKS = 0');
+    $skip = ['internship_positions', 'position_placements', 'rubrics', 'rubric_criteria', 'rubric_evaluations', 'rubric_evaluation_scores'];
+    foreach (explode(";\n", file_get_contents(dirname(__DIR__) . '/database/01_schema.sql')) as $statement) {
+        if (!preg_match('/^\s*CREATE TABLE IF NOT EXISTS `([a-z_]+)`/m', $statement, $mt) || in_array($mt[1], $skip, true)) {
+            continue;
+        }
+        $legacyAdmin->exec($statement);
+    }
+    // Một đợt và một sinh viên để báo cáo có dòng dữ liệu trên CSDL cũ.
+    $legacyAdmin->exec("INSERT INTO internship_periods (id, code, name, type, start_date, end_date, status) VALUES (1, 'CU-TT', 'Đợt cũ', 'internship', CURDATE() - INTERVAL 10 DAY, CURDATE() + INTERVAL 20 DAY, 'active')");
+    $legacyAdmin->exec("INSERT INTO roles (id, name, display_name) VALUES (1, 'student', 'Sinh viên')");
+    $legacyAdmin->exec("INSERT INTO users (id, username, email, password, full_name, status) VALUES (1, 'sv_cu', 'sv_cu@example.com', 'x', 'Sinh viên CSDL cũ', 1)");
+    $legacyAdmin->exec('INSERT INTO user_roles (user_id, role_id) VALUES (1, 1)');
+    $legacyAdmin = null;
+}
 if (preg_match('/^internship_roles_[a-z0-9_]+$/D', $legacyDb)) {
     $legacy = new PDO("mysql:host=127.0.0.1;dbname=$legacyDb;charset=utf8mb4", 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $legacyService = new StatisticsService($legacy, $now);
@@ -339,6 +366,11 @@ if (preg_match('/^internship_roles_[a-z0-9_]+$/D', $legacyDb)) {
     expect(array_unique(pick($legacyStudents, 'placed')) === [null], 'CSDL cũ: cột đang thực tập để trống, không phải 0');
     rejects(fn() => $legacyService->normalizeFilters('students', ['enterprise_id' => '1'], $scopes['admin']),
         StatisticsFilterException::class, 'CSDL cũ: lọc doanh nghiệp báo chưa cài đặt');
+    $legacy = null;
+    if ($legacyCreated) {
+        $cleanup = new PDO('mysql:host=127.0.0.1;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $cleanup->exec("DROP DATABASE IF EXISTS `$legacyDb`");
+    }
 } else {
     echo "PENDING CSDL cũ: đặt INTERNSHIP_TEST_LEGACY_DB để kiểm tra trạng thái chờ phụ thuộc\n";
 }

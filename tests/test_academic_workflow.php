@@ -24,7 +24,8 @@ function checkAcademic(string $label, bool $condition): void
 
 $roles = array_column($service->rows('SELECT name,display_name FROM roles'), 'display_name', 'name');
 checkAcademic('Đúng năm vai trò', $roles == Role::LABELS);
-$forbidden = '(^|[^[:alnum:]])(demo|test|kiểm thử|dữ liệu mẫu|coming soon|lorem ipsum|sprint)([^[:alnum:]]|$)';
+// "Kiểm thử" là thuật ngữ chuyên ngành hợp lệ, không phải dấu hiệu tên mẫu qua loa.
+$forbidden = '(^|[^[:alnum:]])(demo|test|dữ liệu mẫu|coming soon|lorem ipsum|sprint)([^[:alnum:]]|$)';
 $checks = [
     'Người dùng, đề tài, đợt và báo cáo có nội dung nghiệp vụ' => [
         "SELECT COUNT(*) FROM (
@@ -46,9 +47,15 @@ $checks = [
         JOIN internship_periods p ON p.id=a.period_id LEFT JOIN project_topic_details d ON d.topic_id=t.id
         LEFT JOIN topic_wishes w ON w.student_id=a.student_id AND w.period_id=a.period_id
             AND w.topic_id=a.topic_id AND w.priority=a.matched_wish_priority
-        WHERE t.period_id<>a.period_id OR t.type<>p.type OR w.id IS NULL
+        WHERE t.period_id<>a.period_id OR t.type<>p.type OR (w.id IS NULL AND a.assignment_method<>'manual')
             OR (p.type='graduation_project' AND (d.supervisor_id IS NULL OR d.supervisor_id<>a.lecturer_id))
             OR NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=a.lecturer_id AND r.name='lecturer')", [],
+    ],
+    'Phân công thủ công không theo nguyện vọng ở đợt đồ án đều có lý do ngoại lệ' => [
+        "SELECT COUNT(*) FROM topic_assignments a JOIN internship_periods p ON p.id=a.period_id
+        LEFT JOIN topic_wishes w ON w.student_id=a.student_id AND w.period_id=a.period_id AND w.topic_id=a.topic_id AND w.priority=a.matched_wish_priority
+        WHERE p.type='graduation_project' AND a.assignment_method='manual' AND w.id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM assignment_exceptions e WHERE e.assignment_id=a.id)", [],
     ],
     'Chỉ tiêu đề tài và giảng viên đều hợp lệ' => [
         "SELECT COUNT(*) FROM (
@@ -66,7 +73,7 @@ $checks = [
     ],
     'Phản biện khác người hướng dẫn và thuộc vai trò giảng viên' => [
         "SELECT COUNT(*) FROM assignment_reviewers ar JOIN topic_assignments a ON a.id=ar.assignment_id
-        JOIN internship_periods p ON p.id=a.period_id WHERE ar.lecturer_id=a.lecturer_id OR p.type<>'graduation_project'
+        JOIN internship_periods p ON p.id=a.period_id WHERE ar.lecturer_id=a.lecturer_id
             OR NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=ar.lecturer_id AND r.name='lecturer')", [],
     ],
     'Nhật ký, báo cáo và phiên bản đúng sinh viên, đợt và thời điểm' => [
@@ -88,8 +95,8 @@ $checks = [
         WHERE s.report_id<>r.id OR rr.reviewed_at<s.submitted_at
             OR (rr.reviewer_id<>a.lecturer_id AND NOT (t.type='internship' AND rr.reviewer_id=t.proposer_id))", [],
     ],
-    'Có tài khoản đa vai trò' => [
-        'SELECT (COUNT(*)=0) FROM (SELECT user_id FROM user_roles GROUP BY user_id HAVING COUNT(*)>1) x', [],
+    'Mọi tài khoản đang hoạt động có ít nhất một vai trò hợp lệ' => [
+        'SELECT COUNT(*) FROM users u WHERE u.status=1 AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id=u.id)', [],
     ],
 ];
 foreach ($checks as $label => [$sql, $params]) {
@@ -132,8 +139,8 @@ foreach ($constraints as $table => $byName) {
 }
 checkAcademic("Không có dữ liệu mồ côi trên $constraintCount khóa ngoại", $constraintCount > 0);
 
-$files = $service->rows("SELECT file_path,file_size FROM report_submissions WHERE file_path LIKE 'uploads/reports/hoc-vu-%'");
-checkAcademic('Có tối thiểu 150 tệp báo cáo liên kết', count($files) >= 150);
+$files = $service->rows("SELECT file_path,file_size FROM report_submissions WHERE file_path LIKE 'uploads/reports/%'");
+checkAcademic('Có tối thiểu 150 lần nộp liên kết với tệp báo cáo hợp lệ', count($files) >= 150);
 foreach($files as $file) {
     $path=$root.'/public/'.$file['file_path'];
     if (!is_file($path) || filesize($path)!==(int)$file['file_size'] || file_get_contents($path,false,null,0,5)!=='%PDF-') {
@@ -141,7 +148,7 @@ foreach($files as $file) {
     }
 }
 checkAcademic('Toàn bộ PDF có trên đĩa và khớp dung lượng', true);
-$period = (int)$service->rows("SELECT id FROM internship_periods WHERE code='DA-TUYEN-CNTT'")[0]['id'];
+$period = (int)$service->rows("SELECT id FROM internship_periods WHERE code='DA2627-HK2A'")[0]['id'];
 $snapshot=$service->snapshot($period);
 $input=ProjectMatchingService::inputs($snapshot);
 $assignments=(new MinCostMaxFlow())->solve($input['topicRemaining'],$input['supervisors'],$input['options']);

@@ -22,11 +22,11 @@ if (class_exists(\App\Controllers\AuthController::class)) {
 
 $currentFullName = $_SESSION['full_name'] ?? ($_SESSION['username'] ?? 'Người dùng');
 $currentRoles = $_SESSION['roles'] ?? [];
-$currentUserAvatar = $_SESSION['avatar_path'] ?? ($_SESSION['avatar'] ?? null);
+$currentUserAvatar = $_SESSION['avatar_path'] ?? null;
 if ($currentUserAvatar === null && !empty($_SESSION['user_id']) && class_exists(\App\Models\User::class)) {
     $sessionUser = \App\Models\User::findById((int)$_SESSION['user_id']);
     if ($sessionUser) {
-        $currentUserAvatar = $sessionUser['avatar_path'] ?? $sessionUser['avatar'] ?? null;
+        $currentUserAvatar = $sessionUser['avatar_path'] ?? null;
         $_SESSION['avatar_path'] = $currentUserAvatar;
     }
 }
@@ -39,17 +39,11 @@ if (count($headerWords) >= 2) {
 } else {
     $headerInitials = 'U';
 }
-$roleLabels = [
-    'admin'           => 'Quản trị viên',
-    'department_head' => 'Trưởng bộ môn',
-    'lecturer'        => 'Giảng viên',
-    'student'         => 'Sinh viên',
-    'enterprise'      => 'Đại diện doanh nghiệp',
-];
+$roleLabels = \App\Models\Role::LABELS;
 $primaryRole = class_exists(\App\Controllers\AuthController::class) 
     ? \App\Controllers\AuthController::primaryRole() 
     : (!empty($currentRoles) ? $currentRoles[0] : null);
-$displayRole = $primaryRole !== null ? ($roleLabels[$primaryRole] ?? $primaryRole) : 'Thành viên';
+$displayRole = $primaryRole !== null ? ($roleLabels[$primaryRole] ?? 'Thành viên') : 'Thành viên';
 $isAdmin = in_array('admin', $currentRoles, true);
 $isStudent = in_array('student', $currentRoles, true);
 $canManagePeriods = $isAdmin;

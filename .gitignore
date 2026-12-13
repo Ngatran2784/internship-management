@@ -21,13 +21,24 @@ scratch/
 # Database backups & sensitive dumps
 database/backup*/
 database/*.sql
-!database/schema.sql
-!database/migrations/*.sql
-!database/seeds/*.sql
+!database/01_schema.sql
+!database/02_seed_data.sql
 
 # Uploaded files
-public/uploads/reports/
+public/uploads/reports/*
+!public/uploads/reports/seed/
 public/uploads/avatars/*
 !public/uploads/avatars/index.html
 !public/uploads/avatars/.gitkeep
 tests/test_uploads/
+
+# Tài liệu hướng dẫn cá nhân, không đưa lên GitHub
+Hướng dẫn báo cáo/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Office owner/lock files and interrupted PDF checks
+~$*
+*.pdf.hidden

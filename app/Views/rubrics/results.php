@@ -106,7 +106,7 @@ $formatScore = static function (mixed $score): string {
     <div class="card border-0 shadow-sm">
         <div class="card-header py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h2 class="card-title h4 mb-0">Bảng tổng hợp kết quả đánh giá</h2>
-            <span class="badge bg-blue-lt text-blue"><?= count($results) ?> hồ sơ</span>
+            <span class="badge bg-blue-lt text-blue"><?= (int)($pager['total'] ?? count($results)) ?> hồ sơ</span>
         </div>
         <div class="table-responsive">
             <table class="table table-vcenter table-hover card-table">
@@ -221,6 +221,7 @@ $formatScore = static function (mixed $score): string {
                 </tbody>
             </table>
         </div>
+        <?= \App\Core\Pager::footer($pager ?? ['total'=>0], $baseUrl . '/rubrics/results') ?>
     </div>
 </div>
 

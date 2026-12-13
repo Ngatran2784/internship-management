@@ -58,11 +58,10 @@ internship-management/
 │   ├── database.php            # Tệp kết nối cục bộ (được bỏ qua bởi Git)
 │   └── database.example.php    # Tệp cấu hình mẫu
 │
-├── database/                   # CSDL, Migration và Dữ liệu mẫu
-│   ├── schema.sql              # Cấu trúc CSDL nền tảng
-│   ├── internship_management.sql # Tệp CSDL tổng hợp toàn diện
-│   ├── migrations/             # Các tập lệnh migration độc lập
-│   └── seeds/                  # Dữ liệu mẫu phục vụ phát triển
+├── database/                   # CSDL cài đặt và công cụ nâng cấp
+│   ├── 01_schema.sql           # Cấu trúc 35 bảng, khóa, ràng buộc, chỉ mục (không có dữ liệu)
+│   ├── 02_seed_data.sql        # Dữ liệu khởi tạo: 5 vai trò, tài khoản, đợt, đề tài, phân công, Rubric...
+│   └── migrations/             # upgrade_database.php (nâng cấp CSDL cũ), standardize_roles.php (chuẩn hóa vai trò)
 │
 ├── docs/                       # Tài liệu kỹ thuật chuẩn mực của dự án
 ├── public/                     # Thư mục gốc công khai của Web Server (Document Root)

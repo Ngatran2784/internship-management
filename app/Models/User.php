@@ -105,11 +105,36 @@ class User
      */
     public static function all(?string $role = null, ?string $keyword = null, ?int $status = null): array
     {
-        $pdo    = Database::getConnection();
+        return self::fetchUsers($role, $keyword, $status, null, 0);
+    }
+
+    /**
+     * Danh sách phân trang phía máy chủ, kết hợp tìm kiếm, bộ lọc vai trò và trạng thái.
+     *
+     * @return array{rows:array<int,array<string,mixed>>, total:int, page:int, per_page:int, pages:int}
+     */
+    public static function paginate(?string $role, ?string $keyword, ?int $status, int $page, int $perPage): array
+    {
+        $perPage = in_array($perPage, [20, 50, 100], true) ? $perPage : 20;
+        $total   = self::countUsers($role, $keyword, $status);
+        $pages   = max(1, (int)ceil($total / $perPage));
+        $page    = min(max(1, $page), $pages);
+        $rows    = $total > 0 ? self::fetchUsers($role, $keyword, $status, $perPage, ($page - 1) * $perPage) : [];
+
+        return ['rows' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage, 'pages' => $pages];
+    }
+
+    /** @return array{0:string,1:array<string,mixed>}|null null khi vai trò lọc không hợp lệ */
+    private static function filterClause(?string $role, ?string $keyword, ?int $status): ?array
+    {
         $where  = [];
         $params = [];
 
         if ($role !== null && $role !== '') {
+            // Bộ lọc chỉ nhận 5 vai trò hợp lệ; mã khác (ví dụ vai trò cũ) không khớp tài khoản nào.
+            if (!Role::isValid($role)) {
+                return null;
+            }
             $where[] = 'EXISTS (SELECT 1 FROM `user_roles` ur2
                                 INNER JOIN `roles` r2 ON r2.`id` = ur2.`role_id`
                                 WHERE ur2.`user_id` = u.`id` AND r2.`name` = :role)';
@@ -129,10 +154,32 @@ class User
             $params['status_filter'] = $status;
         }
 
+        return [$where ? ' WHERE ' . implode(' AND ', $where) : '', $params];
+    }
+
+    private static function countUsers(?string $role, ?string $keyword, ?int $status): int
+    {
+        $clause = self::filterClause($role, $keyword, $status);
+        if ($clause === null) {
+            return 0;
+        }
+        $stmt = Database::getConnection()->prepare('SELECT COUNT(*) FROM `users` u' . $clause[0]);
+        $stmt->execute($clause[1]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    private static function fetchUsers(?string $role, ?string $keyword, ?int $status, ?int $limit, int $offset): array
+    {
+        $pdo    = Database::getConnection();
+        $clause = self::filterClause($role, $keyword, $status);
+        if ($clause === null) {
+            return [];
+        }
+        [$whereSql, $params] = $clause;
+
         $sql = 'SELECT u.`id`, u.`username`, u.`email`, u.`full_name`, u.`phone`, u.`status`, u.`created_at`
-                  FROM `users` u'
-             . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-             . ' ORDER BY u.`id` ASC';
+                  FROM `users` u' . $whereSql . ' ORDER BY u.`id` ASC'
+             . ($limit !== null ? ' LIMIT ' . (int)$limit . ' OFFSET ' . max(0, $offset) : '');
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -141,8 +188,9 @@ class User
             return [];
         }
 
-        // Khi có bộ lọc chỉ tải vai trò của các tài khoản vừa lấy, không quét toàn bộ user_roles.
-        $userIds = $where ? array_map(static fn(array $u): int => (int)$u['id'], $users) : [];
+        // Có bộ lọc hoặc phân trang thì chỉ tải vai trò của các tài khoản vừa lấy.
+        $restrict = $whereSql !== '' || $limit !== null;
+        $userIds  = $restrict ? array_map(static fn(array $u): int => (int)$u['id'], $users) : [];
         $roleStmt = $pdo->prepare(
             'SELECT ur.`user_id`, r.`name`
                FROM `user_roles` ur
@@ -152,15 +200,17 @@ class User
         );
         $roleStmt->execute($userIds);
         $rolesByUser = [];
-        $rows = $roleStmt->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($rows as $row) {
-            $rolesByUser[(int)$row['user_id']][] = $row['name'];
+        foreach ($roleStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            // Vai trò không thuộc 5 vai trò hợp lệ không được coi là vai trò đang hoạt động.
+            if (Role::isValid((string)$row['name'])) {
+                $rolesByUser[(int)$row['user_id']][] = $row['name'];
+            }
         }
 
         foreach ($users as &$user) {
-            $user['roles']      = $rolesByUser[(int)$user['id']] ?? [];
-            $user['roles_list'] = implode(', ', $user['roles']);
+            $user['roles']          = $rolesByUser[(int)$user['id']] ?? [];
+            $user['roles_list']     = implode(', ', $user['roles']);
+            $user['has_valid_role'] = $user['roles'] !== [];
         }
         unset($user);
 
@@ -168,24 +218,46 @@ class User
     }
 
     /**
-     * Đếm tổng số người dùng có vai trò cụ thể (tối ưu hiệu năng Dashboard)
-     */
-    /**
-     * Số tài khoản toàn hệ thống theo trạng thái, dùng cho thẻ thống kê (không tải danh sách).
+     * Số liệu tài khoản toàn hệ thống (không theo bộ lọc), dùng chung cho Dashboard và trang quản lý.
      *
-     * @return array{total:int, active:int, locked:int}
+     * - total / active / locked: theo cột `users.status`, mỗi tài khoản đếm đúng một lần.
+     * - no_valid_role: tài khoản không có liên kết với vai trò nào trong 5 vai trò hợp lệ.
+     * - multi_role: tài khoản có từ hai vai trò hợp lệ trở lên.
+     * Tổng số tài khoản KHÔNG bằng tổng số tài khoản theo từng vai trò vì một tài khoản có thể kiêm nhiệm.
+     *
+     * @return array{total:int, active:int, locked:int, no_valid_role:int, multi_role:int}
      */
     public static function statusCounts(): array
     {
-        $row = Database::getConnection()->query(
+        $pdo = Database::getConnection();
+        $row = $pdo->query(
             'SELECT COUNT(*) AS total, COALESCE(SUM(`status` = 1), 0) AS active FROM `users`'
         )->fetch(PDO::FETCH_ASSOC);
         $total = (int)$row['total'];
         $active = (int)$row['active'];
 
-        return ['total' => $total, 'active' => $active, 'locked' => $total - $active];
-    }
+        $names = Role::validNames();
+        $in = implode(',', array_fill(0, count($names), '?'));
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) AS with_role, COALESCE(SUM(c > 1), 0) AS multi FROM (
+                SELECT ur.`user_id`, COUNT(DISTINCT r.`id`) AS c
+                  FROM `user_roles` ur
+            INNER JOIN `roles` r ON r.`id` = ur.`role_id` AND r.`name` IN ($in)
+            INNER JOIN `users` u ON u.`id` = ur.`user_id`
+              GROUP BY ur.`user_id`
+             ) t"
+        );
+        $stmt->execute($names);
+        $roleRow = $stmt->fetch(PDO::FETCH_ASSOC);
 
+        return [
+            'total'         => $total,
+            'active'        => $active,
+            'locked'        => $total - $active,
+            'no_valid_role' => $total - (int)$roleRow['with_role'],
+            'multi_role'    => (int)$roleRow['multi'],
+        ];
+    }
     /**
      * Số tài khoản (không trùng) theo từng vai trò bằng một truy vấn; vai trò chưa có tài khoản trả 0.
      *
@@ -194,6 +266,7 @@ class User
      */
     public static function countsByRoles(array $roleNames): array
     {
+        $roleNames = array_values(array_filter($roleNames, [Role::class, 'isValid']));
         $counts = array_fill_keys($roleNames, 0);
         if ($roleNames === []) {
             return $counts;
@@ -213,21 +286,6 @@ class User
         return $counts;
     }
 
-    public static function countByRole(string $roleName): int
-    {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('
-            SELECT COUNT(DISTINCT u.id) 
-            FROM `users` u
-            INNER JOIN `user_roles` ur ON u.id = ur.user_id
-            INNER JOIN `roles` r ON ur.role_id = r.id
-            WHERE r.name = :role_name
-        ');
-        $stmt->execute(['role_name' => $roleName]);
-
-        return (int)$stmt->fetchColumn();
-    }
-
     /**
      * Gán lại toàn bộ vai trò cho người dùng (thay thế tập vai trò cũ bằng tập mới)
      *
@@ -236,6 +294,15 @@ class User
     public static function assignRoles(int $userId, array $roleIds): void
     {
         $pdo = Database::getConnection();
+        $roleIds = array_values(array_unique(array_map('intval', $roleIds)));
+        if ($roleIds !== []) {
+            // Lớp bảo vệ ở tầng model: chỉ chấp nhận ID thuộc 5 vai trò hợp lệ.
+            $validIds = array_map(static fn(array $r): int => (int)$r['id'], Role::all());
+            if (array_diff($roleIds, $validIds) !== []) {
+                throw new InvalidArgumentException('Vai trò không hợp lệ.');
+            }
+        }
+
         $ownTransaction = !$pdo->inTransaction();
 
         if ($ownTransaction) {
@@ -292,12 +359,11 @@ class User
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare(
-            'UPDATE `users` SET `avatar_path` = :avatar_path, `avatar` = :avatar WHERE `id` = :id'
+            'UPDATE `users` SET `avatar_path` = :avatar_path WHERE `id` = :id'
         );
 
         return $stmt->execute([
             'avatar_path' => $avatarPath,
-            'avatar'      => $avatarPath,
             'id'          => $id,
         ]);
     }

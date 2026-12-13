@@ -24,7 +24,7 @@
 - DB: `internship_management`, MariaDB 10.4.32, cổng 3306.
 - Bản sao trước migration: `C:\Users\hoang\.codex\backups\internship-management\20261210_213831\internship_management.sql`.
 - SHA-256: `28b852711f3b5273561bdb231b9acb4cb74a4421453ef1c51f4395e3a8b596ea`.
-- Trước kiểm tra chưa có bảng `assignment_exceptions`. Đã áp dụng `database/migrations/create_assignment_exceptions.sql` và chạy lại thành công; bảng mới rỗng.
+- Trước kiểm tra chưa có bảng `assignment_exceptions`. Đã áp dụng `database/migrations/create_assignment_exceptions.sql` và chạy lại thành công; bảng mới rỗng. (Tệp migration SQL này đã được thay bằng `database/migrations/upgrade_database.php` từ 13/12/2026.)
 - Khóa ngoại: assignment → topic_assignments, ON DELETE CASCADE; created_by → users, ON DELETE SET NULL.
 - Dump sau migration, bỏ bảng mới và thời điểm kết thúc dump, trùng bản sao trước migration. Không đổi dữ liệu/schema khác.
 - Không nạp seed, phân công thêm, đổi mật khẩu, khóa/xóa tài khoản hay xóa tmp trên DB/dự án chính.
@@ -56,7 +56,7 @@
 - Lần thử chạy HTTP đồ án trên tên DB bản sao không phù hợp quy tắc riêng của bộ test đã dừng trước khi chạy; sau đó chạy đúng DB tên internship_roles_mcmf_* và đạt.
 - Log, cấu hình Apache thử, kết quả GET và bằng chứng dump nằm trong cùng thư mục với bản sao DB.
 
-DB chính vẫn có dòng `training_dept` và tài khoản `pdt001` chỉ mang vai trò đó. Đây là dữ liệu cũ: ứng dụng không hiển thị/cấp vai trò này và từ chối đăng nhập khi không có vai trò hợp lệ. Không tự chuyển quyền hoặc xóa dữ liệu cũ. Tên hiển thị vai trò cũ vẫn giữ nguyên trong DB chính.
+DB chính vẫn có dòng `training_dept` và tài khoản `pdt001` chỉ mang vai trò đó. Đây là dữ liệu cũ: ứng dụng không hiển thị/cấp vai trò này và từ chối đăng nhập khi không có vai trò hợp lệ. Không tự chuyển quyền hoặc xóa dữ liệu cũ. Tên hiển thị vai trò cũ vẫn giữ nguyên trong DB chính. (Cập nhật 13/12/2026: đã chuẩn hóa DB chính, còn đúng 5 vai trò và `pdt001` bị vô hiệu hóa, không còn liên kết vai trò.)
 
 Không có đợt `DA-TUYEN-CNTT` trong DB chính được cấu hình ở lần kiểm tra này; không tạo hoặc tự phân công để dựng trạng thái 25/30. Nếu bản trình bày nằm ở DB khác, giữ nguyên DB đó.
 

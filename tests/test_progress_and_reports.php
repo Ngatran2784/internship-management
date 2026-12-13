@@ -68,6 +68,28 @@ try {
     $studentId = (int)$pdo->query("SELECT id FROM users WHERE username = 'sv001'")->fetchColumn();
     $adminId = (int)$pdo->query("SELECT id FROM users WHERE username = 'admin'")->fetchColumn();
     $lecturerId = (int)$pdo->query("SELECT id FROM users WHERE username = 'gv001'")->fetchColumn();
+    // Bộ test tự dựng dữ liệu cần thiết trong giao dịch (ROLLBACK ở cuối): mốc, đề tài đã duyệt và phân công đã công bố.
+    $headId = (int)$pdo->query("SELECT id FROM users WHERE username = 'tbm001'")->fetchColumn();
+    if ((int)$pdo->query("SELECT COUNT(*) FROM milestones WHERE period_id = {$periodId}")->fetchColumn() === 0) {
+        $addMilestone = $pdo->prepare("INSERT INTO milestones (period_id, title, start_date, due_date, order_index, status, is_mandatory, created_by)
+            SELECT p.id, ?, DATE_ADD(p.start_date, INTERVAL ? DAY), DATE_ADD(p.start_date, INTERVAL ? DAY), ?, ?, 1, ? FROM internship_periods p WHERE p.id = ?");
+        foreach ([['Nộp đề cương', 0, 14, 1, 'completed'], ['Báo cáo giữa kỳ', 15, 54, 2, 'completed'],
+                  ['Nộp bản thảo', 55, 80, 3, 'active'], ['Nộp báo cáo chính thức', 81, 106, 4, 'active']] as [$title, $from, $to, $order, $state]) {
+            $addMilestone->execute([$title, $from, $to, $order, $state, $adminId, $periodId]);
+        }
+    }
+    if ((int)$pdo->query("SELECT COUNT(*) FROM topic_assignments WHERE period_id = {$periodId} AND student_id = {$studentId}")->fetchColumn() === 0) {
+        $topicId = (int)$pdo->query("SELECT id FROM topics WHERE period_id = {$periodId} AND status = 'approved' ORDER BY id LIMIT 1")->fetchColumn();
+        if ($topicId === 0) {
+            $pdo->prepare("INSERT INTO topics (code, name, description, type, period_id, proposer_id, max_students, status)
+                VALUES ('TIEN-DO-01', 'Đề tài kiểm tra tiến độ', 'Đề tài dùng cho bộ kiểm thử tiến độ', 'internship', ?, ?, 2, 'approved')")
+                ->execute([$periodId, $lecturerId]);
+            $topicId = (int)$pdo->lastInsertId();
+        }
+        $pdo->prepare("INSERT INTO topic_assignments (period_id, student_id, topic_id, lecturer_id, assignment_method, status, assigned_by)
+            VALUES (?, ?, ?, ?, 'manual', 'published', ?)")->execute([$periodId, $studentId, $topicId, $lecturerId, $headId]);
+    }
+
     $fixture = $pdo->query("SELECT id FROM milestones WHERE period_id = {$periodId} ORDER BY order_index")->fetchAll(PDO::FETCH_COLUMN);
     if (count($fixture) !== 4) {
         throw new RuntimeException('Nạp dữ liệu mẫu mốc tiến độ trước khi chạy kiểm thử.');
@@ -90,7 +112,8 @@ try {
     ];
     foreach ($validFiles as $vf) {
         $fakePath = $tmpDir . '/' . $vf['name'];
-        file_put_contents($fakePath, "Fake content for {$vf['name']}");
+        $signature = ['pdf' => "%PDF-1.4\n", 'docx' => "PK\x03\x04", 'zip' => "PK\x03\x04"][$vf['ext']];
+        file_put_contents($fakePath, $signature . "Noi dung mau cho {$vf['name']}");
         $fileArray = [
             'name'     => $vf['name'],
             'type'     => $vf['mime'],
@@ -100,6 +123,14 @@ try {
         ];
         $errs = ReportUploadService::validateFile($fileArray);
         t("TC-UP-01", "Chấp nhận tệp định dạng hợp lệ (.{$vf['ext']})", empty($errs));
+    }
+
+    // TC-UP-01b: Phần mở rộng hợp lệ nhưng nội dung không khớp (văn bản đổi tên thành .pdf/.docx/.zip) phải bị từ chối
+    foreach (['pdf', 'docx', 'zip', 'doc'] as $ext) {
+        $fakePath = $tmpDir . "/gia_mao.{$ext}";
+        file_put_contents($fakePath, 'day chi la van ban thuong');
+        $errs = ReportUploadService::validateFile(['name' => "gia_mao.{$ext}", 'type' => 'application/octet-stream', 'tmp_name' => $fakePath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($fakePath)]);
+        t("TC-UP-01b", "Từ chối tệp .{$ext} có nội dung không khớp định dạng", !empty($errs));
     }
 
     // TC-UP-02: Tệp không đúng định dạng (.exe, .php, .jpg)
