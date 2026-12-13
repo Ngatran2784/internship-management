@@ -13,13 +13,7 @@ $errors  = $errors  ?? [];
 $success = $success ?? null;
 $error   = $error   ?? null;
 
-$roleLabels = [
-    'admin'           => 'Quản trị viên',
-    'department_head' => 'Trưởng bộ môn',
-    'lecturer'        => 'Giảng viên',
-    'student'         => 'Sinh viên',
-    'enterprise'      => 'Đại diện doanh nghiệp',
-];
+$roleLabels = \App\Models\Role::LABELS;
 
 $roleBadgeClass = [
     'admin'           => 'bg-primary text-white',
@@ -49,7 +43,7 @@ $avatarPalette = ['bg-blue','bg-azure','bg-indigo','bg-purple','bg-pink',
 $avatarBg      = $avatarPalette[abs(crc32($user['username'] ?? '')) % count($avatarPalette)];
 
 // ── Trạng thái ảnh đại diện ─────────────────────────────────────────────
-$userAvatar = $user['avatar_path'] ?? ($user['avatar'] ?? null);
+$userAvatar = $user['avatar_path'] ?? null;
 $hasAvatar  = !empty($userAvatar);
 $avatarUrl  = $hasAvatar ? ($baseUrl . '/' . ltrim($userAvatar, '/')) : '';
 
@@ -291,7 +285,7 @@ $isActive = (int)($user['status'] ?? 1) === 1;
                             <?php if (!empty($roles)): ?>
                                 <?php foreach ($roles as $role): ?>
                                     <span class="badge bg-white bg-opacity-20 text-white border border-white border-opacity-25 fw-medium">
-                                        <?= $escape($roleLabels[$role] ?? $role) ?>
+                                        <?= $escape($roleLabels[$role] ?? 'Không xác định') ?>
                                     </span>
                                 <?php endforeach; ?>
                             <?php else: ?>

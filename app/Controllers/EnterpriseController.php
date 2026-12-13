@@ -18,8 +18,10 @@ final class EnterpriseController extends Controller
             'keyword' => is_string($_GET['keyword'] ?? null) ? trim($_GET['keyword']) : '',
             'status' => is_string($_GET['status'] ?? null) ? $_GET['status'] : '',
         ];
+        $pager = \App\Core\Pager::slice($this->model()->list($filters));
         $this->render('enterprises/index', [
-            'enterprises' => $this->model()->list($filters),
+            'enterprises' => $pager['rows'],
+            'pager' => $pager,
             'filters' => $filters,
             'csrf' => AuthController::csrfToken(),
             'canCreate' => true,

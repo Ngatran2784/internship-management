@@ -1,7 +1,7 @@
 """HTTP test cho thống kê và xuất Excel trên CSDL kiểm thử riêng.
 
 Chuẩn bị:
-  1. Nạp full SQL + create_rubric_tables.sql + create_enterprise_positions.sql vào CSDL internship_roles_*.
+  1. Nạp database/01_schema.sql vào CSDL internship_roles_*.
   2. Chạy tests/seed_dev.php rồi tests/test_statistics.php (tạo tmp/statistics_fixture.json).
   3. Mở máy chủ thử với cùng CSDL:
        $env:INTERNSHIP_TEST_DB = 'internship_roles_enterprise_qa'

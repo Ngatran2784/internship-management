@@ -1,7 +1,7 @@
 <?php
 /**
  * Form dùng chung cho Thêm / Sửa Doanh nghiệp.
- * Trường khớp 100% bảng `enterprises` trong create_enterprise_positions.sql và Enterprise::validate().
+ * Trường khớp 100% bảng `enterprises` trong database/01_schema.sql và Enterprise::validate().
  */
 
 $pageTitle = $formTitle ?? 'Thông tin doanh nghiệp';

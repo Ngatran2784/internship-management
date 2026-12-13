@@ -283,6 +283,7 @@ class TopicWish
             LEFT JOIN `users` u ON t.proposer_id = u.id
             WHERE t.period_id = :period_id
               AND t.status = :status
+              AND t.type = (SELECT p_type.type FROM internship_periods p_type WHERE p_type.id = t.period_id)
             ORDER BY t.code ASC
         ");
         $stmt->execute([
@@ -367,9 +368,10 @@ class TopicWish
         // 3. Kiểm tra tính hợp lệ của từng đề tài: phải tồn tại, thuộc đợt này và đã được duyệt (approved)
         $placeholders = implode(',', array_fill(0, count($seenTopics), '?'));
         $stmtTopicCheck = $pdo->prepare("
-            SELECT id, code, name, status, period_id 
-            FROM `topics` 
-            WHERE id IN ($placeholders)
+            SELECT t.id, t.code, t.name, t.status, t.period_id, t.type, p.type AS period_type
+            FROM `topics` t
+            INNER JOIN `internship_periods` p ON p.id = t.period_id
+            WHERE t.id IN ($placeholders)
         ");
         $stmtTopicCheck->execute(array_keys($seenTopics));
         $fetchedTopics = $stmtTopicCheck->fetchAll(PDO::FETCH_ASSOC);
@@ -385,6 +387,7 @@ class TopicWish
             if ($ft['status'] !== Topic::STATUS_APPROVED) {
                 throw new InvalidArgumentException("Đề tài [{$ft['code']}] chưa được phê duyệt, không thể đăng ký.");
             }
+            Topic::assertMatchesPeriodType($ft);
         }
 
         // 4. Thực thi lưu trữ trong Transaction

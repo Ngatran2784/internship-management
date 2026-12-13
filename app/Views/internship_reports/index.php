@@ -126,6 +126,7 @@ $submissionMilestones = is_array($submissionMilestones ?? null) ? $submissionMil
                 </tbody>
             </table>
         </div>
+        <?= \App\Core\Pager::footer($pager ?? ['total'=>0], $baseUrl . '/internship-reports') ?>
         </div>
     </section>
 </div>

@@ -538,6 +538,30 @@ class Topic
     }
 
     /**
+     * Quy tắc nghiệp vụ: đề tài thực tập chỉ thuộc đợt thực tập, đề tài đồ án chỉ thuộc đợt đồ án.
+     *
+     * @param array $topic Dòng đề tài có `type` và `period_type` (từ findById) hoặc `type` và `period_id`
+     * @throws InvalidArgumentException khi loại đề tài không khớp loại đợt
+     */
+    public static function assertMatchesPeriodType(array $topic): void
+    {
+        $periodType = $topic['period_type'] ?? null;
+        if ($periodType === null && isset($topic['period_id'])) {
+            $stmt = Database::getConnection()->prepare('SELECT type FROM `internship_periods` WHERE id = :id');
+            $stmt->execute(['id' => (int)$topic['period_id']]);
+            $periodType = $stmt->fetchColumn() ?: null;
+        }
+        if ($periodType !== null && ($topic['type'] ?? null) !== $periodType) {
+            $code = $topic['code'] ?? ('#' . ($topic['id'] ?? '?'));
+            throw new InvalidArgumentException(
+                'Đề tài [' . $code . '] thuộc loại ' . (self::TYPE_LABELS[$topic['type'] ?? ''] ?? ($topic['type'] ?? '?'))
+                . ' nhưng nằm trong đợt ' . (self::TYPE_LABELS[$periodType] ?? $periodType)
+                . '. Hãy sửa đề tài cho đúng loại đợt trước khi tiếp tục.'
+            );
+        }
+    }
+
+    /**
      * Xóa đề tài ở trạng thái draft hoặc rejected
      *
      * @param int $id

@@ -32,7 +32,7 @@ use App\Models\InternshipPeriod;
 $pdo = Database::getConnection();
 
 $roles = [
-    'admin'           => ['Quản trị hệ thống', 'Toàn quyền quản trị hệ thống'],
+    'admin'           => ['Quản trị viên', 'Quản trị hệ thống, tài khoản, đợt, mốc; giám sát toàn trường'],
     'department_head' => ['Trưởng bộ môn', 'Phê duyệt đề tài, phân công'],
     'lecturer'        => ['Giảng viên', 'Hướng dẫn và phản biện'],
     'student'         => ['Sinh viên', 'Đăng ký đề tài, nộp báo cáo'],

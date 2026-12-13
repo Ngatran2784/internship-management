@@ -182,7 +182,7 @@ $posOpenForPlace = $selectedPosition
     <div class="card border-0 shadow-sm">
         <div class="card-header py-3 d-flex justify-content-between align-items-center">
             <h2 class="card-title h4 mb-0">Lịch sử tiếp nhận sinh viên</h2>
-            <span class="badge bg-blue-lt text-blue"><?= count($history) ?> lượt tiếp nhận</span>
+            <span class="badge bg-blue-lt text-blue"><?= (int)($pager['total'] ?? count($history)) ?> lượt tiếp nhận</span>
         </div>
         <div class="table-responsive">
             <table class="table table-vcenter table-hover card-table">
@@ -263,6 +263,7 @@ $posOpenForPlace = $selectedPosition
                 </tbody>
             </table>
         </div>
+        <?= \App\Core\Pager::footer($pager ?? ['total'=>0], $baseUrl . '/placements') ?>
     </div>
 </div>
 

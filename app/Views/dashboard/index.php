@@ -60,7 +60,7 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
                             </span>
                         <?php endif; ?>
                         <?php if (count($userRoles) > 1): ?>
-                            <span class="text-muted ms-1">(Kiêm nhiệm: <?= $escape(implode(', ', array_map(fn($r) => $roleLabels[$r] ?? $r, array_diff($userRoles, [$primaryRole])))) ?>)</span>
+                            <span class="text-muted ms-1">(Kiêm nhiệm: <?= $escape(implode(', ', array_map(fn($r) => \App\Models\Role::label($r) ?? "Không xác định", array_diff($userRoles, [$primaryRole])))) ?>)</span>
                         <?php endif; ?>
                         &bull; Trạng thái: <span class="badge bg-success-lt text-success fw-medium">Đang hoạt động</span>
                     </div>

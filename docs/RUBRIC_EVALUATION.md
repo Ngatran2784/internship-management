@@ -4,9 +4,9 @@ Chức năng lưu bộ tiêu chí Rubric theo đợt và loại phiếu, cho gi�
 
 ## Cài đặt
 
-Cấu trúc nằm trong `database/migrations/create_rubric_tables.sql`. Migration chỉ dùng `CREATE TABLE IF NOT EXISTS`, không xóa hay sửa bảng đang có. Nếu CSDL đã có bảng Rubric, đối chiếu `SHOW CREATE TABLE` trước khi nhập.
+Cấu trúc bốn bảng Rubric nằm trong `database/01_schema.sql`; bộ tiêu chí và phiếu chấm mẫu cho hai đợt đang thực hiện nằm trong `database/02_seed_data.sql`. Nâng cấp CSDL cũ dùng `database/migrations/upgrade_database.php` (chỉ thêm bảng thiếu).
 
-Chạy kiểm thử trên CSDL riêng có tên bắt đầu bằng `internship_roles_`, đã nạp `database/internship_management_full.sql` và migration Rubric:
+Chạy kiểm thử trên CSDL riêng có tên bắt đầu bằng `internship_roles_`, đã nạp `database/01_schema.sql`:
 
 ```powershell
 $env:INTERNSHIP_TEST_DB = 'internship_roles_rubric_qa'
@@ -17,7 +17,7 @@ $env:INTERNSHIP_TEST_DB = 'internship_roles_rubric_qa'
 
 Bộ kiểm thử tự tạo đợt, đề tài, sinh viên, GVHD, GVPB và phân công. Dòng cuối in ID phân công. Đăng nhập bằng `gv001` của seed, mở `/rubrics/supervisor?assignment_id=<ID>`, sửa điểm rồi lưu để xem tổng được tính lại.
 
-Bộ tiêu chí đề xuất cho các đợt hiện tại nằm ở `database/seeds/rubric_proposal.php`. Chỉ nạp sau khi Bộ môn chốt, bằng `database/seeds/core_operational_data.php --with-rubric`.
+Bộ tiêu chí đề xuất cho các đợt hiện tại nằm ở `tests/seeds/rubric_proposal.php`, dùng làm nguồn của dữ liệu khởi tạo.
 
 ## Dữ liệu
 

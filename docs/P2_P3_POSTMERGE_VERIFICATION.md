@@ -70,6 +70,6 @@ Rà soát các dòng thêm mới và toàn bộ tệp chưa được theo dõi k
 
 ## Báo cáo riêng về dữ liệu tài khoản
 
-- DB chính còn một dòng `training_dept`, một liên kết vai trò ở tài khoản `pdt001`. Vai trò này bị loại khỏi danh sách quyền hợp lệ của ứng dụng; tài khoản chỉ có vai trò này không đăng nhập được. Chưa tự ánh xạ sang Admin hoặc vai trò khác.
+- DB chính còn một dòng `training_dept`, một liên kết vai trò ở tài khoản `pdt001`. Vai trò này bị loại khỏi danh sách quyền hợp lệ của ứng dụng; tài khoản chỉ có vai trò này không đăng nhập được. Chưa tự ánh xạ sang Admin hoặc vai trò khác. (Cập nhật 13/12/2026: đã xử lý, DB chính không còn `training_dept`; `pdt001` ở trạng thái vô hiệu hóa.)
 - Kiểm tra hash chỉ đọc phát hiện chín tài khoản còn khớp mật khẩu mẫu hoặc mật khẩu phổ biến. Chi tiết không chứa hash/mật khẩu được lưu ngoài web trong `accounts-readonly.json` cùng thư mục bản sao. Danh sách được báo riêng trong chat; chưa thay đổi tài khoản nào.
 - DB chính được cấu hình hiện không có đợt `DA-TUYEN-CNTT`; không tạo dữ liệu để dựng lại trạng thái 25/30.

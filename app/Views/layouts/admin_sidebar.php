@@ -49,8 +49,9 @@ $shellRole = isset($groupsByRole[$sidebarRole]) ? $sidebarRole : ($currentRoles[
 $roleOrder = array_values(array_unique(array_merge([$shellRole], array_intersect(array_keys($groupsByRole), $currentRoles))));
 $groups = [];
 $placed = [];
-foreach ($roleOrder as $role) {
-    foreach ($groupsByRole[$role] ?? [] as $groupLabel => $paths) {
+// Dùng tên biến riêng: file này được nạp trong phạm vi của view, $role rò ra ngoài sẽ làm sai biểu mẫu (mode) của trang gộp phân công.
+foreach ($roleOrder as $orderedRole) {
+    foreach ($groupsByRole[$orderedRole] ?? [] as $groupLabel => $paths) {
         foreach ($paths as $groupPath) {
             if (!isset($placed[$groupPath])) {
                 $groups[$groupLabel][] = $groupPath;

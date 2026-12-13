@@ -200,7 +200,7 @@ class AuthController extends Controller
     {
         self::startSession();
 
-        // Nếu gửi bằng POST thì phải đúng CSRF (GET /logout vẫn cho phép để link trên sidebar hoạt động)
+        // Route POST /logout yêu cầu CSRF; route GET chỉ chuyển về dashboard và không đăng xuất.
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !self::verifyCsrf()) {
             self::go('/dashboard');
         }
@@ -212,7 +212,7 @@ class AuthController extends Controller
 
     /**
      * Chạy thao tác khóa đăng nhập. Nếu CSDL chưa có bảng login_attempts (chưa chạy migration
-     * upgrade_admin_audit_security.sql) thì ghi error_log và bỏ qua để không chặn toàn bộ đăng nhập.
+     * upgrade_database.php) thì ghi error_log và bỏ qua để không chặn toàn bộ đăng nhập.
      */
     private static function throttle(callable $operation): int
     {
@@ -222,7 +222,7 @@ class AuthController extends Controller
             if ($e->getCode() !== '42S02') {
                 throw $e;
             }
-            error_log('Login throttle unavailable: run database/migrations/upgrade_admin_audit_security.sql');
+            error_log('Login throttle unavailable: run php database/migrations/upgrade_database.php --apply');
             return 0;
         }
     }
@@ -281,7 +281,7 @@ class AuthController extends Controller
         $_SESSION['user_id']    = (int)$user['id'];
         $_SESSION['username']   = $user['username'];
         $_SESSION['full_name']   = $user['full_name'];
-        $_SESSION['avatar_path'] = $user['avatar_path'] ?? $user['avatar'] ?? null;
+        $_SESSION['avatar_path'] = $user['avatar_path'] ?? null;
         $_SESSION['roles']      = User::getRoles((int)$user['id']);
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $_SESSION['last_activity'] = time();

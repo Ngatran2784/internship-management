@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Models\InternshipPeriod;
+use App\Models\Role;
 use App\Models\Topic;
 use App\Models\TopicAssignment;
 use App\Models\TopicWish;
@@ -87,9 +88,17 @@ class DashboardController extends Controller
         // --- A. Dữ liệu cho Admin ---
         if (in_array('admin', $userRoles, true)) {
             try {
-                $roleCounts = User::countsByRoles(['student', 'lecturer', 'enterprise', 'department_head']);
+                // Một tài khoản có thể kiêm nhiệm: tổng số tài khoản khác tổng số tài khoản theo từng vai trò.
+                $roleCounts = User::countsByRoles(Role::validNames());
+                $accountCounts = User::statusCounts();
                 $roleData['admin'] = [
-                    'total_users'       => User::statusCounts()['total'],
+                    'total_users'       => $accountCounts['total'],
+                    'active_users'      => $accountCounts['active'],
+                    'locked_users'      => $accountCounts['locked'],
+                    'no_valid_role'     => $accountCounts['no_valid_role'],
+                    'multi_role_users'  => $accountCounts['multi_role'],
+                    'role_total'        => count(Role::validNames()),
+                    'count_admins'      => $roleCounts['admin'],
                     'count_students'    => $roleCounts['student'],
                     'count_lecturers'   => $roleCounts['lecturer'],
                     'count_enterprises' => $roleCounts['enterprise'],

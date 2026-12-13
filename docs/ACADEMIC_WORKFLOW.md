@@ -1,122 +1,53 @@
-# Hồ sơ nghiệp vụ để trình bày
+# Hồ sơ nghiệp vụ và trình diễn
 
-Tài liệu nội bộ. Tên người dùng, đợt, đề tài, nhật ký và báo cáo được giả lập để bảo vệ đồ án. Không sử dụng như hồ sơ chính thức của Nhà trường.
+Bộ dữ liệu hiện hành là `database/02_seed_data.sql`: 373 tài khoản giả lập, đúng 5 vai trò, 20 doanh nghiệp, 13 đợt, 192 đề tài, 758 nguyện vọng, 212 phân công và 998 PDF trong `public/uploads/reports/seed/`. Không chứa tài khoản cũ của database đang vận hành.
 
-## Nhập dữ liệu trên cơ sở dữ liệu riêng
+Cài mới bằng `database/01_schema.sql` rồi `database/02_seed_data.sql` trên database rỗng, theo [hướng dẫn cài đặt](INSTALLATION_GUIDE.md). Không nạp lại seed vào database đang dùng. Không cần chạy thêm script sinh dữ liệu hoặc migration khi cài mới. Các script `tests/seeds/academic_workflow.php`, `academic_comparison.php`, `core_operational_data.php` phục vụ fixture lịch sử riêng; không trộn chúng vào bộ dữ liệu hiện hành.
 
-Tạo một cơ sở dữ liệu có tên bắt đầu bằng internship_roles_, chẳng hạn internship_roles_presentation. Dùng MariaDB hoặc MySQL của XAMPP ở cổng 3306. Đối với cơ sở dữ liệu thử đã có dữ liệu, sao lưu trước và xác nhận đã có đúng năm vai trò cùng migration phân công đồ án. Bộ hồ sơ chạy độc lập trên bản cài mới, không cần chạy các bộ dữ liệu phục vụ bài kiểm thử cũ.
+## Tài khoản
 
-Từ thư mục dự án, chạy các lệnh PowerShell sau trên máy Windows. Trên cơ sở dữ liệu đã có dữ liệu, bỏ qua lệnh tạo DB và dùng tên bản sao đã xác minh.
+| Tác nhân | Tài khoản đại diện |
+|---|---|
+| Quản trị viên | QT01 |
+| Trưởng bộ môn | TBM01 |
+| Giảng viên | GV0001 |
+| Sinh viên | SV22021 |
+| Đại diện doanh nghiệp | DN01A |
 
-    $db = 'internship_roles_presentation'
-    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root -e "CREATE DATABASE $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-    & C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -u root $db -e 'source database/internship_management_full.sql'
-    python -m pip install reportlab
-    $env:INTERNSHIP_TEST_DB = $db
-    & C:\xampp\php\php.exe database/seeds/academic_workflow.php
-    & C:\xampp\php\php.exe tests/test_academic_workflow.php
+Mật khẩu mẫu: `Cnpm@2026`. Trong SQL chỉ lưu bcrypt. Đổi mật khẩu khi triển khai thật. Các tài khoản cũ trên database vận hành được giữ nguyên; không mặc định chúng dùng mật khẩu mẫu này.
 
-Dùng tùy chọn xác thực MySQL phù hợp với cấu hình máy. Nếu Python chưa có trong PATH, đặt INTERNSHIP_PYTHON thành đường dẫn python.exe có cài reportlab. Trình sinh báo cáo sử dụng phông Arial của Windows để hiển thị tiếng Việt. Hai tệp SQL tổng hợp đều dùng được và dẫn đến cùng bước nạp nghiệp vụ. PHP nạp dữ liệu riêng để có thể chọn ngày tương đối, băm mật khẩu và ghi tệp PDF thật.
+## Đợt trình diễn
 
-Chạy lại seed trên cùng cơ sở dữ liệu sẽ giữ nguyên bộ hồ sơ đã nạp. Cửa sổ đăng ký được tính từ ngày chạy lần đầu. Nếu cần trình bày vào một thời điểm khác khi đợt đã kết thúc, tạo một cơ sở dữ liệu trình bày riêng mới. Để chuyển nguyên một bản đã nạp sang máy khác, chuyển cả bản SQL và thư mục tệp báo cáo. Với thành viên cài mới, chạy seed tại máy đó để tạo đủ tệp.
-
-Có thể chạy ứng dụng trên máy chủ PHP riêng:
-
-    & C:\xampp\php\php.exe -S 127.0.0.1:8144 -t public public/index.php
-
-Truy cập http://127.0.0.1:8144/login. Tài khoản hiện có được giữ nguyên. Danh sách tài khoản và mật khẩu ngẫu nhiên của bộ hồ sơ mới lưu riêng trong thư mục LOCALAPPDATA/InternshipManagement/Presentation. Tệp không nằm trong ứng dụng web.
-
-## Tài khoản đại diện
-
-| Tác nhân | Mã | Nội dung trình bày |
+| Mã đợt | Trạng thái đầu | Kết quả đối chứng MCMF / tham lam |
 |---|---|---|
-| Quản trị viên | QT24001 | Tài khoản, vai trò, số liệu toàn trường, đợt và mốc |
-| Trưởng bộ môn kiêm Giảng viên | BM24001 | Xét duyệt, danh sách đủ điều kiện, mô phỏng và công bố |
-| Giảng viên | GV24001 | Chuyên môn, sinh viên đăng ký và tiến độ của sinh viên được giao |
-| Sinh viên | SV24001 | Lĩnh vực thuật toán, gợi ý, ba nguyện vọng và lựa chọn dự phòng |
-| Sinh viên | SV24031 | Kết quả đã công bố, nhật ký, báo cáo và tệp PDF |
-| Đại diện doanh nghiệp | DN24001 | Sinh viên thuộc đề tài thực tập do tài khoản đề xuất |
+| TT2627-HK1C | Active, 50 sinh viên có nguyện vọng, chưa phân công | 41 / 37 |
+| TT2627-HK2A | Active, 42 sinh viên có nguyện vọng, chưa phân công | 36 / 30 |
+| TT2627-HK1D | Active, 10 sinh viên có nguyện vọng, chưa phân công | 10 / 8 |
+| DA2627-HK2A | Active, 46 sinh viên đủ điều kiện (41 có nguyện vọng), chưa phân công | 29; khớp bộ giải độc lập về luồng và chi phí |
+| DA2627-HK2B | Active, đề xuất/xét duyệt đề tài; chưa có danh sách sinh viên đủ điều kiện | Chưa có dữ liệu để diễn phân công |
+| TT2627-HK2B | Draft, chưa có đề tài/nguyện vọng/phân công | Dùng minh họa đợt mới |
 
-## Kịch bản theo đợt
+Ngày trong SQL tính theo `CURDATE()` lúc nạp. Database đã nạp không tự dịch ngày: xem `start_date`, `end_date`, `status` trước buổi diễn. Hệ thống mở đăng ký khi đợt active và ngày hiện tại nằm trong khoảng bắt đầu–kết thúc; không có hai cửa sổ đăng ký/phân công độc lập.
 
-| Mã đợt | Trạng thái nghiệp vụ để trình bày |
-|---|---|
-| DA-TUYEN-CNTT | Đang mở. Có 30 sinh viên đủ điều kiện, cạnh tranh cùng NV1, hồ sơ phù hợp và các lựa chọn dự phòng. Chưa có phân công. |
-| DA-TOIUU-CNTT | Đợt chuyên đề đối chứng có 36 sinh viên, 19 đề tài, 19 giảng viên có chỉ tiêu chính thức và chưa lưu phân công. |
-| DA-PHANCONG-CNTT | Có hai bản nháp, một bản đã khóa và đã chỉ định phản biện. |
-| DA-THUCHIEN-CNTT | Kết quả đồ án đã công bố, có nhật ký, báo cáo và phản biện. |
-| TT-CHUYENMON-CNTT | Đợt thực tập đang thực hiện, có danh sách doanh nghiệp theo đề tài tiếp nhận và tiến độ sinh viên. |
-| TT-LUUTRU-CNTT | Đợt thực tập đã đóng với lịch sử phân công, nhật ký và báo cáo. |
-| DA-CHUANBI-CNTT | Đợt nháp, có đề tài và kế hoạch mốc tương lai. |
+Quy trình: QT01 quản lý tài khoản/đợt/mốc → GV0001 đề xuất, TBM01 duyệt → sinh viên đăng ký → TBM01 chạy thử, phân công và công bố → giao phản biện → nhật ký/báo cáo → chấm GVHD/GVPB → khóa/công bố điểm → thống kê/xuất. Quản trị viên chỉ xem phân công; không chạy thuật toán thay trưởng bộ môn.
 
-Đăng nhập bằng SV24001 và mở **Đồ án tốt nghiệp**, chọn DA-TUYEN-CNTT, lọc lĩnh vực Thuật toán và chọn **Chọn nguyện vọng**. Có thể chọn dự phòng rồi tích xác nhận trước khi lưu. Dùng BM24001 để mở cùng đợt và bấm **Chạy mô phỏng**. Kết quả được tính tại chỗ. Trong đợt này, hai sinh viên bị từ chối mọi lựa chọn và ba sinh viên chưa đăng ký. Chuyển sang DA-TOIUU-CNTT và chạy mô phỏng lần nữa để đối chiếu phương án bố trí đủ 36 sinh viên. Chuyển sang DA-PHANCONG-CNTT để xem tác dụng của khóa phân công.
+Ví dụ theo dõi: SV22021 / GV0003, TT2627-HK1B-01, đợt TT2627-HK1B, phân công 358 đã công bố. Ví dụ nhật ký/báo cáo: SV22030 / GV0015, TT2627-HK1B-12. Ví dụ điểm đã khóa: SV21001 / GV0009 (hướng dẫn) / GV0024 (phản biện), DA2627-HK1B-07.
 
-Dùng SV24031 để mở **Kết quả phân công**, chọn DA-THUCHIEN-CNTT, rồi mở **Nhật ký** và xem chi tiết một tuần. Trong **Báo cáo và đánh giá**, chọn một báo cáo đã nộp, xem nhận xét và bấm **Tải tệp** để mở PDF. Dùng GV24001 để xem cùng luồng ở phía giảng viên. Dùng DN24001 và chọn TT-CHUYENMON-CNTT để trình bày phạm vi tiếp nhận thực tập.
+## Kiểm tra trên môi trường cách ly
 
-## Số lượng trên bản cài mới
+Đặt `INTERNSHIP_TEST_DB` cho tiến trình PHP kiểm thử, dùng tên `internship_roles_*`; cấu hình `config/database.php` của ứng dụng chính không đổi. Khởi chạy máy chủ loopback riêng với biến môi trường đó, rồi đặt `INTERNSHIP_TEST_URL` trỏ tới đúng máy chủ khi chạy HTTP.
 
-Bảng ghi số lượng ngay sau khi nạp, trước khi thao tác trong trình duyệt.
+- `php tests/seeds/enrich/audit_data.php <database> --seed`: 39 kiểm tra cho bản cài mới. Bỏ `--seed` khi kiểm tra database vận hành; email người dùng thật hợp lệ không bị coi là lỗi dữ liệu giả lập.
+- `php tests/seeds/enrich/algo_analysis.php`: kiểm chứng độc lập luồng và chi phí; chỉ đọc, yêu cầu `INTERNSHIP_TEST_DB`.
+- `php tests/seeds/enrich/e2e_web.php <database> <port>`: 43 ca có thao tác ghi; dùng database seed cách ly còn nguyên trạng thái.
+- `python tests/test_academic_downloads.py`: tải 998 PDF bằng tài khoản chủ sở hữu và kiểm tra nội dung; dùng database seed cách ly có tên `internship_roles_presentation_*`.
+- `python tests/test_pagination_http.py`: 125 ca phân trang, đầu vào, bộ lọc, phân quyền năm vai trò và POST đăng xuất; cần `beautifulsoup4`, database seed cách ly chưa bị thay dữ liệu nghiệp vụ.
+- Các bộ kiểm thử dùng `tests/seed_dev.php` cần database fixture riêng chỉ nạp schema rồi seed_dev; không chạy lên bộ seed trình diễn. `test_clean_migration.php` yêu cầu tên riêng `internship_roles_migration`.
 
-| Bảng | Trước | Sau |
-|---|---:|---:|
-| assignment_reviewers | 0 | 56 |
-| internship_logs | 0 | 680 |
-| internship_periods | 0 | 7 |
-| internship_reports | 0 | 242 |
-| milestones | 0 | 36 |
-| project_assignment_locks | 0 | 1 |
-| project_eligible_students | 0 | 129 |
-| project_fallbacks | 0 | 7 |
-| project_matching_runs | 0 | 0 |
-| project_preferences | 0 | 268 |
-| project_profiles | 0 | 175 |
-| project_quota_requests | 0 | 0 |
-| project_supervisor_quotas | 0 | 71 |
-| project_topic_details | 0 | 83 |
-| report_reviews | 0 | 241 |
-| report_submissions | 0 | 263 |
-| roles | 5 | 5 |
-| topic_approvals | 0 | 107 |
-| topic_assignments | 0 | 122 |
-| topic_wishes | 0 | 458 |
-| topics | 0 | 119 |
-| user_roles | 0 | 193 |
-| users | 0 | 192 |
+Thư viện Python kiểm tra/tạo báo cáo: `pypdf`, `beautifulsoup4`, `reportlab`, `fonttools`. PDF đi kèm đủ dùng khi cài mới; chỉ cần công cụ sinh PDF nếu chỉnh nội dung dữ liệu mẫu.
 
-Các báo cáo gồm trạng thái chờ nhận xét, đang nhận xét, đã duyệt, cần bổ sung và lịch sử nộp lại. Kỹ năng và lĩnh vực được lưu để bộ gợi ý tự tính điểm. Schema hiện tại liên kết tiếp nhận doanh nghiệp qua đề tài do tài khoản Đại diện doanh nghiệp đề xuất. Bộ hồ sơ sử dụng quan hệ sẵn có thay vì thêm bảng tổ chức hoặc bảng chấm điểm.
+## Khôi phục
 
+Trước bài diễn có thao tác ghi, sao lưu cả database và uploads ra ngoài repository. Khôi phục vào môi trường cách ly sau bài diễn; không xóa riêng phân công hoặc nhập seed đè lên dữ liệu người dùng. Đăng nhập lại sau khôi phục. Trên database chính, giữ nguyên bốn đợt chưa phân công và chỉ dùng thao tác xem/chạy thử không ghi.
 
-## Đối chiếu hai đợt phân công
-
-### DA-TUYEN-CNTT
-
-| Mã sinh viên | Nguyên nhân quan sát được |
-|---|---|
-| SV24016 | CNTT-016, CNTT-017 và CNTT-019 đều bị từ chối. Sinh viên chưa xác nhận dự phòng. |
-| SV24027 | CNTT-008 là nguyện vọng duy nhất và bị từ chối. Sinh viên chưa xác nhận dự phòng. |
-| SV24028, SV24029, SV24030 | Thuộc danh sách đủ điều kiện nhưng chưa đăng ký nguyện vọng hoặc xác nhận dự phòng. |
-
-Bộ giải xếp được 25 trong 30 sinh viên. Các đề tài bị từ chối vẫn còn suất. Tăng một suất cho mỗi đề tài, hoặc tăng một suất cho mỗi giảng viên, đều giữ kết quả 25. Khi chỉ đổi trạng thái từ chối của hai sinh viên trong bản sao dữ liệu trong bộ nhớ, bộ giải xếp được 27. Phép đối chứng không ghi thay đổi vào cơ sở dữ liệu.
-
-### DA-TOIUU-CNTT
-
-SV24051 đăng ký sớm, chọn CD-CNTT-01 là NV1 và CD-CNTT-02 là NV2. SV24052 chỉ chọn CD-CNTT-01. Mỗi đề tài này có một suất, hai giảng viên khác nhau. 34 sinh viên còn lại có lựa chọn riêng trong 17 đề tài, mỗi đề tài hai suất. Hai thuật toán được chạy ở chế độ đối chứng, không ghi phân công. Các giới hạn đề tài và giảng viên tạo cùng số suất khả dụng thực tế cho trường hợp này.
-
-- Thuật toán cũ giữ CD-CNTT-01 cho người đăng ký sớm nên xếp được 35/36.
-- Min-Cost Max-Flow chuyển SV24051 sang CD-CNTT-02, xếp SV24052 vào CD-CNTT-01 và đạt 36/36.
-
-Chạy lại bằng tests/test_academic_comparison.php trên cơ sở dữ liệu trình bày đã nạp. Số liệu phía trên lấy từ kết quả chạy, không được lưu sẵn trong seed.
-
-## Đo hiệu năng
-
-Chạy tests/benchmark_project_matching.php. Dùng đồ thị giả lập có một đề tài cho mỗi sinh viên, mỗi giảng viên có tối đa năm đề tài, ba cạnh lựa chọn mỗi sinh viên. Số liệu là trung vị của ba lần đo bộ giải PHP tại máy này, tính bằng mili giây và không gồm SQL hay HTTP.
-
-| Sinh viên | Trung vị (ms) | Chậm nhất (ms) |
-|---:|---:|---:|
-| 10 | 1,013 | 1,157 |
-| 50 | 17,044 | 20,690 |
-| 100 | 67,101 | 72,392 |
-| 500 | 4.441,524 | 6.133,035 |
-| 1.000 | 36.036,452 | 37.832,502 |
-
-Đây là số đo của bộ giải trên đồ thị thử, không phải cam kết thời gian phản hồi khi triển khai. Dùng tests/test_academic_downloads.py cùng đường dẫn danh sách tài khoản trong biến INTERNSHIP_PRESENTATION_ACCOUNTS để xác minh tải PDF theo phiên đăng nhập chủ sở hữu.
+Kết quả nghiệm thu và ngoại lệ được ghi tại [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md).

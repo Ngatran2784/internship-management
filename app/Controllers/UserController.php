@@ -25,11 +25,17 @@ class UserController extends Controller
         $statusRaw = self::text($_GET, 'status');
         $status  = ($statusRaw === '0' || $statusRaw === '1') ? (int)$statusRaw : null;
 
+        $perPage = (int)self::text($_GET, 'per_page');
+        $perPage = in_array($perPage, [20, 50, 100], true) ? $perPage : 20;
+        $paged   = User::paginate($role !== '' ? $role : null, $keyword !== '' ? $keyword : null, $status,
+            max(1, (int)self::text($_GET, 'page')), $perPage);
+
         $this->respond('users/index', [
-            'users'       => User::all($role !== '' ? $role : null, $keyword !== '' ? $keyword : null, $status),
+            'users'       => $paged['rows'],
+            'pagination'  => $paged,
             'userStats'   => User::statusCounts(),   // thẻ thống kê toàn hệ thống (không theo bộ lọc)
             'roles'       => Role::all(),
-            'filters'     => ['role' => $role, 'keyword' => $keyword, 'status' => $statusRaw],
+            'filters'     => ['role' => $role, 'keyword' => $keyword, 'status' => $statusRaw, 'per_page' => (string)$perPage],
             'success'     => AuthController::pullFlash('success'),
             'error'       => AuthController::pullFlash('error'),
             'csrfToken'   => AuthController::csrfToken(),
@@ -259,7 +265,7 @@ class UserController extends Controller
                     $errors[] = $uploadResult['error'];
                 } else {
                     $newRelPath = $uploadResult['path'];
-                    $oldPath = $user['avatar_path'] ?? $user['avatar'] ?? null;
+                    $oldPath = $user['avatar_path'] ?? null;
 
                     // Lưu vào CSDL
                     User::updateAvatar($userId, $newRelPath);
@@ -271,7 +277,6 @@ class UserController extends Controller
 
                     // Đồng bộ session
                     $_SESSION['avatar_path'] = $newRelPath;
-                    $_SESSION['avatar']      = $newRelPath;
 
                     AuthController::setFlash('success', 'Cập nhật ảnh đại diện thành công.');
                     AuthController::go('/profile?tab=avatar');
@@ -279,7 +284,7 @@ class UserController extends Controller
             } elseif ($action === 'delete_avatar') {
                 // ── Xóa ảnh đại diện ──────────────────────────────────────────
                 $activeTab = 'avatar';
-                $oldPath = $user['avatar_path'] ?? $user['avatar'] ?? null;
+                $oldPath = $user['avatar_path'] ?? null;
 
                 if ($oldPath) {
                     self::deleteAvatarFile($oldPath);
@@ -287,7 +292,6 @@ class UserController extends Controller
 
                 User::updateAvatar($userId, null);
                 $_SESSION['avatar_path'] = null;
-                $_SESSION['avatar']      = null;
 
                 AuthController::setFlash('success', 'Đã xóa ảnh đại diện thành công.');
                 AuthController::go('/profile?tab=avatar');

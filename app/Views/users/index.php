@@ -12,13 +12,7 @@ $filters    = $filters  ?? ['role' => '', 'keyword' => '', 'status' => ''];
 $success    = $success  ?? null;
 $error      = $error    ?? null;
 
-$roleLabels = [
-    'admin'           => 'Quản trị viên',
-    'department_head' => 'Trưởng bộ môn',
-    'lecturer'        => 'Giảng viên',
-    'student'         => 'Sinh viên',
-    'enterprise'      => 'Đại diện doanh nghiệp',
-];
+$roleLabels = \App\Models\Role::LABELS;
 $roleBadgeColor = [
     'admin'           => 'bg-primary-lt text-primary',
     'department_head' => 'bg-orange-lt text-orange',
@@ -38,6 +32,21 @@ $avatarBgs = ['bg-blue','bg-azure','bg-indigo','bg-purple','bg-pink','bg-red','b
 // Khi server đã xử lý filter status, $users là kết quả filter
 // Stat cards luôn tính trên toàn hệ thống (User::statusCounts), không theo filter
 $filteredUsers = $users;
+$pagination    = $pagination ?? ['rows' => $users, 'total' => count($users), 'page' => 1, 'per_page' => 20, 'pages' => 1];
+$pageNo        = (int)$pagination['page'];
+$pageCount     = (int)$pagination['pages'];
+$perPage       = (int)$pagination['per_page'];
+$totalFiltered = (int)$pagination['total'];
+$pageUrl       = static function (int $p) use ($baseUrl, $filters, $perPage): string {
+    $query = array_filter([
+        'role'     => $filters['role'] ?? '',
+        'status'   => $filters['status'] ?? '',
+        'keyword'  => $filters['keyword'] ?? '',
+        'per_page' => $perPage !== 20 ? (string)$perPage : '',
+        'page'     => $p > 1 ? (string)$p : '',
+    ], static fn($v): bool => $v !== '');
+    return $baseUrl . '/users' . ($query ? '?' . http_build_query($query) : '');
+};
 $userStats     = $userStats ?? [
     'total'  => count($users),
     'active' => count(array_filter($users, fn($u) => (int)($u['status'] ?? 1) === 1)),
@@ -45,6 +54,10 @@ $userStats     = $userStats ?? [
 $totalUsers    = (int)$userStats['total'];
 $totalActive   = (int)$userStats['active'];
 $totalLocked   = $totalUsers - $totalActive;
+$noValidRole    = (int)($userStats['no_valid_role'] ?? 0);
+$multiRole      = (int)($userStats['multi_role'] ?? 0);
+$noValidRole    = (int)($userStats['no_valid_role'] ?? 0);
+$multiRole      = (int)($userStats['multi_role'] ?? 0);
 ?>
 <div class="container-xl">
 
@@ -128,6 +141,7 @@ $totalLocked   = $totalUsers - $totalActive;
                         <div class="col">
                             <div class="subheader">Số vai trò</div>
                             <div class="h3 mb-0"><?= count($roles) ?></div>
+                            <div class="text-secondary small"><?= $multiRole ?> tài khoản kiêm nhiệm<?= $noValidRole > 0 ? ' · ' . $noValidRole . ' chưa có vai trò hợp lệ' : '' ?></div>
                         </div>
                     </div>
                 </div>
@@ -176,6 +190,14 @@ $totalLocked   = $totalUsers - $totalActive;
                                id="keyword-filter" name="keyword"
                                value="<?= $escape($filters['keyword'] ?? '') ?>"
                                placeholder="Tìm theo tên, email, tài khoản...">
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label visually-hidden" for="per-page">Số dòng mỗi trang</label>
+                        <select class="form-select form-select-sm" id="per-page" name="per_page" title="Số tài khoản mỗi trang">
+                            <?php foreach ([20, 50, 100] as $size): ?>
+                                <option value="<?= $size ?>" <?= $perPage === $size ? 'selected' : '' ?>><?= $size ?> / trang</option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="col-auto">
                         <button type="submit" class="btn btn-sm btn-primary">
@@ -259,12 +281,12 @@ $totalLocked   = $totalUsers - $totalActive;
                             </td>
                             <td>
                                 <?php if (empty($rolesList)): ?>
-                                    <span class="text-secondary small fst-italic">Chưa phân quyền</span>
+                                    <span class="text-secondary small fst-italic"><?= $statusActive ? 'Chưa được gán vai trò hợp lệ' : 'Đã vô hiệu hóa · chưa được gán vai trò hợp lệ' ?></span>
                                 <?php else: ?>
                                     <div class="d-flex flex-wrap gap-1">
                                         <?php foreach ($rolesList as $rn): ?>
                                             <span class="badge <?= $escape($roleBadgeColor[$rn] ?? 'bg-secondary-lt text-secondary') ?>">
-                                                <?= $escape($roleLabels[$rn] ?? $rn) ?>
+                                                <?= $escape($roleLabels[$rn] ?? 'Không xác định') ?>
                                             </span>
                                         <?php endforeach; ?>
                                     </div>
@@ -312,15 +334,37 @@ $totalLocked   = $totalUsers - $totalActive;
             </table>
         </div>
 
-        <?php if (!empty($filteredUsers)): ?>
-            <div class="card-footer d-flex align-items-center justify-content-between py-2">
+        <?php if ($totalFiltered > 0): ?>
+            <?php
+                $from = ($pageNo - 1) * $perPage + 1;
+                $to   = min($totalFiltered, $from + count($filteredUsers) - 1);
+            ?>
+            <div class="card-footer d-flex flex-wrap align-items-center gap-2 py-2">
                 <p class="m-0 text-secondary small">
-                    Hiển thị <strong><?= count($filteredUsers) ?></strong>
-                    <?php if (count($filteredUsers) < count($users)): ?>
-                        / <?= count($users) ?>
-                    <?php endif; ?>
-                    tài khoản
+                    Hiển thị <strong><?= $from ?></strong>–<strong><?= $to ?></strong>
+                    trong <strong><?= number_format($totalFiltered, 0, ',', '.') ?></strong> tài khoản
                 </p>
+                <?php if ($pageCount > 1): ?>
+                    <ul class="pagination pagination-sm m-0 ms-auto" aria-label="Phân trang tài khoản">
+                        <li class="page-item <?= $pageNo <= 1 ? 'disabled' : '' ?>">
+                            <a class="page-link" href="<?= $escape($pageUrl(max(1, $pageNo - 1))) ?>" aria-label="Trang trước"><i class="ti ti-chevron-left"></i></a>
+                        </li>
+                        <?php
+                        $window = array_unique(array_filter([1, $pageNo - 2, $pageNo - 1, $pageNo, $pageNo + 1, $pageNo + 2, $pageCount],
+                            static fn(int $p): bool => $p >= 1 && $p <= $pageCount));
+                        sort($window);
+                        $previous = 0;
+                        foreach ($window as $p):
+                            if ($p - $previous > 1): ?><li class="page-item disabled"><span class="page-link">…</span></li><?php endif; ?>
+                            <li class="page-item <?= $p === $pageNo ? 'active' : '' ?>">
+                                <a class="page-link" href="<?= $escape($pageUrl($p)) ?>" <?= $p === $pageNo ? 'aria-current="page"' : '' ?>><?= $p ?></a>
+                            </li>
+                        <?php $previous = $p; endforeach; ?>
+                        <li class="page-item <?= $pageNo >= $pageCount ? 'disabled' : '' ?>">
+                            <a class="page-link" href="<?= $escape($pageUrl(min($pageCount, $pageNo + 1))) ?>" aria-label="Trang sau"><i class="ti ti-chevron-right"></i></a>
+                        </li>
+                    </ul>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     </div>

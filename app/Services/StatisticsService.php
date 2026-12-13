@@ -363,7 +363,7 @@ final class StatisticsService
         if (!$this->tableExists('internship_positions')) {
             return [
                 'columns' => $columns, 'rows' => [], 'state' => self::STATE_PENDING,
-                'notes' => ['Chưa chạy migration create_enterprise_positions.sql trên CSDL này.'],
+                'notes' => ['Chưa có bảng doanh nghiệp và vị trí thực tập (chạy database/migrations/upgrade_database.php).'],
             ];
         }
         $where = [$scope['all'] ? '1 = 1' : "ip.status <> 'draft'"];
@@ -493,7 +493,7 @@ final class StatisticsService
         if (!$this->tableExists('rubric_evaluations')) {
             return [
                 'columns' => $columns, 'rows' => [], 'state' => self::STATE_PENDING,
-                'notes' => ['Chưa cài bảng phiếu chấm (create_rubric_tables.sql).'],
+                'notes' => ['Chưa có bảng phiếu chấm (chạy database/migrations/upgrade_database.php).'],
             ];
         }
         [$scopeSql, $params] = $this->assignmentScope($scope, $filters);

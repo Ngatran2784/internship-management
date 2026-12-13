@@ -65,6 +65,7 @@ class TopicApproval
         }
 
         self::assertPeriodNotClosed($topic);
+        Topic::assertMatchesPeriodType($topic);
 
         $pdo  = Database::getConnection();
         $stmt = $pdo->prepare(
@@ -133,6 +134,9 @@ class TopicApproval
         }
 
         self::assertPeriodNotClosed($topic);
+        if ($decision === self::DECISION_APPROVED) {
+            Topic::assertMatchesPeriodType($topic);
+        }
 
         $supervisors = new TopicSupervisor();
         $needsSupervisor = $decision === self::DECISION_APPROVED && $supervisors->needsAssignedSupervisor($topic)

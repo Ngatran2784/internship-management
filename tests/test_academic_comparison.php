@@ -14,13 +14,13 @@ require_once __DIR__ . '/support/LegacyGreedyMatching.php';
 $pdo=Database::getConnection();
 $service=new ProjectMatchingService($pdo);
 $solver=new MinCostMaxFlow();
-$source=(int)$service->rows("SELECT id FROM internship_periods WHERE code='DA-TUYEN-CNTT'")[0]['id'];
-$comparison=(int)$service->rows("SELECT id FROM internship_periods WHERE code='DA-TOIUU-CNTT'")[0]['id'];
+$source=(int)$service->rows("SELECT id FROM internship_periods WHERE code='DA2627-HK2A'")[0]['id'];
+$comparison=(int)$service->rows("SELECT id FROM internship_periods WHERE code='TT2627-HK1D'")[0]['id'];
 
 $s=$service->snapshot($source);
 $input=ProjectMatchingService::inputs($s);
 $matching=$solver->solve($input['topicRemaining'],$input['supervisors'],$input['options']);
-assertAcademic(count($matching)===25 && count($input['eligible'])===30,'Đợt thiếu suất tái lập đúng 25/30');
+assertAcademic(count($matching)===29 && count($input['eligible'])===46,'Đợt thiếu suất tái lập đúng 29/46');
 $counts=array_count_values($matching);
 foreach(array_diff($input['eligible'],array_keys($matching)) as $student) {
     $id=$input['users']['student'][$student]['username'];
@@ -63,17 +63,12 @@ $counterfactual = ProjectMatchingService::inputs($confirmed);
 printf("Đối chứng đổi đánh giá của hai sinh viên trong bộ nhớ: %d\n",
     count($solver->solve($counterfactual['topicRemaining'],$counterfactual['supervisors'],$counterfactual['options'])));
 
-$input=ProjectMatchingService::inputs($service->snapshot($comparison));
-$new=$solver->solve($input['topicRemaining'],$input['supervisors'],$input['options']);
-$old=(new LegacyGreedyMatching($pdo))->matchPeriod($comparison,['max_per_lecturer'=>2,'dry_run'=>true]);
-assertAcademic(count($input['eligible'])===36 && count($new)===36 && $old['total_assigned']===35,'So sánh thực tế: thuật toán cũ 35/36, Min-Cost Max-Flow 36/36');
-foreach($input['eligible'] as $student) {
-    $code=$input['users']['student'][$student]['username'];
-    if(in_array($code,['SV24051','SV24052'],true)) {
-        printf("%s -> %s (Min-Cost Max-Flow)\n",$code,$input['topics'][$new[$student]]['code']);
-    }
-}
-assertAcademic(!$service->snapshot($comparison)['assignments'],'Hai phép đối chứng không ghi kết quả phân công');
+$topicService=new \App\Services\TopicMatchingService($pdo);
+$new=$topicService->matchPeriod($comparison,['max_per_lecturer'=>5,'dry_run'=>true]);
+$old=(new LegacyGreedyMatching($pdo))->matchPeriod($comparison,['max_per_lecturer'=>5,'dry_run'=>true]);
+assertAcademic($new['total_assigned']===10 && $old['total_assigned']===8,'So sánh thực tế: thuật toán cũ 8/10, Min-Cost Max-Flow 10/10');
+printf("Đối chứng đợt %s: tham lam cũ %d, Min-Cost Max-Flow %d\n",'TT2627-HK1D',$old['total_assigned'],$new['total_assigned']);
+assertAcademic((int)$pdo->query('SELECT COUNT(*) FROM topic_assignments WHERE period_id='.$comparison)->fetchColumn()===0,'Hai phép đối chứng không ghi kết quả phân công');
 
 function assertAcademic(bool $condition,string $message):void
 {

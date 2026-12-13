@@ -60,9 +60,8 @@ class InternshipReportController extends Controller
                 foreach ($rows as $report) {
                     $id = (int)$report['id'];
                     $task = $report['review_task'] ?? 'none';
-                    if ($task === 'needed' && !$this->canReview($report)) {
-                        $task = 'none';
-                    }
+                    // reviewTasks đã kiểm tra trạng thái và phạm vi ngay trong truy vấn theo từng vai trò.
+                    // Không truy vấn lại EnterpriseAccess cho từng dòng (N+1 với đại diện qua vị trí).
                     $report['review_task'] = max($rank[$task], $rank[$reportsById[$id]['review_task'] ?? 'none']) === $rank[$task]
                         ? $task : $reportsById[$id]['review_task'];
                     $reportsById[$id] = $report;
@@ -104,8 +103,10 @@ class InternshipReportController extends Controller
             $reports = array_values(array_filter($reports, static fn(array $r): bool => ($r['review_task'] ?? '') === 'reviewed'));
         }
 
+        $pager = \App\Core\Pager::slice($reports);
         $this->render('internship_reports/index', [
-            'reports' => $reports,
+            'reports' => $pager['rows'],
+            'pager' => $pager,
             'submissionMilestones' => $submissionMilestones,
             'assignment' => $assignment,
             'isStudent' => AuthController::hasRole('student'),
@@ -291,13 +292,17 @@ class InternshipReportController extends Controller
 
         $storageRoot = realpath(dirname(__DIR__, 2) . '/public/uploads/reports');
         $relativePath = str_replace(['\\', "\0"], ['/', ''], (string)$submission['file_path']);
+        $missingMessage = 'Tệp đính kèm của lượt nộp này không còn trên máy chủ nên chưa thể tải về. '
+            . 'Lịch sử nộp, nhận xét và điểm vẫn được giữ nguyên; vui lòng liên hệ giảng viên hướng dẫn hoặc quản trị viên.';
+        $backTo = '/internship-reports/detail?id=' . (int)($submission['report_id'] ?? 0);
         if ($storageRoot === false || !str_starts_with($relativePath, 'uploads/reports/')) {
-            $this->fail('Đường dẫn tệp báo cáo không hợp lệ.', '/internship-reports', 404);
+            $this->fail($missingMessage, $backTo, 302);
             return;
         }
         $filePath = realpath(dirname(__DIR__, 2) . '/public/' . $relativePath);
         if ($filePath === false || !str_starts_with($filePath, $storageRoot . DIRECTORY_SEPARATOR) || !is_file($filePath)) {
-            $this->fail('Không tìm thấy tệp báo cáo trên máy chủ.', '/internship-reports', 404);
+            // Tệp mất (dữ liệu mẫu cũ, xóa tay): báo trong giao diện, không trả chuỗi thô hay lỗi 500.
+            $this->fail($missingMessage, $backTo, 302);
             return;
         }
 
@@ -408,6 +413,12 @@ class InternshipReportController extends Controller
 
     private function fail(string $message, string $redirect, int $status = 422): void
     {
+        if ($status >= 300 && $status < 400) {
+            // Chuyển hướng kèm thông báo trong giao diện (không đặt mã lỗi).
+            AuthController::setFlash('error', $message);
+            AuthController::go($redirect);
+            return;
+        }
         http_response_code($status);
         if (in_array($status, [403, 404], true)) {
             http_response_code($status);

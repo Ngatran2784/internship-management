@@ -87,9 +87,26 @@ class ReportUploadService
             if (in_array($detectedMime, $dangerousMimes, true)) {
                 $errors['file'] = 'Phát hiện tệp tin chứa mã độc hoặc tập lệnh thực thi nguy hiểm.';
             }
+
+            // Nội dung phải khớp phần mở rộng: PDF bắt đầu bằng %PDF-, DOCX/ZIP bằng PK, DOC bằng chữ ký OLE.
+            if (!isset($errors['file']) && !self::contentMatchesExtension($file['tmp_name'], $ext)) {
+                $errors['file'] = "Nội dung tệp không phải định dạng .{$ext} hợp lệ. Vui lòng chọn đúng tệp báo cáo.";
+            }
         }
 
         return $errors;
+    }
+
+    /** Kiểm tra chữ ký (magic bytes) của tệp so với phần mở rộng. */
+    private static function contentMatchesExtension(string $path, string $ext): bool
+    {
+        $head = (string)@file_get_contents($path, false, null, 0, 8);
+        return match ($ext) {
+            'pdf'         => str_starts_with($head, '%PDF-'),
+            'docx', 'zip' => str_starts_with($head, "PK\x03\x04") || str_starts_with($head, "PK\x05\x06"),
+            'doc'         => str_starts_with($head, "\xD0\xCF\x11\xE0") || str_starts_with($head, '{\\rtf'),
+            default       => false,
+        };
     }
 
     /**

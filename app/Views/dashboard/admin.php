@@ -80,7 +80,12 @@ $recentActivity = $admin['recent_activity'] ?? [];
     </section>
     <div class="ui-dashboard-caption"><i class="ti ti-shield-check" aria-hidden="true"></i>Không gian quản trị · Theo dõi và điều hành đào tạo</div>
 </div>
-<div class="modal fade" id="admin-role-overview" tabindex="-1" aria-labelledby="admin-role-overview-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title" id="admin-role-overview-title">Cơ cấu tài khoản</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div><div class="modal-body"><p class="text-secondary">Một tài khoản có thể có nhiều vai trò.</p><div class="ui-role-list">
-    <?php foreach (['count_students' => 'Sinh viên', 'count_lecturers' => 'Giảng viên', 'count_enterprises' => 'Đại diện doanh nghiệp', 'count_dept_heads' => 'Trưởng bộ môn'] as $key => $label): ?><div><span><?= $label ?></span><strong><?= (int)($admin[$key] ?? 0) ?></strong></div><?php endforeach; ?>
+<div class="modal fade" id="admin-role-overview" tabindex="-1" aria-labelledby="admin-role-overview-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title" id="admin-role-overview-title">Cơ cấu tài khoản</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div><div class="modal-body"><p class="text-secondary">Một tài khoản có thể có nhiều vai trò nên tổng theo vai trò có thể lớn hơn tổng tài khoản.</p><div class="ui-role-list">
+    <?php foreach (['count_admins' => 'Quản trị viên', 'count_dept_heads' => 'Trưởng bộ môn', 'count_lecturers' => 'Giảng viên', 'count_students' => 'Sinh viên', 'count_enterprises' => 'Đại diện doanh nghiệp'] as $key => $label): ?><div><span><?= $label ?></span><strong><?= (int)($admin[$key] ?? 0) ?></strong></div><?php endforeach; ?>
+    <div><span>Số vai trò hệ thống</span><strong><?= (int)($admin['role_total'] ?? 0) ?></strong></div>
+    <div><span>Tài khoản đang hoạt động</span><strong><?= (int)($admin['active_users'] ?? 0) ?></strong></div>
+    <div><span>Tài khoản bị khóa / vô hiệu hóa</span><strong><?= (int)($admin['locked_users'] ?? 0) ?></strong></div>
+    <div><span>Tài khoản kiêm nhiệm nhiều vai trò</span><strong><?= (int)($admin['multi_role_users'] ?? 0) ?></strong></div>
+    <div><span>Tài khoản chưa có vai trò hợp lệ</span><strong><?= (int)($admin['no_valid_role'] ?? 0) ?></strong></div>
 </div></div><div class="modal-footer"><a class="btn btn-primary" href="<?= $escape($baseUrl) ?>/users">Quản lý người dùng</a></div></div></div></div>
 <?php require dirname(__DIR__) . '/layouts/footer.php'; ?>

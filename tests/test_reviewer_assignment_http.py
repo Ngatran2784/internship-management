@@ -107,11 +107,17 @@ head.request("/assignments/reviewer", {"assignment_id": draft_a, "period_id": pe
 check("GVPB cũ trên bản nháp giữ nguyên", sql(f"SELECT lecturer_id FROM assignment_reviewers WHERE assignment_id={draft_a}") == str(other_id))
 
 # ------------------------------------------------------------------ 3. TBM giao GVPB (phân công đã công bố)
+# Nhật ký nghiệp vụ phụ thuộc cấu hình audit_business_events; đặt rõ giá trị để kết quả không phụ thuộc bộ test chạy trước.
+sql("INSERT INTO system_settings(setting_key,setting_value) VALUES ('audit_business_events','1') ON DUPLICATE KEY UPDATE setting_value='1'")
 status, _, headers = head.request("/assignments/reviewer", {"assignment_id": assignment, "period_id": period, "reviewer_id": reviewer_id})
 check("TBM giao GVPB, quay về tab Kết quả phân công",
       status == 302 and headers.get("Location", "").endswith(f"/assignments?period_id={period}&tab=results") and reviewer_of() == str(reviewer_id))
 check("có nhật ký thao tác giao phản biện",
       sql(f"SELECT COUNT(*) FROM audit_logs WHERE action='assign_reviewer' AND target_id={assignment}") == "1")
+log_row = sql(f"SELECT CONCAT_WS('|', actor_role, result, target_type, (actor_id = (SELECT id FROM users WHERE username='tbm001')), "
+              f"(created_at >= NOW() - INTERVAL 5 MINUTE), (description LIKE CONCAT('%', {reviewer_id}, '%'))) "
+              f"FROM audit_logs WHERE action='assign_reviewer' AND target_id={assignment}")
+check("nhật ký ghi đúng người thực hiện, vai trò, kết quả, thời điểm và giảng viên được giao", log_row == "department_head|success|assignment|1|1|1")
 
 # ------------------------------------------------------------------ 4. Đúng GV thấy hồ sơ; GV khác bị từ chối
 status, body, _ = reviewer.request("/rubrics/reviewer-dossiers")

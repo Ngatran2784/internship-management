@@ -4,20 +4,14 @@ Tài liệu kỹ thuật cho phần dữ liệu doanh nghiệp/vị trí thực 
 
 ## 1. Cài đặt cơ sở dữ liệu
 
-Thứ tự nhập (mọi tệp đều chạy lại được, không DROP/TRUNCATE, không sửa bảng cũ):
-
-1. `database/internship_management_full.sql`
-2. `database/migrations/create_rubric_tables.sql`
-3. `database/migrations/create_enterprise_positions.sql`
-
-Trên CSDL đang dùng: sao lưu trước rồi nhập bước 3. Migration chỉ tạo 4 bảng mới, giữ nguyên ID, dữ liệu và quan hệ hiện có.
+Thứ tự nhập khi cài mới: `database/01_schema.sql` rồi `database/02_seed_data.sql` (đã gồm Rubric, doanh nghiệp, vị trí thực tập và tiếp nhận). Trên CSDL đang dùng, sao lưu ra ngoài dự án rồi chạy `database/migrations/upgrade_database.php --apply --confirm-main-db`; công cụ chỉ thêm bảng, cột, chỉ mục còn thiếu, giữ nguyên ID, dữ liệu và quan hệ hiện có.
 
 ```powershell
-& C:/xampp/mysql/bin/mysqldump.exe -u root --single-transaction --routines internship_management > database/backup_truoc_doanh_nghiep.sql
-& cmd /c "C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 internship_management < database\migrations\create_enterprise_positions.sql"
+& C:/xampp/mysql/bin/mysqldump.exe -u root --single-transaction internship_management > C:/xampp/backups/CNPM/internship-management/<ngày>/internship_management.sql
+& C:/xampp/php/php.exe database/migrations/upgrade_database.php
 ```
 
-`database/backup*` đã có trong `.gitignore`. Migration chỉ phụ thuộc `users`, `internship_periods`, `topics`, `topic_assignments`.
+Sao lưu nằm ngoài dự án nên không bị đưa lên GitHub. `database/backup*` đã có trong `.gitignore`. Migration chỉ phụ thuộc `users`, `internship_periods`, `topics`, `topic_assignments`.
 
 ## 2. Mô hình dữ liệu
 

@@ -2,7 +2,7 @@
 
 ## Kiểm thử chấm điểm Rubric, doanh nghiệp và vị trí thực tập
 
-Tạo database riêng `internship_roles_local_test`, import SQL nền tảng và áp dụng các migration đã có theo [hướng dẫn XAMPP](INSTALLATION_GUIDE.md). Không chạy test ghi dữ liệu trên database dùng thật. Chạy từ PowerShell tại thư mục dự án:
+Tạo database riêng `internship_roles_local_test` và nhập `database/01_schema.sql` theo [hướng dẫn XAMPP](INSTALLATION_GUIDE.md) (tệp đã gồm đủ bảng, không cần migration khi cài mới). Không chạy test ghi dữ liệu trên database dùng thật. Chạy từ PowerShell tại thư mục dự án:
 
     $env:INTERNSHIP_TEST_DB = 'internship_roles_local_test'
     & C:\xampp\php\php.exe tests/seed_dev.php

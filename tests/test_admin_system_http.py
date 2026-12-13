@@ -1,6 +1,6 @@
 """HTTP test: Nhật ký hệ thống, Cấu hình hệ thống, khóa đăng nhập và hết hạn phiên.
 
-Chạy trên CSDL kiểm thử riêng đã nạp full SQL + upgrade_admin_audit_security.sql + tests/seed_dev.php:
+Chạy trên CSDL kiểm thử riêng đã nạp database/01_schema.sql + tests/seed_dev.php:
 
     $env:INTERNSHIP_TEST_DB = 'internship_roles_admin_qa'
     & C:/xampp/php/php.exe -S 127.0.0.1:8177 -t public public/index.php      # cửa sổ khác, cùng biến môi trường
@@ -153,7 +153,7 @@ check("thông báo thành công và giá trị còn sau khi tải lại",
 check("lưu vào CSDL", settings_db()["site_name"] == "THỰC TẬP VINHUNI" and settings_db()["audit_business_events"] == "0")
 dashboard = admin.request("/dashboard")[1]
 check("tên sidebar và tên hệ thống được áp dụng thực tế",
-      "THỰC TẬP VINHUNI" in dashboard and "<title>Bảng điều khiển" in dashboard and "| Cổng Thực tập Đại học Vinh</title>" in dashboard)
+      "THỰC TẬP VINHUNI" in dashboard and "<title>Tổng quan hệ thống" in dashboard and "| Cổng Thực tập Đại học Vinh</title>" in dashboard)
 check("trang đăng nhập dùng tên hệ thống mới", "Cổng Thực tập Đại học Vinh" in Client().request("/login")[1])
 check("nhật ký ghi thay đổi cấu hình",
       "Thay đổi:" in sql("SELECT description FROM audit_logs WHERE action='settings' AND result='success' ORDER BY id DESC LIMIT 1"))

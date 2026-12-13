@@ -169,8 +169,8 @@ final class AdminSystemController extends Controller
     private static function databaseMessage(PDOException $e, string $subject): string
     {
         return match ($e->getCode()) {
-            '42S02' => "Chưa thể đọc $subject: thiếu bảng trong cơ sở dữ liệu. Chạy database/migrations/upgrade_admin_audit_security.sql.",
-            '42S22' => "Chưa thể đọc $subject: bảng thiếu cột mới. Chạy database/migrations/upgrade_admin_audit_security.sql.",
+            '42S02' => "Chưa thể đọc $subject: thiếu bảng trong cơ sở dữ liệu. Chạy php database/migrations/upgrade_database.php --apply.",
+            '42S22' => "Chưa thể đọc $subject: bảng thiếu cột mới. Chạy php database/migrations/upgrade_database.php --apply.",
             default => "Không truy cập được dữ liệu $subject (mã lỗi " . preg_replace('/[^A-Z0-9]/', '', (string)$e->getCode()) . ').',
         };
     }

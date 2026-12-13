@@ -316,6 +316,13 @@ class InternshipPeriod
         }
 
         $pdo = Database::getConnection();
+        if (trim((string)$data['type']) !== $existing['type']) {
+            $mismatch = $pdo->prepare('SELECT COUNT(*) FROM `topics` WHERE period_id = :id AND type <> :type');
+            $mismatch->execute(['id' => $id, 'type' => trim((string)$data['type'])]);
+            if ((int)$mismatch->fetchColumn() > 0) {
+                throw new InvalidArgumentException('Không thể đổi loại đợt vì đợt đang có đề tài thuộc loại khác. Hãy chuyển hoặc xóa các đề tài đó trước.');
+            }
+        }
         $stmt = $pdo->prepare(
             'UPDATE `internship_periods`
                 SET `code` = :code,

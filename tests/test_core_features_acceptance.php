@@ -217,7 +217,19 @@ try {
         'description'  => 'Đề tài doanh nghiệp tiếp nhận',
     ]);
     TopicApproval::submit($topic2Id);
-    TopicApproval::review($topic2Id, (int)$tbmUser['id'], 'approved', 'Đồng ý tiếp nhận');
+    // Quy tắc nghiệp vụ: đề tài thực tập do doanh nghiệp đề xuất phải có giảng viên hướng dẫn trước khi duyệt.
+    $rejectedWithoutSupervisor = false;
+    try {
+        TopicApproval::review($topic2Id, (int)$tbmUser['id'], 'approved', 'Đồng ý tiếp nhận');
+    } catch (InvalidArgumentException $e) {
+        $rejectedWithoutSupervisor = str_contains($e->getMessage(), 'giảng viên hướng dẫn');
+    }
+    assertTest('Đề tài DN', 'Duyệt thiếu giảng viên hướng dẫn', 'Trưởng bộ môn',
+        'Duyệt đề tài thực tập của doanh nghiệp khi chưa chọn giảng viên hướng dẫn bị từ chối',
+        $rejectedWithoutSupervisor && Topic::findById($topic2Id)['status'] === 'pending'
+    );
+    $gvUser = User::findByUsernameOrEmail('gv001');
+    TopicApproval::review($topic2Id, (int)$tbmUser['id'], 'approved', 'Đồng ý tiếp nhận', (int)$gvUser['id']);
     $t2Approved = Topic::findById($topic2Id);
     assertTest('Đề tài DN', 'Doanh nghiệp đề xuất đề tài', 'Doanh nghiệp',
         'Đề tài thực tập doanh nghiệp được đề xuất và phê duyệt thành công',

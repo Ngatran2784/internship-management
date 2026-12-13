@@ -645,6 +645,7 @@ class TopicAssignment
             LEFT JOIN topic_assignments a ON t.id = a.topic_id AND a.period_id = t.period_id AND a.status != :c6
             WHERE t.period_id = :period_id 
               AND t.status = 'approved'
+              AND t.type = (SELECT p_type.type FROM internship_periods p_type WHERE p_type.id = t.period_id)
             GROUP BY t.id, t.code, t.name, t.type, t.max_students, t.proposer_id, u_p.full_name, u_p.email, {$supervisorId}, {$supervisorName}
             ORDER BY t.code ASC, t.id ASC
         ";
@@ -785,7 +786,7 @@ class TopicAssignment
 
             // 1. Khóa đề tài.
             $stmtTopic = $pdo->prepare("
-                SELECT id, period_id, status, max_students 
+                SELECT id, code, type, period_id, status, max_students
                 FROM topics 
                 WHERE id = :id 
                 FOR UPDATE
@@ -802,6 +803,7 @@ class TopicAssignment
             if ($topic['status'] !== 'approved') {
                 throw new InvalidArgumentException("Chỉ được phân công vào đề tài đã được phê duyệt.");
             }
+            Topic::assertMatchesPeriodType($topic + ['period_type' => $period['type']]);
 
             // 2. Khóa giảng viên.
             $stmtLecturer = $pdo->prepare("SELECT id FROM users WHERE id = :id FOR UPDATE");
