@@ -106,7 +106,7 @@ class TopicWishController extends Controller
         }
 
         if (!TopicWish::isPeriodOpenForRegistration($periodId)) {
-            AuthController::setFlash('error', 'Đợt này hiện không mở hoặc đã kết thúc thời hạn đăng ký nguyện vọng.');
+            AuthController::setFlash('error', TopicWish::registrationTimeReason(InternshipPeriod::findById($periodId)) ?? 'Đợt chưa mở đăng ký nguyện vọng.');
             AuthController::go('/wishes');
         }
 

@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (removed) {
                 if (!await confirmRemoval(index)) {
                     select.value = previous[index];
+                    form.dispatchEvent(new Event('wish-order:changed'));
                     return;
                 }
                 const remaining = selects.flatMap((item, i) => filled(item)
@@ -35,6 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
             previous = selects.map(item => item.value);
+            form.dispatchEvent(new Event('wish-order:changed'));
         }));
 
         form.addEventListener('submit', event => {

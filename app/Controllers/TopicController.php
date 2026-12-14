@@ -148,14 +148,16 @@ class TopicController extends Controller
             echo self::escape('Bạn không có quyền xem đề tài này.');
             return;
         }
+        $periodRow = InternshipPeriod::findById((int)$topic['period_id']);
+        $proposalPeriodOpen = $periodRow && $periodRow['status'] !== InternshipPeriod::STATUS_CLOSED && $periodRow['end_date'] >= date('Y-m-d');
         $canEdit   = Topic::canEdit($topic, $userId, $userRoles);
         $canSubmit = TopicApproval::canSubmit($topic, $userId, $userRoles)
-            && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED;
+            && $proposalPeriodOpen;
         $isReviewer = TopicApproval::canReview($userRoles);
         $isSelfReview = TopicApproval::isSelfReview($topic, $userId);
         $canReview  = $isReviewer && !$isSelfReview
             && $topic['status'] === Topic::STATUS_PENDING
-            && ($topic['period_status'] ?? null) !== InternshipPeriod::STATUS_CLOSED;
+            && $proposalPeriodOpen;
 
         // GVHD của đề tài thực tập: chỉ định riêng hoặc người đề xuất nếu là giảng viên.
         $supervisorModel = new \App\Models\TopicSupervisor();
@@ -186,7 +188,29 @@ class TopicController extends Controller
             }
         }
 
+        $registration = null;
+        if (in_array('student', $userRoles, true)) {
+            $reason = \App\Models\TopicWish::registrationTimeReason($periodRow);
+            if ($topic['status'] !== Topic::STATUS_APPROVED || $topic['type'] !== ($periodRow['type'] ?? null)) {
+                $reason = 'Đề tài không còn đủ điều kiện đăng ký.';
+            } elseif ($reason === null && $topic['type'] === Topic::TYPE_GRADUATION_PROJECT) {
+                $snapshot = (new \App\Services\ProjectMatchingService(Database::getConnection()))->snapshot((int)$topic['period_id']);
+                $input = \App\Services\ProjectMatchingService::inputs($snapshot);
+                $reason = \App\Services\ProjectMatchingService::registrationBlockReason($snapshot, $input, $userId);
+                if ($reason === null && !isset($input['topics'][(int)$topic['id']])) $reason = 'Đề tài không còn đủ điều kiện đăng ký.';
+            } elseif ($reason === null) {
+                $reason = \App\Models\TopicWish::lockReason($userId, (int)$topic['period_id']);
+            }
+            $wishes = \App\Models\TopicWish::getByStudentAndPeriod($userId, (int)$topic['period_id']);
+            $priority = null;
+            foreach ($wishes as $wish) if ((int)$wish['topic_id'] === (int)$topic['id']) $priority = (int)$wish['priority'];
+            $full = $priority === null && count($wishes) >= 3;
+            $registration = ['reason'=>$reason, 'label'=>$priority !== null ? 'Đã đăng ký · NV'.$priority : ($full ? 'Quản lý ba nguyện vọng đã chọn' : 'Thêm nguyện vọng'),
+                'href'=>($topic['type'] === Topic::TYPE_GRADUATION_PROJECT ? '/project-matching?mode=student&period_id=' : '/wishes/create?period_id=') . (int)$topic['period_id'],
+                'limit'=>$full];
+        }
         $this->respond('topics/show', [
+            'registration' => $registration,
             'projectDetails'  => $projectDetails,
             'topic'           => $topic,
             'canEdit'         => $canEdit,
@@ -233,6 +257,8 @@ class TopicController extends Controller
         if (AuthController::hasRole('admin')) {
             $periods = InternshipPeriod::visibleTo(AuthController::roles());
         }
+        $periods = array_values(array_filter($periods, static fn(array $p): bool =>
+            $p['status'] !== InternshipPeriod::STATUS_CLOSED && $p['end_date'] >= date('Y-m-d')));
         if ($isEnterpriseOnly) {
             $periods = array_values(array_filter($periods, fn($p) => ($p['type'] ?? '') === InternshipPeriod::TYPE_INTERNSHIP));
             if (empty($old['type'])) {

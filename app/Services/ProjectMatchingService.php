@@ -19,9 +19,10 @@ final class ProjectMatchingService
         $this->pdo->beginTransaction();
         try {
             $row = $this->rows('SELECT type, status FROM internship_periods WHERE id = ? FOR UPDATE', [$period])[0] ?? [];
-            if (($row['type'] ?? '') !== 'graduation_project' || ($row['status'] ?? '') === 'closed') {
+            if (($row['type'] ?? '') !== 'graduation_project') {
                 throw new InvalidArgumentException('Chọn đợt đồ án chưa đóng.');
             }
+            if (($row['status'] ?? '') === 'closed') throw new InvalidArgumentException('Đợt đã kết thúc.');
             $result = $action();
             $this->pdo->commit();
             return $result;
@@ -209,6 +210,66 @@ final class ProjectMatchingService
         return [$score, $matches];
     }
 
+    /** Giảng viên được chọn cho đợt: cùng danh mục đề tài đã duyệt và có chỉ tiêu hướng dẫn. */
+    public static function preferredLecturers(array $s): array
+    {
+        $period = $s['period'][0] ?? [];
+        if (($period['type'] ?? '') !== 'graduation_project') return [];
+        $quota = array_map('intval', array_column($s['quotas'], 'slots', 'lecturer_id'));
+        $active = [];
+        foreach ($s['users'] as $user) {
+            if ($user['role'] === 'lecturer' && (int)$user['status'] === 1) $active[(int)$user['id']] = $user;
+        }
+        $lecturers = [];
+        foreach ($s['topics'] as $topic) {
+            $id = (int)$topic['supervisor_id'];
+            if ($topic['status'] === 'approved' && $topic['type'] === $period['type']
+                && (int)$topic['max_students'] > 0 && ($quota[$id] ?? 0) > 0 && isset($active[$id])) {
+                $lecturers[$id] = $active[$id];
+            }
+        }
+        $collator = class_exists(\Collator::class) ? new \Collator('vi_VN') : null;
+        $key = static function (string $name): string {
+            $parts = preg_split('/\s+/u', trim($name));
+            return mb_strtolower(end($parts) . ' ' . $name, 'UTF-8');
+        };
+        uasort($lecturers, static function (array $a, array $b) use ($collator, $key): int {
+            $left = $key($a['full_name']); $right = $key($b['full_name']);
+            return ($collator ? $collator->compare($left, $right) : strcmp($left, $right)) ?: ((int)$a['id'] <=> (int)$b['id']);
+        });
+        return $lecturers;
+    }
+
+    /** Không sửa JSON gốc: giá trị chung cũ chỉ có hiệu lực khi hợp lệ trong đợt đang xét. */
+    public static function preferredLecturerState(array $profile, int $period, array $lecturers): array
+    {
+        $byPeriod = is_array($profile['preferred_lecturers_by_period'] ?? null) ? $profile['preferred_lecturers_by_period'] : [];
+        $specific = $period > 0 && array_key_exists((string)$period, $byPeriod);
+        $raw = $specific ? $byPeriod[(string)$period] : ($profile['preferred_lecturer'] ?? 0);
+        $id = filter_var($raw, FILTER_VALIDATE_INT);
+        $valid = $period > 0 && $id !== false && $id > 0 && isset($lecturers[$id]);
+        return ['selected' => $valid ? $id : 0, 'invalid' => $period > 0 && !empty($raw) && !$valid,
+            'legacy' => !$specific && !empty($profile['preferred_lecturer']), 'specific' => $specific];
+    }
+
+    public static function canEditPreferredLecturer(array $s, array $input, int $student): bool
+    {
+        return self::registrationBlockReason($s, $input, $student) === null;
+    }
+
+    /** Cùng một lý do cho giao diện, lưu nguyện vọng và lựa chọn GV; không khóa việc sắp lại 3 NV. */
+    public static function registrationBlockReason(array $s, array $input, int $student): ?string
+    {
+        $timeReason = \App\Models\TopicWish::registrationTimeReason($s['period'][0] ?? null);
+        if ($timeReason !== null) return $timeReason;
+        if (!isset($input['users']['student'][$student]) || !in_array($student, $input['eligible'], true)) {
+            return 'Bạn chưa có tên trong danh sách sinh viên đủ điều kiện tham gia đợt này.';
+        }
+        if (isset($input['protected'][$student])) return 'Bạn đã được phân công đề tài hoặc phân công đã có lịch sử được bảo vệ nên không thể sửa nguyện vọng.';
+        if (($input['status'][$student] ?? '') === 'cancelled') return 'Phân công đã hủy có lịch sử cần được giữ nguyên; vui lòng liên hệ Trưởng bộ môn.';
+        return null;
+    }
+
     /**
      * @param bool $releaseManual true khi trưởng bộ môn đã chọn và xác nhận đưa các bản nháp thủ công
      *                            chưa khóa vào tái tối ưu. Mặc định giữ nguyên bản nháp thủ công.
@@ -264,6 +325,11 @@ final class ProjectMatchingService
                 $topicRemaining[$topic] = ($topicRemaining[$topic] ?? 0) - 1;
                 $remaining[$lecturer] = ($remaining[$lecturer] ?? 0) - 1;
             }
+        }
+        $preferredLecturers = self::preferredLecturers($s);
+        foreach ($profiles['student'] ?? [] as $id => $studentProfile) {
+            $state = self::preferredLecturerState($studentProfile, (int)($s['period'][0]['id'] ?? 0), $preferredLecturers);
+            $profiles['student'][$id]['preferred_lecturer'] = $state['selected'];
         }
         $profile = $profiles['student'] ?? [];
         $selection = $registered = [];
@@ -330,7 +396,8 @@ final class ProjectMatchingService
                     $code = 'rejected';
                 } elseif (!in_array($review['decision'] ?? '', ['accepted','low','confirmed'], true)) {
                     $code = 'pending';
-                } elseif (array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []), self::labelKeys($profile[$student]['skills'] ?? []))) {
+                } elseif (array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []),
+                    self::labelKeys(array_merge($profile[$student]['skills'] ?? [], $profile[$student]['technology'] ?? [])))) {
                     $code = 'requirement';
                 }
                 if ($code !== null) {
@@ -486,7 +553,8 @@ final class ProjectMatchingService
                 $review = $input['preferences'][$student][$id] ?? [];
                 if (($analysis['topic_free'][$id] ?? 0) <= 0 || ($analysis['lecturer_free'][$lecturer] ?? 0) <= 0
                     || ($review['decision'] ?? '') === 'rejected'
-                    || array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []), self::labelKeys($input['profiles']['student'][$student]['skills'] ?? []))) {
+                    || array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []), self::labelKeys(array_merge(
+                        $input['profiles']['student'][$student]['skills'] ?? [], $input['profiles']['student'][$student]['technology'] ?? [])))) {
                     continue;
                 }
                 [$score, $why] = self::similarity($input['profiles']['student'][$student] ?? [], $topic['metadata'],

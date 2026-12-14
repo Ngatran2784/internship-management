@@ -73,6 +73,7 @@ function report(string $code, array $topicCap, array $supervisors, array $option
     printf("\n=== %s ===\nSinh viên xét: %d (kèm %d chưa có nguyện vọng) | tổng suất khả dụng (giới hạn giảng viên/đề tài): %d\n", $code, count($students), $extraNoWish, $totalCap);
     printf("MCMF hệ thống xếp: %d | luồng cực đại độc lập: %d | %s\n", count($systemMatch), $ind['flow'], count($systemMatch) === $ind['flow'] ? 'KHỚP' : 'LỆCH');
     printf("Tổng chi phí từ điển: hệ thống = độc lập? %s\n", bccomp($sysCost, $ind['cost']) === 0 ? 'KHỚP (chi phí nhỏ nhất)' : 'LỆCH: ' . $sysCost . ' vs ' . $ind['cost']);
+    printf("Chi phí vô hướng (cơ số 1000000): hệ thống %s | độc lập %s\n", $sysCost, $ind['cost']);
     if ($greedy) printf("Tham lam cũ xếp: %d (kém %d)\n", $greedy['total_assigned'], count($systemMatch) - $greedy['total_assigned']);
     $why = classify($systemMatch, $topicCap, $supervisors, $options, $students, $reasonFor);
     $cnt = []; foreach ($why as [$r]) $cnt[$r] = ($cnt[$r] ?? 0) + 1; arsort($cnt);

@@ -51,3 +51,8 @@ Thư viện Python kiểm tra/tạo báo cáo: `pypdf`, `beautifulsoup4`, `repor
 Trước bài diễn có thao tác ghi, sao lưu cả database và uploads ra ngoài repository. Khôi phục vào môi trường cách ly sau bài diễn; không xóa riêng phân công hoặc nhập seed đè lên dữ liệu người dùng. Đăng nhập lại sau khôi phục. Trên database chính, giữ nguyên bốn đợt chưa phân công và chỉ dùng thao tác xem/chạy thử không ghi.
 
 Kết quả nghiệm thu và ngoại lệ được ghi tại [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md).
+
+
+## Nghiệm thu đăng ký và dữ liệu 14/12/2026
+
+Xem [REGISTRATION_DATA_REVIEW.md](REGISTRATION_DATA_REVIEW.md) về điều kiện đăng ký và lý do cụ thể, GV mong muốn theo đợt, công thức gợi ý, chuẩn hóa 27 đề tài sai lĩnh vực và 998 PDF mẫu. Tài khoản đăng ký trống trên DB chính: SV22017/DA2627-HK2A; thực tập SV21009/TT2627-HK2A đã có 1 NV. DA2627-HK2B chưa có SV đủ điều kiện. Bộ giải/trọng số không đổi; kết quả tính thử DA2627-HK2A có khác biệt được kiểm chứng độc lập, không ghi lên kết quả đã công bố. Audit DB chính vẫn 38/39 do hai tài liệu lịch sử thiếu; bản nhập sạch39/39.

@@ -33,13 +33,22 @@ final class ProjectMatchingController extends Controller
             AuthController::go('/assignments?' . http_build_query($query));
         }
         $periods = InternshipPeriod::visibleTo(AuthController::roles(), ['type' => 'graduation_project']);
+        $defaultPeriods = $periods;
+        if ($role === 'student') {
+            $stmt = Database::getConnection()->prepare('SELECT period_id FROM project_eligible_students WHERE student_id=?
+                UNION SELECT period_id FROM topic_assignments WHERE student_id=?
+                UNION SELECT period_id FROM topic_wishes WHERE student_id=?');
+            $stmt->execute(array_fill(0, 3, (int)AuthController::id()));
+            $ownPeriods = array_fill_keys($stmt->fetchAll(\PDO::FETCH_COLUMN), true);
+            $defaultPeriods = array_values(array_filter($periods, static fn(array $p): bool => isset($ownPeriods[(int)$p['id']])));
+        }
         $period = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         if ($period && !in_array($period, array_map('intval', array_column($periods, 'id')), true)) {
             http_response_code(404);
             return;
         }
         if (!$period) {
-            $selected = InternshipPeriod::defaultFor($periods, (int)AuthController::id(), AuthController::roles());
+            $selected = InternshipPeriod::defaultFor($defaultPeriods, (int)AuthController::id(), AuthController::roles());
             $period = (int)($selected['id'] ?? 0);
         }
         $pdo = Database::getConnection();
@@ -64,7 +73,18 @@ final class ProjectMatchingController extends Controller
             $row = $service->rows('SELECT fields FROM project_profiles WHERE user_id=? AND kind=?', [$actor, $role])[0] ?? [];
             $profile = json_decode($row['fields'] ?? '{}', true);
         }
+        $preferredLecturers = $s ? ProjectMatchingService::preferredLecturers($s) : [];
+        $rawProfile = $profile;
+        foreach ($s['profiles'] ?? [] as $row) {
+            if ($row['kind'] === 'student' && (int)$row['user_id'] === $actor) {
+                $rawProfile = json_decode($row['fields'], true, 512, JSON_THROW_ON_ERROR);
+                break;
+            }
+        }
+        $preferredState = ProjectMatchingService::preferredLecturerState($rawProfile, $period, $preferredLecturers);
+        $canEditPreferred = $role === 'student' && $s && ProjectMatchingService::canEditPreferredLecturer($s, $input, $actor);
         $this->render('project_matching/index', compact('periods','period','role','s','input','run','actor','profile','requests') + [
+            'preferredLecturers' => $preferredLecturers, 'preferredState' => $preferredState, 'canEditPreferred' => $canEditPreferred,
             'topicSlotRequests' => $period && $role === 'lecturer' ? $service->topicSlotRequests($period) : [],
             'topicSlotRequestsReady' => $service->topicSlotRequestsReady(),
             'suggestions' => $s ? $this->suggestions($input) : [],
@@ -99,38 +119,54 @@ final class ProjectMatchingController extends Controller
                 throw new InvalidArgumentException('Đợt này chưa được mở để sử dụng.');
             }
             if ($action === 'profile' && in_array($role, ['student','lecturer'], true)) {
-                // Chỉ ghi các mục có trên biểu mẫu; mục không gửi (ví dụ Từ khóa cũ) được giữ nguyên để tương thích dữ liệu.
-                $old = $service->rows('SELECT fields FROM project_profiles WHERE user_id=? AND kind=?', [$actor, $role])[0]['fields'] ?? '{}';
-                $fields = (array)(json_decode($old, true) ?: []);
-                $posted = array_values(array_filter(['fields','skills','technology','keywords','research'],
-                    static fn(string $key): bool => array_key_exists($key, $_POST)));
-                $fields = $this->fields($posted) + $fields;
-                if (in_array('research', $posted, true)) {
-                    // Giữ nguyên câu chữ để hiển thị lại; 'research' (nhãn) vẫn được lưu như cũ cho thuật toán gợi ý.
-                    $fields['research_text'] = $this->value('research', 1000);
-                }
-                if ($role === 'student' && array_key_exists('known', $_POST)) {
-                    // "Kỹ năng/công nghệ đã biết" là một danh sách; tách theo danh mục đề tài để thuật toán đọc như trước:
-                    // mục là công nghệ của đề tài → technology; còn lại (kể cả mục tự nhập) → skills. Không tự suy ra từ lĩnh vực.
-                    $known = ProjectMatchingService::labels($this->value('known', 1000));
+                $pdo = Database::getConnection();
+                $pdo->beginTransaction();
+                try {
+                    // Khóa đợt trước, đọc lại tư cách SV/đề tài/chỉ tiêu trong cùng giao dịch với lần lưu.
+                    if ($period) $service->rows('SELECT id FROM internship_periods WHERE id=? FOR UPDATE', [$period]);
                     $s = $period ? $service->snapshot($period) : [];
-                    $techKeys = [];
-                    foreach (($s ? ProjectMatchingService::inputs($s)['topics'] : []) as $topic) {
-                        foreach ($topic['metadata']['technology'] ?? [] as $label) {
-                            $techKeys[ProjectMatchingService::labelKey($label)] = true;
-                        }
+                    $input = $s ? ProjectMatchingService::inputs($s) : [];
+                    // Chỉ ghi các mục có trên biểu mẫu; mục không gửi (ví dụ Từ khóa cũ) được giữ nguyên để tương thích dữ liệu.
+                    $old = $service->rows('SELECT fields FROM project_profiles WHERE user_id=? AND kind=? FOR UPDATE', [$actor, $role])[0]['fields'] ?? '{}';
+                    $fields = (array)(json_decode($old, true) ?: []);
+                    $posted = array_values(array_filter(['fields','skills','technology','keywords','research'],
+                        static fn(string $key): bool => array_key_exists($key, $_POST)));
+                    $fields = $this->fields($posted) + $fields;
+                    if (in_array('research', $posted, true)) {
+                        // Giữ nguyên câu chữ để hiển thị lại; 'research' (nhãn) vẫn được lưu như cũ cho thuật toán gợi ý.
+                        $fields['research_text'] = $this->value('research', 1000);
                     }
-                    $fields['technology'] = array_values(array_filter($known, static fn(string $l): bool => isset($techKeys[ProjectMatchingService::labelKey($l)])));
-                    $fields['skills'] = array_values(array_filter($known, static fn(string $l): bool => !isset($techKeys[ProjectMatchingService::labelKey($l)])));
+                    if ($role === 'student' && array_key_exists('known', $_POST)) {
+                        // "Kỹ năng/công nghệ đã biết" là một danh sách; tách theo danh mục đề tài để thuật toán đọc như trước:
+                        // mục là công nghệ của đề tài → technology; còn lại (kể cả mục tự nhập) → skills. Không tự suy ra từ lĩnh vực.
+                        $known = ProjectMatchingService::labels($this->value('known', 1000));
+                        $techKeys = [];
+                        foreach (($s ? ProjectMatchingService::inputs($s)['topics'] : []) as $topic) {
+                            foreach ($topic['metadata']['technology'] ?? [] as $label) {
+                                $techKeys[ProjectMatchingService::labelKey($label)] = true;
+                            }
+                        }
+                        $fields['technology'] = array_values(array_filter($known, static fn(string $l): bool => isset($techKeys[ProjectMatchingService::labelKey($l)])));
+                        $fields['skills'] = array_values(array_filter($known, static fn(string $l): bool => !isset($techKeys[ProjectMatchingService::labelKey($l)])));
+                    }
+                    if ($role === 'student' && array_key_exists('preferred_lecturer', $_POST)) {
+                        $preferred = $this->integer('preferred_lecturer', 0);
+                        $reason = $period ? ProjectMatchingService::registrationBlockReason($s, $input, $actor) : 'Bạn chưa tham gia đợt đồ án nào để lựa chọn giảng viên theo đợt.';
+                        if ($reason !== null) throw new InvalidArgumentException($reason);
+                        $lecturers = ProjectMatchingService::preferredLecturers($s);
+                        if ($preferred && !isset($lecturers[$preferred])) {
+                            throw new InvalidArgumentException('Giảng viên mong muốn hướng dẫn không hợp lệ: cần tài khoản hoạt động, đề tài đã duyệt và chỉ tiêu hướng dẫn trong đúng đợt.');
+                        }
+                        $byPeriod = is_array($fields['preferred_lecturers_by_period'] ?? null) ? $fields['preferred_lecturers_by_period'] : [];
+                        $byPeriod[(string)$period] = $preferred;
+                        $fields['preferred_lecturers_by_period'] = $byPeriod;
+                    }
+                    $service->write('INSERT INTO project_profiles (user_id,kind,fields) VALUES (?,?,?)
+                        ON DUPLICATE KEY UPDATE fields=VALUES(fields)', [$actor, $role, $this->json($fields)]);
+                    $pdo->commit();
+                } finally {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
                 }
-                $preferred = $role === 'student' ? $this->integer('preferred_lecturer', 0) : 0;
-                if ($preferred && !$service->rows("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
-                    JOIN roles r ON r.id=ur.role_id WHERE u.id=? AND u.status=1 AND r.name='lecturer'", [$preferred])) {
-                    throw new InvalidArgumentException('Giảng viên mong muốn không hợp lệ.');
-                }
-                $fields['preferred_lecturer'] = $preferred;
-                $service->write('INSERT INTO project_profiles (user_id,kind,fields) VALUES (?,?,?)
-                    ON DUPLICATE KEY UPDATE fields=VALUES(fields)', [$actor, $role, $this->json($fields)]);
             } elseif ($role === 'department_head' && $action === 'preview') {
                 $release = ($_POST['release_manual'] ?? '') === '1';
                 if ($release && ($_POST['confirm_release'] ?? '') !== '1') {
@@ -250,10 +286,8 @@ final class ProjectMatchingController extends Controller
 
     private function saveChoices(ProjectMatchingService $service, array $s, array $input, int $actor, int $period): void
     {
-        if (!in_array($actor, $input['eligible'], true) || isset($input['protected'][$actor])
-            || !TopicWish::isPeriodOpenForRegistration($period)) {
-            throw new InvalidArgumentException('Bạn chưa đủ điều kiện đăng ký hoặc đợt không còn mở đăng ký.');
-        }
+        $reason = ProjectMatchingService::registrationBlockReason($s, $input, $actor);
+        if ($reason !== null) throw new InvalidArgumentException($reason);
         $wishes = $topics = [];
         for ($i = 1; $i <= 3; $i++) {
             $id = $this->integer('wish_' . $i, 0);

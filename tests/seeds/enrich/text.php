@@ -14,6 +14,25 @@ function topicSubject(string $name): string
     return lowerFirst($name);
 }
 
+/** Công nghệ bám theo lĩnh vực và công cụ được nêu rõ trong tên; không gán độc lập với chủ đề. */
+function topicTechnologies(array $domain, string $name, array $preferred = []): array
+{
+    $tech = array_values(array_unique(array_intersect($preferred, $domain['tech'])));
+    if (!$tech) $tech = array_slice($domain['tech'], 0, 2);
+    $rules = [
+        '/vpn|mạng riêng ảo/iu' => ['wireguard', 'pfsense'],
+        '/không dây|wi-fi|ipv6/iu' => ['cisco packet tracer', 'linux'],
+        '/Cypress/iu' => ['cypress', 'selenium'],
+        '/Min-Cost Max-Flow/iu' => ['c++', 'networkx'],
+        '/RFID/iu' => ['esp32', 'mqtt'],
+    ];
+    if (($domain['label'] ?? '') === 'kiểm thử phần mềm') $rules['/API/iu'] = ['postman', 'jmeter'];
+    foreach ($rules as $pattern => $values) {
+        if (preg_match($pattern, $name) && !array_diff($values, $domain['tech'])) $tech = $values;
+    }
+    return $tech;
+}
+
 const PHASES = [
     [
         'Làm quen với môi trường làm việc và nhận nhiệm vụ liên quan đến {S}; cài đặt công cụ {T} và đọc tài liệu hiện có.',

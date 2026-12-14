@@ -343,7 +343,7 @@ if ($legacyDb === '') {
     $legacyAdmin->exec("USE `$legacyDb`");
     $legacyAdmin->exec('SET FOREIGN_KEY_CHECKS = 0');
     $skip = ['internship_positions', 'position_placements', 'rubrics', 'rubric_criteria', 'rubric_evaluations', 'rubric_evaluation_scores'];
-    foreach (explode(";\n", file_get_contents(dirname(__DIR__) . '/database/01_schema.sql')) as $statement) {
+    foreach (preg_split('/;\r?\n/', file_get_contents(dirname(__DIR__) . '/database/01_schema.sql')) as $statement) {
         if (!preg_match('/^\s*CREATE TABLE IF NOT EXISTS `([a-z_]+)`/m', $statement, $mt) || in_array($mt[1], $skip, true)) {
             continue;
         }

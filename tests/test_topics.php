@@ -121,8 +121,9 @@ try {
         'code'        => 'TEST-PERIOD-TOPIC',
         'name'        => 'Đợt kiểm thử đề tài',
         'type'        => InternshipPeriod::TYPE_INTERNSHIP,
-        'start_date'  => '2026-11-01',
-        'end_date'    => '2026-11-30',
+        // Bài này kiểm tra tạo/sửa đề tài đang mở; không dùng ngày cố định đã hết hạn.
+        'start_date'  => date('Y-m-d', strtotime('-1 day')),
+        'end_date'    => date('Y-m-d', strtotime('+30 days')),
         'status'      => InternshipPeriod::STATUS_ACTIVE,
         'description' => 'Mô tả đợt test',
     ]);
@@ -131,8 +132,8 @@ try {
         'code'        => 'TEST-PERIOD-GRAD',
         'name'        => 'Đợt kiểm thử đồ án tốt nghiệp',
         'type'        => InternshipPeriod::TYPE_GRADUATION_PROJECT,
-        'start_date'  => '2026-11-01',
-        'end_date'    => '2026-11-30',
+        'start_date'  => date('Y-m-d', strtotime('-1 day')),
+        'end_date'    => date('Y-m-d', strtotime('+30 days')),
         'status'      => InternshipPeriod::STATUS_ACTIVE,
         'description' => 'Mô tả đợt test đồ án',
     ]);

@@ -12,3 +12,5 @@ Hệ thống tài liệu kỹ thuật chuẩn mực của dự án được tổ
 | 5 | **USER_GUIDE.md** | Cẩm nang hướng dẫn thao tác chi tiết từng bước cho Quản trị viên, Trưởng bộ môn, Giảng viên, Sinh viên, Đại diện doanh nghiệp. | [Xem tài liệu](USER_GUIDE.md) |
 | 6 | **INSTALLATION_GUIDE.md**| Hướng dẫn cài đặt và triển khai hệ thống trên máy mới hoặc môi trường máy chủ XAMPP từ đầu. | [Xem tài liệu](INSTALLATION_GUIDE.md) |
 | 7 | **TEST_CASES.md** | Danh mục đặc tả ca kiểm thử toàn hệ thống và hướng dẫn chạy các bộ kiểm thử tự động qua PHP CLI. | [Xem tài liệu](TEST_CASES.md) |
+
+Báo cáo nghiệm thu 14/12/2026: [Đăng ký nguyện vọng, gợi ý và chất lượng dữ liệu](REGISTRATION_DATA_REVIEW.md).

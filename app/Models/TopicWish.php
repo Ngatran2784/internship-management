@@ -184,13 +184,18 @@ class TopicWish
      */
     public static function isPeriodRowOpen(?array $period): bool
     {
-        if ($period === null || ($period['status'] ?? null) !== InternshipPeriod::STATUS_ACTIVE) {
-            return false;
-        }
+        return self::registrationTimeReason($period) === null;
+    }
 
+    public static function registrationTimeReason(?array $period): ?string
+    {
+        if ($period === null) return 'Đợt thực tập/đồ án không tồn tại.';
+        if (($period['status'] ?? '') === InternshipPeriod::STATUS_CLOSED) return 'Đợt đã kết thúc.';
+        if (($period['status'] ?? '') !== InternshipPeriod::STATUS_ACTIVE) return 'Đợt chưa mở đăng ký nguyện vọng.';
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
-
-        return $today >= $period['start_date'] && $today <= $period['end_date'];
+        if ($today < $period['start_date']) return 'Đợt chưa mở đăng ký nguyện vọng.';
+        if ($today > $period['end_date']) return 'Đã hết thời gian đăng ký nguyện vọng.';
+        return null;
     }
 
     /**
@@ -325,14 +330,8 @@ class TopicWish
             throw new InvalidArgumentException('Đợt thực tập/đồ án không tồn tại.');
         }
 
-        if ($period['status'] !== InternshipPeriod::STATUS_ACTIVE) {
-            throw new InvalidArgumentException('Đợt này hiện không mở tiếp nhận đăng ký.');
-        }
-
-        $today = (new DateTimeImmutable('today'))->format('Y-m-d');
-        if ($today < $period['start_date'] || $today > $period['end_date']) {
-            throw new InvalidArgumentException('Thời hạn đăng ký nguyện vọng cho đợt này đã kết thúc hoặc chưa bắt đầu.');
-        }
+        $timeReason = self::registrationTimeReason($period);
+        if ($timeReason !== null) throw new InvalidArgumentException($timeReason);
 
         // 2. Kiểm tra trùng lặp đề tài và thứ tự ưu tiên trong input
         $seenTopics = [];

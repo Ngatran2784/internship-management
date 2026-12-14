@@ -36,6 +36,7 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
         <div class="row g-2 align-items-end">
             <label class="col-md-5 form-label">Đợt đồ án
                 <select class="form-select" name="period_id">
+                    <?php if (!$period): ?><option value="0" selected>Chọn đợt để xem danh mục</option><?php endif ?>
                     <?php foreach ($periods as $item): ?>
                         <option value="<?= (int)$item['id'] ?>" <?= (int)$item['id'] === $period ? 'selected' : '' ?>><?= $escape($item['name']) ?></option>
                     <?php endforeach ?>
@@ -56,7 +57,7 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
     </form>
 
     <?php if (in_array($role, ['student','lecturer'], true)):
-        $suggest = $suggestions ?? ['fields' => [], 'known' => [], 'technology' => []];
+        $suggest = ($suggestions ?? []) + ['fields' => [], 'known' => [], 'technology' => []];
         $list = static function (string $id, array $items) use ($escape): void {
             echo '<datalist id="' . $escape($id) . '">';
             foreach ($items as $item) { echo '<option value="' . $escape($item) . '">'; }
@@ -66,8 +67,6 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
         $researchText = (string)($profile['research_text'] ?? implode(', ', (array)($profile['research'] ?? [])));
         $profileEmpty = !array_filter(array_map(static fn($k) => $profile[$k] ?? [], ['fields','skills','technology','research']));
         $isStudent = $role === 'student';
-        // Giảng viên mong muốn: ưu tiên giảng viên đang hướng dẫn đề tài đã duyệt trong đợt; giữ lựa chọn cũ nếu vẫn đang hoạt động.
-        $periodLecturers = array_fill_keys(array_map(static fn($t) => (int)$t['supervisor_id'], $topics), true);
     ?>
     <details class="card mb-3" id="profile-card" <?= $profileEmpty || $error ? 'open' : '' ?>>
         <summary class="card-header"><span><strong class="d-block"><?= $isStudent ? 'Sở thích và kỹ năng' : 'Hồ sơ chuyên môn' ?></strong>
@@ -84,19 +83,29 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
                     <small class="ui-field-hint">Chỉ cần liệt kê, không phải tự đánh giá mức độ. Chưa biết công nghệ nào vẫn đăng ký đề tài được.</small></div>
                 <div><label class="form-label" for="pf-research">Điều em muốn tìm hiểu thêm <span class="text-secondary fw-normal">(không bắt buộc)</span></label>
                     <textarea class="form-control" id="pf-research" name="research" maxlength="300" rows="2" placeholder="Ví dụ: muốn tìm hiểu về xử lý ảnh, ứng dụng di động"><?= $escape($researchText) ?></textarea></div>
-                <div><label class="form-label" for="pf-lecturer">Giảng viên mong muốn <span class="text-secondary fw-normal">(không bắt buộc)</span></label>
-                    <select class="form-select" id="pf-lecturer" name="preferred_lecturer" data-searchable-select>
+                <div><label class="form-label" for="pf-lecturer">Giảng viên mong muốn hướng dẫn <span class="text-secondary fw-normal">(không bắt buộc)</span></label>
+                    <select class="form-select" id="pf-lecturer" name="preferred_lecturer" data-searchable-select <?= empty($canEditPreferred) ? 'disabled' : '' ?>>
                         <option value="0">Chưa chọn</option>
-                        <?php foreach ([true, false] as $inPeriod):
-                            $group = array_filter($users['lecturer'], static fn($l, $id) => isset($periodLecturers[$id]) === $inPeriod, ARRAY_FILTER_USE_BOTH);
-                            if (!$group) continue; ?>
-                            <optgroup label="<?= $inPeriod ? 'Có đề tài trong đợt này' : 'Giảng viên khác' ?>">
-                            <?php foreach ($group as $id => $lecturer): ?>
-                                <option value="<?= (int)$id ?>" <?= (int)($profile['preferred_lecturer'] ?? 0) === (int)$id ? 'selected' : '' ?>><?= $escape($lecturer['full_name']) ?></option>
-                            <?php endforeach ?></optgroup>
+                        <?php foreach ($preferredLecturers ?? [] as $id => $lecturer): ?>
+                            <option value="<?= (int)$id ?>" <?= (int)($preferredState['selected'] ?? 0) === (int)$id ? 'selected' : '' ?>><?= $escape($lecturer['full_name']) ?></option>
                         <?php endforeach ?>
                     </select>
-                    <small class="ui-field-hint">Đây là mong muốn của em, không phải cam kết phân công.</small></div>
+                    <small class="ui-field-hint">Bạn có thể lựa chọn giảng viên mong muốn trong số các giảng viên có đề tài hợp lệ thuộc đợt hiện tại. Thông tin này được sử dụng để hỗ trợ gợi ý đề tài và ưu tiên phân công, không đảm bảo kết quả phân công cuối cùng.</small>
+                    <small class="ui-field-hint">Trong phân công đồ án, mong muốn chỉ cộng điểm phù hợp để ưu tiên phương án dự phòng; không thay thế thứ tự NV1–NV3 hoặc chỉ tiêu hướng dẫn. Lựa chọn được lưu riêng cho từng đợt.</small>
+                    <?php if (!$period): ?>
+                        <div class="text-secondary small mt-1">Bạn chưa tham gia đợt đồ án nào. Chưa thể lựa chọn giảng viên theo đợt.</div>
+                    <?php elseif (empty($preferredLecturers)): ?>
+                        <div class="text-secondary small mt-1">Hiện chưa có giảng viên có đề tài đủ điều kiện trong đợt này.</div>
+                    <?php endif ?>
+                    <?php if ($period && empty($canEditPreferred)): ?>
+                        <div class="text-secondary small mt-1">Chỉ cập nhật lựa chọn khi bạn đủ điều kiện đăng ký, đợt còn mở đăng ký và phân công chưa được bảo vệ.</div>
+                    <?php endif ?>
+                    <?php if (!empty($preferredState['invalid'])): ?>
+                        <div class="alert alert-warning mt-2 mb-0">Lựa chọn đã lưu không còn hợp lệ trong đợt này và không được dùng để gợi ý hoặc ưu tiên phân công. Dữ liệu cũ vẫn được giữ. <?= !empty($canEditPreferred) ? 'Vui lòng cập nhật lựa chọn.' : 'Kết quả phân công đã công bố không thay đổi.' ?></div>
+                    <?php elseif ($period && !empty($preferredState['legacy'])): ?>
+                        <small class="ui-field-hint">Đang tham khảo sở thích chung đã lưu trước đây, sau khi kiểm tra hợp lệ trong đợt này. Khi lưu, lựa chọn mới chỉ áp dụng cho đợt đang xem; sở thích chung cũ được giữ nguyên.</small>
+                    <?php endif ?>
+                </div>
             <?php else: ?>
                 <?php $list('sg-fields', $suggest['fields']); $list('sg-tech', $suggest['technology']); ?>
                 <div><label class="form-label" for="pf-fields">Lĩnh vực chuyên môn</label>
@@ -166,13 +175,14 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
             $catalog[$id] = $topic + compact('score','why','missing');
         }
         uasort($catalog, static fn(array $a,array $b): int => [$b['score'],$a['code']] <=> [$a['score'],$b['code']]);
-        $canSave = in_array($actor, $input['eligible'], true) && !isset($input['protected'][$actor]) && TopicWish::isPeriodOpenForRegistration($period);
+        $registrationReason = ProjectMatchingService::registrationBlockReason($s, $input, $actor);
+        $canSave = $registrationReason === null;
         ?>
         <?php
         $visible = array_filter($catalog, static fn($t) =>
             ($subjectKey === '' || array_filter($t['metadata']['fields'] ?? [], static fn($f) => str_contains(ProjectMatchingService::labelKey($f), $subjectKey)))
             && (!$supervisorFilter || (int)$t['supervisor_id'] === $supervisorFilter));
-        $hasProfile = (bool)array_filter(array_map(static fn($k) => $profile[$k] ?? [], ['fields','skills','technology','research']));
+        $hasProfile = (bool)array_filter(array_map(static fn($k) => $profile[$k] ?? [], ['fields','skills','technology','keywords','research','preferred_lecturer']));
         ?>
         <section class="card mb-3" id="catalog-region" data-nav-region aria-labelledby="catalog-title">
             <div class="card-header"><div><h2 class="card-title" id="catalog-title">Danh mục đề tài và gợi ý</h2>
@@ -191,6 +201,8 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
             </form>
             <div data-nav-content>
             <?php if ($supervisorInvalid): ?><div class="alert alert-warning mx-3">Giảng viên đã chọn không có đề tài trong đợt này nên bộ lọc giảng viên được bỏ qua.</div><?php endif ?>
+            <p class="text-secondary small mx-3">Tỷ lệ là điểm khớp nhãn trong hồ sơ, không phải xác suất được phân công. Lĩnh vực 30%, kỹ năng 25%, công nghệ 20%, từ khóa/nghiên cứu 15%, chuyên môn giảng viên 5%, giảng viên mong muốn 5%.</p>
+            <?php if ($registrationReason !== null): ?><div class="alert alert-info mx-3"><?= $escape($registrationReason) ?></div><?php endif ?>
             <?php if (!$hasProfile): ?>
                 <div class="alert alert-info mx-3"><i class="ti ti-info-circle me-1" aria-hidden="true"></i>Em chưa khai báo sở thích và kỹ năng nên danh mục đang hiển thị theo mã đề tài. Bổ sung ở mục “Sở thích và kỹ năng” để nhận gợi ý; không bắt buộc để đăng ký.</div>
             <?php elseif (!array_filter(array_column($catalog, 'score'))): ?>
@@ -204,12 +216,14 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
                         <?php if ($topic['metadata']['skills'] ?? []): ?><span class="ui-table-subtitle"><?= $escape(implode(', ', $topic['metadata']['skills'])) ?></span><?php endif ?>
                         <?php if ($topic['missing']): ?><small class="d-block text-warning-emphasis mt-1"><i class="ti ti-alert-triangle me-1" aria-hidden="true"></i>Yêu cầu: <?= $escape(implode(', ', $topic['missing'])) ?> — chưa có trong hồ sơ của em</small><?php endif ?>
                     </td>
-                    <td><?php if ($topic['score'] > 0): ?><span class="ui-badge ui-tone-green"><?= (int)$topic['score'] ?>% phù hợp</span>
+                    <td><?php if ($hasProfile): ?><span class="ui-badge ui-tone-green"><?= (int)$topic['score'] ?>% phù hợp</span>
                         <?php foreach (array_slice($topic['why'], 0, 2) as $why): ?><small class="d-block mt-1 text-secondary"><?= $escape($reasonText($why)) ?></small><?php endforeach ?>
                         <?php else: ?><span class="text-secondary">—</span><?php endif ?></td>
                     <td class="text-end"><?= max(0, min($input['topicRemaining'][$id], $input['remaining'][(int)$topic['supervisor_id']] ?? 0)) ?></td>
                     <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="<?= $escape($baseUrl) ?>/topics/detail?id=<?= $id ?>">Chi tiết</a>
-                    <?php if ($canSave): ?><button class="btn btn-sm btn-outline-primary" type="button" data-pick-topic="<?= $id ?>">Chọn nguyện vọng</button><?php endif ?></td></tr>
+                    <?php if ($canSave): $registeredPriority = array_search((int)$id, $priorities, true); ?>
+                        <button class="btn btn-sm btn-outline-primary" type="button" data-pick-topic="<?= $id ?>" <?= $registeredPriority === false && count($priorities) >= 3 ? 'disabled title="Bạn đã đạt số lượng nguyện vọng tối đa."' : '' ?>><?= $registeredPriority !== false ? 'Đã đăng ký · NV' . (int)$registeredPriority : 'Thêm nguyện vọng' ?></button>
+                    <?php endif ?></td></tr>
                 <?php endforeach ?>
                 <?php if (!$visible): ?><tr><td colspan="5" class="ui-empty-state"><i class="ti ti-search-off" aria-hidden="true"></i><?= $catalog ? 'Không có đề tài phù hợp bộ lọc. Thử bỏ bớt điều kiện lọc.' : 'Đợt này chưa có đề tài đồ án được duyệt.' ?></td></tr><?php endif ?>
                 </tbody></table>
@@ -242,6 +256,20 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
         <script>
         const projectForm = document.getElementById('project-choices');
         const projectWishes = [...projectForm.querySelectorAll('[data-project-wish]')];
+        const refreshWishButtons = () => {
+            const chosen = projectWishes.map(select => select.value);
+            const count = chosen.filter(id => id !== '0').length;
+            document.querySelectorAll('[data-pick-topic]').forEach(button => {
+                const priority = chosen.indexOf(button.dataset.pickTopic);
+                const label = priority >= 0 ? `Đã đăng ký · NV${priority + 1}` : 'Thêm nguyện vọng';
+                if (button.textContent !== label) button.textContent = label;
+                button.disabled = priority < 0 && count >= 3;
+                button.title = button.disabled ? 'Bạn đã đạt số lượng nguyện vọng tối đa.' : '';
+            });
+        };
+        projectForm.addEventListener('wish-order:changed', refreshWishButtons);
+        new MutationObserver(refreshWishButtons).observe(document.getElementById('catalog-region'), {childList: true, subtree: true});
+        refreshWishButtons();
         // Ủy quyền sự kiện: danh mục có thể được tải lại tại chỗ khi lọc.
         document.addEventListener('click', (event) => {
             const button = event.target.closest('[data-pick-topic]');
@@ -263,7 +291,7 @@ $userOptions = static function (string $kind, array $ids) use ($name, $escape): 
             }
         });
         </script>
-        <?php else: ?><div class="alert alert-info">Cần có tên trong danh sách đủ điều kiện và đợt phải còn mở để sửa nguyện vọng.</div><?php endif ?>
+        <?php else: ?><div class="alert alert-info"><?= $escape($registrationReason) ?></div><?php endif ?>
         <a class="btn btn-outline-primary mt-3" href="<?= $escape($baseUrl) ?>/assignments/my-result?period_id=<?= $period ?>">Xem kết quả đã công bố</a>
     <?php elseif ($role === 'lecturer'): ?>
         <?php // Trưởng bộ môn và Quản trị viên được chuyển sang trang gộp /assignments (xem ProjectMatchingController::index). ?>

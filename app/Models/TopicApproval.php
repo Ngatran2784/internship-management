@@ -282,5 +282,6 @@ class TopicApproval
         if (($topic['period_status'] ?? null) === InternshipPeriod::STATUS_CLOSED) {
             throw new InvalidArgumentException('Đợt của đề tài đã kết thúc, không thể thực hiện thao tác này.');
         }
+        Topic::assertProposalPeriodOpen((int)$topic['period_id']);
     }
 }

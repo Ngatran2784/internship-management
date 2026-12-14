@@ -28,6 +28,9 @@ $isReviewer     = !empty($isReviewer);
             <i class="ti ti-arrow-left me-1"></i>Danh sách đề tài
         </a>
         <div class="d-flex flex-wrap gap-2">
+            <?php if (!empty($registration) && $registration['reason'] === null): ?>
+                <a class="btn btn-primary" href="<?= $escape($baseUrl . $registration['href']) ?>"><?= $escape($registration['label']) ?></a>
+            <?php endif; ?>
             <?php if ($canEdit): ?>
                 <a class="btn btn-outline-primary" href="<?= $escape($baseUrl) ?>/topics/edit?id=<?= (int)$topic['id'] ?>">
                     <i class="ti ti-edit me-1"></i>Chỉnh sửa
@@ -72,6 +75,11 @@ $isReviewer     = !empty($isReviewer);
         </div>
     </div>
 
+    <?php if (!empty($registration) && $registration['reason'] !== null): ?>
+        <div class="alert alert-info"><?= $escape($registration['reason']) ?></div>
+    <?php elseif (!empty($registration['limit'])): ?>
+        <div class="alert alert-info">Bạn đã đạt số lượng nguyện vọng tối đa. Bạn vẫn có thể sắp xếp hoặc bỏ nguyện vọng trong biểu mẫu hiện có.</div>
+    <?php endif; ?>
     <!-- Khối thông báo lý do từ chối trực tiếp khi đề tài có trạng thái Từ chối -->
     <?php if ($topic['status'] === 'rejected'): ?>
         <div class="alert alert-danger mb-3 border-danger shadow-sm" role="alert">

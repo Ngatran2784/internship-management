@@ -1,5 +1,6 @@
 <?php
-require_once __DIR__ . '/../config/database.php';
+// Dùng autoloader của ứng dụng để bộ đếm báo cáo trên sidebar được thực thi thật.
+require_once __DIR__ . '/../public/index.php';
 
 function renderSidebarForRoles(array $roles, string $requestUri, string $activePage = '') {
     $_SESSION['roles'] = $roles;

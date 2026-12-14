@@ -367,12 +367,14 @@ class Topic
             $errors['period_id'] = 'Vui lòng chọn đợt thực tập / đồ án liên kết hợp lệ.';
         } else {
             $pdo = Database::getConnection();
-            $periodStmt = $pdo->prepare('SELECT id, status, type FROM `internship_periods` WHERE id = :pid LIMIT 1');
+            $periodStmt = $pdo->prepare('SELECT id, status, type, end_date FROM `internship_periods` WHERE id = :pid LIMIT 1');
             $periodStmt->execute(['pid' => $periodId]);
             $period = $periodStmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$period) {
                 $errors['period_id'] = 'Đợt thực tập / đồ án được chọn không tồn tại trong hệ thống.';
+            } elseif (!$isUpdate && ($period['status'] === InternshipPeriod::STATUS_CLOSED || $period['end_date'] < date('Y-m-d'))) {
+                $errors['period_id'] = 'Đợt đã kết thúc thời gian đề xuất đề tài, không thể đề xuất mới.';
             } elseif (!empty($type) && in_array($type, self::ALLOWED_TYPES, true)) {
                 if (!empty($period['type']) && $period['type'] !== $type) {
                     $periodTypeLabel = self::TYPE_LABELS[$period['type']] ?? $period['type'];
@@ -558,6 +560,15 @@ class Topic
                 . ' nhưng nằm trong đợt ' . (self::TYPE_LABELS[$periodType] ?? $periodType)
                 . '. Hãy sửa đề tài cho đúng loại đợt trước khi tiếp tục.'
             );
+        }
+    }
+
+    /** Chưa có cửa sổ đề xuất riêng: cho chuẩn bị trước ngày bắt đầu, chặn sau ngày kết thúc/đóng đợt. */
+    public static function assertProposalPeriodOpen(int $periodId): void
+    {
+        $period = InternshipPeriod::findById($periodId);
+        if (!$period || $period['status'] === InternshipPeriod::STATUS_CLOSED || $period['end_date'] < date('Y-m-d')) {
+            throw new InvalidArgumentException('Đợt đã kết thúc thời gian đề xuất và xét duyệt đề tài.');
         }
     }
 

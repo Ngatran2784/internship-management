@@ -206,9 +206,11 @@ $TOP = [];        // key => list of topic arrays
 $allTopics = [];
 function nextSubject(string $dk): string
 {
-    global $subjectQueue, $domKeys;
+    global $subjectQueue, $B;
     if (empty($subjectQueue[$dk])) {
-        foreach ($domKeys as $o) { if (!empty($subjectQueue[$o])) { $dk = $o; break; } }
+        // Không mượn tên ở lĩnh vực khác nhưng giữ metadata/GV của lĩnh vực cũ.
+        // Một chủ đề có thể được triển khai ở các đợt khác nhau; mã đề tài vẫn riêng theo đợt.
+        $subjectQueue[$dk] = $B['subjects'][$dk];
     }
     return array_shift($subjectQueue[$dk]);
 }
@@ -231,10 +233,11 @@ function makeTopic(array $o): array
     $n = count($TOP[$o['key']] ?? []) + 1;
     $t1 = $dom['tech'][mt_rand(0, count($dom['tech']) - 1)];
     $t2 = $dom['tech'][mt_rand(0, count($dom['tech']) - 1)];
+    $technology = topicTechnologies($dom, $name, [$t1, $t2]);
     $arts = $dom['artifacts'];
     shuffle($arts);
     $where = isset($o['ent']) ? ' Đề tài thực hiện tại ' . $o['ent']['name'] . ', sinh viên làm việc cùng kỹ sư hướng dẫn của công ty theo kế hoạch tuần.' : '';
-    $desc = 'Đề tài tập trung vào ' . $S . '. Sinh viên khảo sát yêu cầu, thiết kế và cài đặt giải pháp bằng ' . $t1 . ' và ' . $t2
+    $desc = 'Đề tài tập trung vào ' . $S . '. Sinh viên khảo sát yêu cầu, thiết kế và cài đặt giải pháp bằng ' . implode(' và ', $technology)
         . ', sau đó kiểm tra và đánh giá kết quả. Sản phẩm gồm: ' . $arts[0] . '; ' . $arts[1] . '; ' . $arts[2] . ', kèm tài liệu kỹ thuật.' . $where;
     $createdOff = $o['created'];
     $tid = ins('topics', ['code' => $per['code'] . '-' . sprintf('%02d', $n), 'name' => $name, 'description' => $desc,
@@ -243,12 +246,12 @@ function makeTopic(array $o): array
     $req = [];
     if ($grad && chance(40)) { $req[] = $dom['skills'][mt_rand(0, count($dom['skills']) - 1)]; }
     $kw = array_values(array_slice(array_filter(preg_split('/\s+/u', $S), fn($w) => mb_strlen($w) >= 4), 0, 4));
-    $fields = ['fields' => [$dom['label']], 'keywords' => $kw, 'technology' => array_values(array_unique([$t1, $t2])),
+    $fields = ['fields' => [$dom['label']], 'keywords' => $kw, 'technology' => $technology,
         'skills' => array_slice($dom['skills'], 0, 2), 'requirements' => $req, 'difficulty' => [pick(['cơ bản', 'trung bình', 'trung bình', 'nâng cao'])]];
     if ($o['supervisor'] !== null) {
         ins('project_topic_details', ['topic_id' => $tid, 'supervisor_id' => $o['supervisor'], 'fields' => json_encode($fields, JSON_UNESCAPED_UNICODE)]);
     }
-    $row = ['id' => $tid, 'key' => $o['key'], 'dom' => $o['dom'], 'name' => $name, 'status' => $o['status'], 'max' => $o['max'], 'proposer' => $o['proposer'],
+    $row = ['id' => $tid, 'key' => $o['key'], 'dom' => $o['dom'], 'technology' => $technology, 'name' => $name, 'status' => $o['status'], 'max' => $o['max'], 'proposer' => $o['proposer'],
         'supervisor' => $o['supervisor'], 'ent' => $o['ent'] ?? null, 'created' => $createdOff, 'req' => $req, 'code' => $per['code'] . '-' . sprintf('%02d', $n)];
     $TOP[$o['key']][] = $row;
     $allTopics[$tid] = $row;
@@ -700,6 +703,7 @@ foreach (['T1', 'D1', 'T2', 'T3', 'D2', 'D3', 'D4'] as $key) {
         $st = $students[$sid];
         $topic = $allTopics[(int)$a['topic_id']];
         $dm = $DOM[$topic['dom']];
+        $dm['tech'] = $topic['technology'];
         $prof = profileFor($key, $sid);
         $lead = (int)$a['lecturer_id'];
         $mentor = $topic['ent'] ? (int)$a['proposer_id'] : null;
