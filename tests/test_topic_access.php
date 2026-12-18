@@ -38,7 +38,7 @@ $approvedClosed = ['status' => Topic::STATUS_APPROVED, 'proposer_id' => 8, 'peri
 assertTopicAccess('Admin xem được đề tài nháp của người khác', Topic::canView($draft, 9, ['admin']));
 assertTopicAccess('Trưởng bộ môn xem được đề tài đã duyệt', Topic::canView($approved, 9, ['department_head']));
 assertTopicAccess('Giảng viên xem được đề tài đã duyệt', Topic::canView($approved, 9, ['lecturer']));
-assertTopicAccess('Đại diện doanh nghiệp xem đề tài của mình', Topic::canView($approved, 8, ['enterprise']));
+assertTopicAccess('Đại diện doanh nghiệp không còn xem/quản lý đề tài (kể cả đề tài cũ do mình đề xuất)', !Topic::canView($approved, 8, ['enterprise']) && !Topic::canEdit($approved, 8, ['enterprise']));
 assertTopicAccess('Người đề xuất xem được bản nháp của mình', Topic::canView($draft, 7, ['lecturer']));
 assertTopicAccess('Giảng viên không xem được bản nháp của người khác', !Topic::canView($draft, 9, ['lecturer']));
 assertTopicAccess('Sinh viên xem được đề tài đã duyệt thuộc đợt đang mở', Topic::canView($approved, 9, ['student']));

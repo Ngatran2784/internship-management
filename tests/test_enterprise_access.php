@@ -117,7 +117,7 @@ try {
 
     $proposedAssignment = $insert("INSERT INTO topic_assignments (period_id, student_id, topic_id, lecturer_id, assignment_method, status, assigned_by)
         VALUES (?, ?, ?, ?, 'manual', 'published', ?)", [$period, $account('sv3', 'student'), $proposed, $lecturer, $admin]);
-    $expect(EnterpriseAccess::canAccessAssignment($proposer, $proposedAssignment), 'giữ quyền theo đề tài do doanh nghiệp đề xuất');
+    $expect(!EnterpriseAccess::canAccessAssignment($proposer, $proposedAssignment), 'đề tài do doanh nghiệp từng đề xuất không còn cấp quyền (chỉ theo vị trí–tiếp nhận)');
     $expect(!EnterpriseAccess::canAccessAssignment($rep, $proposedAssignment), 'đại diện không xem đề tài đề xuất của tài khoản khác');
 } finally {
     // Xóa đúng dữ liệu do bộ kiểm thử tạo (mã $key), theo thứ tự khóa ngoại.

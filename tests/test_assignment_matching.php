@@ -315,6 +315,14 @@ try {
     );
 
     // 6.3. assignManual: phân công thủ công
+    // Quy tắc nghiệp vụ mới: phân công thủ công chỉ dành cho sinh viên trong danh sách chính thức của đợt (đã qua xét điều kiện),
+    // không còn đường thêm thủ công bỏ qua xét điều kiện. Sinh viên thử chưa có hồ sơ học vụ nên Trưởng bộ môn xác nhận
+    // ngoại lệ có lý do (đúng luồng nghiệp vụ). Kỳ vọng của bài kiểm thử giữ nguyên.
+    // Tài khoản thử phải mang vai trò sinh viên (dữ liệu thực tế luôn có) để được xét danh sách của đợt.
+    $pdo->exec("INSERT IGNORE INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u JOIN roles r ON r.name = 'student' WHERE u.id IN (" . implode(',', array_map('intval', $studentIds)) . ")");
+    foreach ($studentIds as $rosterStudent) {
+        \App\Models\PeriodEligibility::confirmException($testPeriodId, (int)$rosterStudent, 'Dữ liệu kiểm thử: ngoại lệ trước khi phân công thủ công', $lecturer1Id);
+    }
     // Trước tiên thử gán vào đề tài đã đầy (Topic 3 hiện có 2/2 SV) -> Phải từ chối vì hết chỉ tiêu
     $rejectedFullTopic = false;
     try {

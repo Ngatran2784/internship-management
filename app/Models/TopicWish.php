@@ -195,6 +195,11 @@ class TopicWish
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
         if ($today < $period['start_date']) return 'Đợt chưa mở đăng ký nguyện vọng.';
         if ($today > $period['end_date']) return 'Đã hết thời gian đăng ký nguyện vọng.';
+        // Mốc đăng ký riêng của đợt (nếu Quản trị viên đã đặt) thu hẹp thời gian đăng ký.
+        $schedule = json_decode((string)($period['schedule'] ?? ''), true) ?: [];
+        $now = (new DateTimeImmutable('now'))->format('Y-m-d\TH:i');
+        if (!empty($schedule['registration_start']) && $now < $schedule['registration_start']) return 'Chưa đến thời gian đăng ký nguyện vọng (từ ' . str_replace('T', ' ', $schedule['registration_start']) . ').';
+        if (!empty($schedule['registration_end']) && $now > $schedule['registration_end']) return 'Đã hết thời gian đăng ký nguyện vọng (đến ' . str_replace('T', ' ', $schedule['registration_end']) . ').';
         return null;
     }
 
@@ -401,6 +406,10 @@ class TopicWish
             $lockedPeriod->execute([':id' => $periodId]);
             if (!self::isPeriodRowOpen($lockedPeriod->fetch(PDO::FETCH_ASSOC) ?: null)) {
                 throw new InvalidArgumentException('Đợt này vừa đóng hoặc đã hết hạn đăng ký nguyện vọng.');
+            }
+            $blocked = PeriodEligibility::blockedReason($periodId, $studentId);
+            if ($blocked !== null) {
+                throw new InvalidArgumentException($blocked);
             }
             $lock = self::lockReason($studentId, $periodId);
             if ($lock !== null) {

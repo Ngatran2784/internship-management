@@ -249,7 +249,58 @@ class InternshipPeriod
             }
         }
 
+        // 6. Điều kiện tham gia và mốc thời gian (chỉ kiểm tra khi được gửi lên)
+        foreach (['eligibility_rules', 'schedule'] as $key) {
+            if (isset($data[$key]) && is_array($data[$key])) {
+                try {
+                    $key === 'schedule' ? self::normalizeSchedule($data[$key]) : \App\Services\EligibilityEvaluator::normalizeRules($data[$key]);
+                } catch (InvalidArgumentException $e) {
+                    $errors[] = $e->getMessage();
+                }
+            }
+        }
+
         return $errors;
+    }
+
+    /** Mốc thời gian của đợt (datetime-local); thứ tự: mỗi cặp bắt đầu/kết thúc không đảo ngược. */
+    public const SCHEDULE_KEYS = ['registration_start', 'registration_end', 'assignment_start', 'assignment_end', 'report_due', 'evaluation_end', 'publish_date'];
+
+    /** @throws InvalidArgumentException */
+    public static function normalizeSchedule(array $input): array
+    {
+        $out = [];
+        foreach (self::SCHEDULE_KEYS as $key) {
+            $value = trim((string)($input[$key] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            $date = DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $value) ?: DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value) ?: DateTimeImmutable::createFromFormat('Y-m-d H:i', $value);
+            if (!$date) {
+                throw new InvalidArgumentException('Mốc thời gian "' . $key . '" không hợp lệ (định dạng YYYY-MM-DDTHH:MM).');
+            }
+            $out[$key] = $date->format('Y-m-d\TH:i');
+        }
+        foreach ([['registration_start', 'registration_end'], ['assignment_start', 'assignment_end'], ['evaluation_end', 'publish_date']] as [$from, $to]) {
+            if (isset($out[$from], $out[$to]) && $out[$to] < $out[$from]) {
+                throw new InvalidArgumentException('Mốc "' . $to . '" không được trước mốc "' . $from . '".');
+            }
+        }
+        return $out;
+    }
+
+    /** Cột JSON điều kiện/mốc thời gian để ghi CSDL; null nếu không gửi lên. */
+    private static function jsonColumns(array $data): array
+    {
+        $columns = [];
+        if (isset($data['eligibility_rules']) && is_array($data['eligibility_rules'])) {
+            $columns['eligibility_rules'] = json_encode(\App\Services\EligibilityEvaluator::normalizeRules($data['eligibility_rules']), JSON_UNESCAPED_UNICODE);
+        }
+        if (isset($data['schedule']) && is_array($data['schedule'])) {
+            $schedule = self::normalizeSchedule($data['schedule']);
+            $columns['schedule'] = $schedule === [] ? null : json_encode($schedule, JSON_UNESCAPED_UNICODE);
+        }
+        return $columns;
     }
 
     /**
@@ -267,11 +318,12 @@ class InternshipPeriod
         }
 
         $pdo = Database::getConnection();
+        $json = self::jsonColumns($data);
         $stmt = $pdo->prepare(
             'INSERT INTO `internship_periods`
-                (`code`, `name`, `type`, `start_date`, `end_date`, `status`, `description`)
+                (`code`, `name`, `type`, `start_date`, `end_date`, `status`, `description`, `eligibility_rules`, `schedule`)
              VALUES
-                (:code, :name, :type, :start_date, :end_date, :status, :description)'
+                (:code, :name, :type, :start_date, :end_date, :status, :description, :eligibility_rules, :schedule)'
         );
 
         $description = isset($data['description']) && trim((string)$data['description']) !== ''
@@ -290,6 +342,8 @@ class InternshipPeriod
             'end_date'    => trim((string)$data['end_date']),
             'status'      => $status,
             'description' => $description,
+            'eligibility_rules' => $json['eligibility_rules'] ?? null,
+            'schedule'    => $json['schedule'] ?? null,
         ]);
 
         return (int)$pdo->lastInsertId();
@@ -323,6 +377,11 @@ class InternshipPeriod
                 throw new InvalidArgumentException('Không thể đổi loại đợt vì đợt đang có đề tài thuộc loại khác. Hãy chuyển hoặc xóa các đề tài đó trước.');
             }
         }
+        $json = self::jsonColumns($data);
+        $jsonSet = '';
+        foreach (array_keys($json) as $column) {
+            $jsonSet .= ", `$column` = :$column";
+        }
         $stmt = $pdo->prepare(
             'UPDATE `internship_periods`
                 SET `code` = :code,
@@ -331,7 +390,7 @@ class InternshipPeriod
                     `start_date` = :start_date,
                     `end_date` = :end_date,
                     `status` = :status,
-                    `description` = :description
+                    `description` = :description' . $jsonSet . '
               WHERE `id` = :id'
         );
 
@@ -352,7 +411,7 @@ class InternshipPeriod
             'end_date'    => trim((string)$data['end_date']),
             'status'      => $status,
             'description' => $description,
-        ]);
+        ] + $json);
     }
 
     /**

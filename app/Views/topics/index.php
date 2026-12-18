@@ -1,16 +1,11 @@
 <?php
 $isMyTopics = (isset($_GET['proposer']) && $_GET['proposer'] === 'me');
 $userRoles = $_SESSION['roles'] ?? [];
-$isEnterpriseUser = in_array('enterprise', $userRoles, true) && !in_array('admin', $userRoles, true);
 
 if ($isMyTopics) {
-    $pageTitle = $isEnterpriseUser ? 'Đề tài đã đề xuất' : 'Đề tài của tôi';
-    $pageHeading = $isEnterpriseUser ? 'Đề tài đã đề xuất' : 'Đề tài của tôi';
+    $pageTitle = 'Đề tài của tôi';
+    $pageHeading = 'Đề tài của tôi';
     $pageDescription = 'Danh sách các đề tài do tài khoản của bạn đề xuất';
-} elseif ($isEnterpriseUser) {
-    $pageTitle = 'Tra cứu đề tài thực tập';
-    $pageHeading = 'Tra cứu đề tài thực tập';
-    $pageDescription = 'Tra cứu danh sách đề tài thực tập doanh nghiệp';
 } else {
     $pageTitle = 'Quản lý đề tài';
     $pageHeading = 'Danh sách đề tài thực tập & đồ án';
@@ -30,10 +25,10 @@ $statusBadges = $statusBadges ?? [];
 $typeBadges = $typeBadges ?? [];
 $currentUserRoles = $currentUserRoles ?? [];
 $currentUserId = (int)($currentUserId ?? 0);
-$canCreate = (bool)array_intersect(['lecturer', 'enterprise'], $currentUserRoles);
+$canCreate = (bool)array_intersect(['lecturer'], $currentUserRoles);
 $canSeeStatusFilter = in_array('admin', $currentUserRoles, true)
 
-    || (bool)array_intersect(['department_head', 'lecturer', 'enterprise'], $currentUserRoles);
+    || (bool)array_intersect(['department_head', 'lecturer'], $currentUserRoles);
 $queryFilters = array_filter([
     'period_id' => $filters['period_id'] ?? null,
     'status' => $filters['status'] ?? null,

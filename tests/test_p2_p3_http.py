@@ -69,8 +69,11 @@ enterprise = Account('dn001', PASSWORDS['enterprise'])
 
 
 def period(label, kind='internship', status='active', start=-2):
-    return int(sql(f"INSERT INTO internship_periods(code,name,type,start_date,end_date,status) "
+    pid = int(sql(f"INSERT INTO internship_periods(code,name,type,start_date,end_date,status) "
         f"VALUES('{tag}-{label}','{tag}-{label}','{kind}',CURDATE()+INTERVAL {start} DAY,CURDATE()+INTERVAL 30 DAY,'{status}'); SELECT LAST_INSERT_ID()"))
+    # Sinh viên kiểm thử nằm trong danh sách đủ điều kiện do Trưởng bộ môn xác nhận (điều kiện bắt buộc để đăng ký).
+    sql(f"INSERT INTO project_eligible_students(period_id,student_id,confirmed_by,confirmed_at) VALUES({pid},{ids['sv001']},{ids['tbm001']},NOW())")
+    return pid
 
 
 def topic(label, pid, kind='internship'):

@@ -6,8 +6,15 @@
  */
 declare(strict_types=1);
 
+// Nạp tự động các lớp còn lại mà mô hình phụ thuộc (ví dụ App\Services\EligibilityEvaluator dùng khi xét điều kiện).
+spl_autoload_register(static function (string $class): void {
+    $file = __DIR__ . '/../app/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+    if (str_starts_with($class, 'App\\') && is_file($file)) {
+        require_once $file;
+    }
+});
 require_once __DIR__ . '/../app/Core/Database.php';
-foreach (['Topic', 'InternshipPeriod', 'TopicApproval', 'TopicWish', 'TopicAssignment', 'TopicSupervisor'] as $m) {
+foreach (['Topic', 'InternshipPeriod', 'TopicApproval', 'TopicWish', 'TopicAssignment', 'TopicSupervisor', 'PeriodEligibility'] as $m) {
     if (is_file(__DIR__ . "/../app/Models/$m.php")) { require_once __DIR__ . "/../app/Models/$m.php"; }
 }
 
@@ -39,6 +46,7 @@ try {
         return (int)$pdo->lastInsertId();
     })();
     $pi = $mk('TPT-TT', 'internship');
+    $pdo->prepare('INSERT INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$pi,$student]);
     $pg = $mk('TPT-DA', 'graduation_project');
 
     $base = ['code' => 'TPT-01', 'name' => 'Hệ thống quản lý kho vật tư', 'description' => 'Mô tả đề tài', 'type' => 'internship', 'period_id' => $pi, 'proposer_id' => $lecturer, 'max_students' => 2];

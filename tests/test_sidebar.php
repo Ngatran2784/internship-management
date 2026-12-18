@@ -20,7 +20,7 @@ $routes = [
     'lecturer' => ['/topics/create', '/assignments/my-students', '/internship-reports'],
     'student' => ['/wishes', '/assignments/my-result', '/internship-reports'],
     // Doanh nghiệp: "Báo cáo cần nhận xét" nằm trong tab của mục Báo cáo (/internship-reports?tab=review).
-    'enterprise' => ['/topics/create', '/assignments/enterprise-students', '/internship-reports'],
+    'enterprise' => ['/positions', '/assignments/enterprise-students', '/internship-reports'],
 ];
 
 foreach ([...array_map(static fn(string $role): array => [$role], array_keys($routes)), ['department_head', 'lecturer']] as $roles) {

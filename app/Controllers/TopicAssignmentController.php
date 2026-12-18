@@ -11,6 +11,7 @@ use App\Models\Topic;
 use App\Models\TopicAssignment;
 use App\Models\TopicWish;
 use App\Models\User;
+use App\Services\ReviewerSuggestionService;
 use App\Services\TopicMatchingService;
 use InvalidArgumentException;
 use Throwable;
@@ -30,6 +31,18 @@ class TopicAssignmentController extends Controller
      */
     /** Các tab của trang gộp "Phân công đề tài". */
     public const HUB_TABS = ['overview', 'wishes', 'lecturers', 'results'];
+
+    /** Thông báo cho sinh viên và giảng viên hướng dẫn khi kết quả phân công của đợt được công bố (dùng chung cho thực tập và đồ án). */
+    public static function notifyPublished(int $periodId): void
+    {
+        $s = \App\Core\Database::getConnection()->prepare("SELECT student_id, lecturer_id FROM topic_assignments WHERE period_id = ? AND status = 'published'");
+        $s->execute([$periodId]);
+        $rows = $s->fetchAll(\PDO::FETCH_ASSOC);
+        \App\Models\Notification::send(array_column($rows, 'student_id'), 'assignment_published', 'Kết quả phân công đã được công bố',
+            'Xem đề tài và giảng viên hướng dẫn của bạn.', '/assignments/my-result');
+        \App\Models\Notification::send(array_column($rows, 'lecturer_id'), 'assignment_published', 'Danh sách sinh viên hướng dẫn đã được công bố',
+            null, '/assignments/my-students');
+    }
 
     private function redirectProject(int $period, string $tab = 'results'): bool
     {
@@ -487,6 +500,7 @@ class TopicAssignmentController extends Controller
         try {
             $count = TopicAssignment::publishPeriodAssignments((int)$periodId, $userId);
             \App\Models\AuditLog::event('publish', 'period', (int)$periodId, true, "Công bố phân công cho $count sinh viên.", 'department_head');
+            self::notifyPublished((int)$periodId);
             AuthController::setFlash('success', "Công bố kết quả phân công thành công cho {$count} sinh viên.");
             AuthController::go('/assignments?period_id=' . $periodId . '&tab=results');
         } catch (Throwable $e) {
@@ -602,68 +616,102 @@ class TopicAssignmentController extends Controller
             return;
         }
 
-        $assignment = filter_input(INPUT_POST, 'assignment_id', FILTER_VALIDATE_INT);
-        $lecturer = filter_input(INPUT_POST, 'reviewer_id', FILTER_VALIDATE_INT);
-        $periodId = filter_input(INPUT_POST, 'period_id', FILTER_VALIDATE_INT);
-        $pdo = Database::getConnection();
-        $pdo->beginTransaction();
-        $row = null;
+        $assignment = (int)(filter_input(INPUT_POST, 'assignment_id', FILTER_VALIDATE_INT) ?: 0);
+        $lecturer = (int)(filter_input(INPUT_POST, 'reviewer_id', FILTER_VALIDATE_INT) ?: 0);
+        $periodId = (int)(filter_input(INPUT_POST, 'period_id', FILTER_VALIDATE_INT) ?: 0);
+        $valid = false;
         try {
-            $stmt = $pdo->prepare("SELECT a.period_id, a.lecturer_id, a.status, ar.lecturer_id AS reviewer_id
-                FROM topic_assignments a LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
-                WHERE a.id = ? FOR UPDATE");
-            $stmt->execute([$assignment]);
-            $row = $stmt->fetch() ?: null;
-            if (!$row || !$periodId || (int)$row['period_id'] !== $periodId) {
-                $row = null;
-                throw new \InvalidArgumentException('Phân công không tồn tại hoặc không thuộc đợt đã chọn.');
-            }
-            // Điều kiện giao/đổi GVPB là "Công bố phân công đề tài" (khác với "Công bố điểm" sau khi đánh giá).
-            // Chỉ chặn thao tác mới; dữ liệu phản biện đã có không bị sửa hoặc xóa.
-            if ($row['status'] === 'draft') {
-                throw new \InvalidArgumentException('Công bố phân công đề tài trước khi giao phản biện.');
-            }
-            if ($row['status'] !== 'published') {
-                throw new \InvalidArgumentException('Phân công đề tài đã hủy nên không thể giao phản biện.');
-            }
-            if (!$lecturer || (int)$row['lecturer_id'] === $lecturer
-                || !in_array('lecturer', User::getRoles($lecturer), true)
-                || (int)(User::findById($lecturer)['status'] ?? 0) !== 1) {
-                throw new \InvalidArgumentException('Chọn giảng viên phản biện đang hoạt động, có vai trò giảng viên và khác người hướng dẫn.');
-            }
-            // Không tự nhận hồ sơ: Trưởng bộ môn kiêm giảng viên không được tự giao phản biện cho chính mình.
-            if ($lecturer === (int)AuthController::id()) {
-                throw new \InvalidArgumentException('Không thể tự phân công mình làm giảng viên phản biện. Hãy chọn giảng viên khác.');
-            }
-            $current = $row['reviewer_id'] === null ? null : (int)$row['reviewer_id'];
-            if ($current === $lecturer) {
-                throw new \InvalidArgumentException('Giảng viên này đã là phản biện của phân công.');
-            }
-            $formStatus = TopicAssignment::reviewerEvaluationStatus($pdo, (int)$assignment);
-            if ($current !== null && $formStatus !== null) {
-                throw new \InvalidArgumentException('Phiếu phản biện đã được lập nên không thể đổi giảng viên phản biện.');
-            }
-            $pdo->prepare('INSERT INTO assignment_reviewers VALUES (?, ?)
-                ON DUPLICATE KEY UPDATE lecturer_id = VALUES(lecturer_id)')->execute([$assignment, $lecturer]);
-            $pdo->commit();
-            \App\Models\AuditLog::event(
-                'assign_reviewer',
-                'assignment',
-                (int)$assignment,
-                true,
-                ($current === null ? 'Gán' : "Đổi từ #$current sang") . " giảng viên phản biện #$lecturer (phân công đã công bố).",
-                'department_head'
-            );
+            $current = (new ReviewerSuggestionService(Database::getConnection()))->assign($assignment, $lecturer, $periodId, (int)AuthController::id());
+            $valid = true;
+            \App\Models\Notification::send([$lecturer], 'reviewer_assigned', 'Bạn được phân công phản biện một hồ sơ',
+                'Hồ sơ đã có trong mục Hồ sơ phản biện.', '/rubrics/reviewer-dossier?assignment_id=' . $assignment);
+            \App\Models\AuditLog::event('assign_reviewer', 'assignment', $assignment, true,
+                ($current === null ? 'Gán' : "Đổi từ #$current sang") . " giảng viên phản biện #$lecturer (phân công đã công bố).", 'department_head');
             AuthController::setFlash('success', 'Đã phân công giảng viên phản biện. Hồ sơ đã có trong mục Phản biện của giảng viên.');
         } catch (\InvalidArgumentException $error) {
-            $pdo->rollBack();
+            $valid = !str_starts_with($error->getMessage(), 'Phân công không tồn tại');
             AuthController::setFlash('error', $error->getMessage());
-        } catch (\Throwable $error) {
-            $pdo->rollBack();
-            throw $error;
         }
         // Cả thực tập và đồ án đều quay lại tab "Kết quả phân công" của trang gộp.
-        $this->redirect('/assignments' . (empty($row) ? '' : '?period_id=' . (int)$row['period_id'] . '&tab=results'));
+        $this->redirect('/assignments' . ($valid && $periodId > 0 ? '?period_id=' . $periodId . '&tab=results' : ''));
+    }
+
+    /** GET /assignments/reviewer-suggestions?assignment_id= : danh sách giảng viên phản biện xếp theo mức phù hợp (JSON). */
+    public function reviewerSuggestions(): void
+    {
+        AuthController::requireRole('department_head');
+        $assignment = filter_input(INPUT_GET, 'assignment_id', FILTER_VALIDATE_INT) ?: 0;
+        $result = $assignment > 0
+            ? (new ReviewerSuggestionService(Database::getConnection()))->suggest($assignment, (int)AuthController::id())
+            : null;
+        if ($result === null) {
+            $this->sendJson(['ok' => false, 'error' => 'Phân công không tồn tại.'], 404);
+            return;
+        }
+        $this->sendJson(['ok' => true, 'weights' => ['fields' => ReviewerSuggestionService::WEIGHT_FIELDS,
+            'research' => ReviewerSuggestionService::WEIGHT_RESEARCH, 'technology' => ReviewerSuggestionService::WEIGHT_TECHNOLOGY,
+            'load' => ReviewerSuggestionService::WEIGHT_LOAD], 'candidates' => $result['candidates'], 'default_quota' => $result['default_quota']]);
+    }
+
+    /**
+     * POST /assignments/reviewer-quota : Trưởng bộ môn đặt chỉ tiêu phản biện trong đợt.
+     *  - scope=period: chỉ tiêu mặc định của đợt cho mọi giảng viên chưa đặt riêng (slots rỗng = dùng cấu hình hệ thống);
+     *  - còn lại: chỉ tiêu riêng của một giảng viên (reset=1 = bỏ chỉ tiêu riêng, quay về mặc định của đợt).
+     * Không giảm dưới số hồ sơ giảng viên đang phản biện (dữ liệu đã gán được giữ nguyên, chỉ chặn gán thêm).
+     */
+    public function saveReviewerQuota(): void
+    {
+        AuthController::requireRole('department_head');
+        if (!AuthController::verifyCsrf()) {
+            http_response_code(403);
+            return;
+        }
+        $periodId = filter_input(INPUT_POST, 'period_id', FILTER_VALIDATE_INT) ?: 0;
+        $lecturer = filter_input(INPUT_POST, 'lecturer_id', FILTER_VALIDATE_INT) ?: 0;
+        $slots = filter_input(INPUT_POST, 'slots', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 50]]);
+        $pdo = Database::getConnection();
+        if (($_POST['scope'] ?? '') === 'period') {
+            try {
+                $raw = trim((string)($_POST['slots'] ?? ''));
+                if (!InternshipPeriod::findById($periodId) || ($raw !== '' && ($slots === false || $slots === null))) {
+                    throw new \InvalidArgumentException('Chỉ tiêu mặc định phải là số từ 0 đến 50 (để trống = dùng cấu hình hệ thống).');
+                }
+                $value = $raw === '' ? null : $slots;
+                $pdo->prepare('UPDATE internship_periods SET reviewer_default_quota = ? WHERE id = ?')->execute([$value, $periodId]);
+                \App\Models\AuditLog::event('update_reviewer_quota', 'period', $periodId, true,
+                    'Chỉ tiêu phản biện mặc định của đợt: ' . ($value === null ? 'theo cấu hình hệ thống' : $value) . '.', 'department_head');
+                AuthController::setFlash('success', 'Đã cập nhật chỉ tiêu phản biện mặc định của đợt.');
+            } catch (\InvalidArgumentException $error) {
+                AuthController::setFlash('error', $error->getMessage());
+            }
+            $this->redirect('/assignments' . ($periodId > 0 ? '?period_id=' . $periodId . '&tab=results' : ''));
+            return;
+        }
+        try {
+            if (($_POST['reset'] ?? '') === '1' && $lecturer > 0 && InternshipPeriod::findById($periodId)) {
+                $pdo->prepare('DELETE FROM reviewer_quotas WHERE period_id = ? AND lecturer_id = ?')->execute([$periodId, $lecturer]);
+                \App\Models\AuditLog::event('update_reviewer_quota', 'period', $periodId, true,
+                    "Bỏ chỉ tiêu riêng của giảng viên #$lecturer, dùng mặc định của đợt.", 'department_head');
+                AuthController::setFlash('success', 'Đã đưa chỉ tiêu của giảng viên về mặc định của đợt.');
+                $this->redirect('/assignments?period_id=' . $periodId . '&tab=results');
+                return;
+            }
+            if ($slots === false || $slots === null || $lecturer <= 0 || !InternshipPeriod::findById($periodId)) {
+                throw new \InvalidArgumentException('Chỉ tiêu phản biện phải là số từ 0 đến 50 và đúng đợt, đúng giảng viên.');
+            }
+            if (!in_array('lecturer', User::getRoles($lecturer), true) || (int)(User::findById($lecturer)['status'] ?? 0) !== 1) {
+                throw new \InvalidArgumentException('Chỉ đặt chỉ tiêu cho giảng viên đang hoạt động.');
+            }
+            $pdo->prepare('INSERT INTO reviewer_quotas (period_id, lecturer_id, slots, updated_by) VALUES (?,?,?,?)
+                ON DUPLICATE KEY UPDATE slots = VALUES(slots), updated_by = VALUES(updated_by)')
+                ->execute([$periodId, $lecturer, $slots, (int)AuthController::id()]);
+            \App\Models\AuditLog::event('update_reviewer_quota', 'period', $periodId, true,
+                "Chỉ tiêu phản biện của giảng viên #$lecturer: $slots.", 'department_head');
+            AuthController::setFlash('success', 'Đã cập nhật chỉ tiêu phản biện.');
+        } catch (\InvalidArgumentException $error) {
+            AuthController::setFlash('error', $error->getMessage());
+        }
+        $this->redirect('/assignments' . ($periodId > 0 ? '?period_id=' . $periodId . '&tab=results' : ''));
     }
 
     /**

@@ -132,12 +132,4 @@ class ReportReview
             throw new RuntimeException('Lỗi hệ thống khi lưu nhận xét báo cáo: ' . $e->getMessage(), 0, $e);
         }
     }
-
-    /**
-     * Lấy danh sách nhận xét của một báo cáo
-     */
-    public static function getByReport(int $reportId): array
-    {
-        return InternshipReport::getReviews($reportId);
-    }
 }

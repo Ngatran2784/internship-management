@@ -98,6 +98,8 @@ def settings_payload(client, **overrides):
         "_csrf": client.csrf, "system_name": "HỆ THỐNG QUẢN LÝ THỰC TẬP VÀ ĐỒ ÁN", "site_name": "QUẢN LÝ THỰC TẬP & ĐỒ ÁN",
         "audit_page_size": "25", "session_timeout_minutes": "120", "login_max_attempts": "5",
         "login_lock_minutes": "15", "audit_business_events": "1",
+        # Cấu hình mới: chỉ tiêu phản biện mặc định (trước đây cố định 5 trong mã) nay là một trường của biểu mẫu.
+        "reviewer_default_quota": "5",
     }
     values.update(overrides)
     return values
@@ -170,6 +172,7 @@ for label, override in (
     ("số lần sai quá lớn", {"login_max_attempts": "11"}),
     ("thời gian khóa số thập phân", {"login_lock_minutes": "1.5"}),
     ("bật/tắt nhật ký sai giá trị", {"audit_business_events": "2"}),
+    ("chỉ tiêu phản biện vượt 50", {"reviewer_default_quota": "51"}),
     ("thiếu trường", {"login_lock_minutes": None}),
 ):
     payload = {k: v for k, v in settings_payload(admin, **override).items() if v is not None}
@@ -284,7 +287,7 @@ check("có hộp thoại xác nhận khôi phục", 'id="reset-confirm"' in admi
 # ---------------------------------------------------------------- Nhật ký nghiệp vụ bật lại: duyệt đề tài
 tbm = login("tbm001", "Tbm@12345")
 topic_id = sql(f"INSERT INTO topics (code,name,type,period_id,proposer_id,status) SELECT 'AUD-{KEY}','Đề tài kiểm tra nhật ký','internship',"
-               "(SELECT MIN(id) FROM internship_periods),(SELECT id FROM users WHERE username='gv001'),'pending'; SELECT LAST_INSERT_ID()")
+               "(SELECT MIN(id) FROM internship_periods WHERE status<>'closed' AND end_date>=CURDATE()),(SELECT id FROM users WHERE username='gv001'),'pending'; SELECT LAST_INSERT_ID()")
 status, _, _ = tbm.request("/topics/approve", {"_csrf": tbm.token("/topics/pending"), "id": topic_id})
 check("duyệt đề tài ghi nhật ký nghiệp vụ của Trưởng bộ môn",
       sql(f"SELECT CONCAT(actor_name,'|',actor_role,'|',action,'|',result) FROM audit_logs WHERE target_type='topic' AND target_id={topic_id} ORDER BY id DESC LIMIT 1")

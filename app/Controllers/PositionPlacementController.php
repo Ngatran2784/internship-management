@@ -100,7 +100,7 @@ final class PositionPlacementController extends Controller
         );
         if ($assignmentId <= 0 || $eligible === []) {
             AuthController::setFlash('error', $enterpriseTopicsOnly
-                ? 'Doanh nghiệp chỉ được tiếp nhận sinh viên đã được công bố phân công vào đề tài do doanh nghiệp đề xuất.'
+                ? 'Doanh nghiệp chỉ được tiếp nhận sinh viên đã được nhà trường công bố phân công trong đợt và chưa thuộc vị trí của doanh nghiệp khác.'
                 : 'Sinh viên không thuộc danh sách đã công bố đủ điều kiện tiếp nhận.');
             $this->redirect('/placements?position_id=' . $positionId);
         }

@@ -112,7 +112,7 @@ erDiagram
 | `description`| `TEXT` | `NULL` | Mục tiêu, yêu cầu công việc |
 | `type` | `ENUM` | `'internship', 'graduation_project'` | Loại đề tài |
 | `period_id` | `INT UNSIGNED` | `NOT NULL`, `FK -> internship_periods` | Đợt áp dụng |
-| `proposer_id`| `INT UNSIGNED` | `NOT NULL`, `FK -> users(id)` | Giảng viên hoặc Doanh nghiệp đề xuất |
+| `proposer_id`| `INT UNSIGNED` | `NOT NULL`, `FK -> users(id)` | Giảng viên đề xuất (bản ghi cũ do doanh nghiệp đề xuất được giữ làm lịch sử) |
 | `max_students`| `TINYINT UNSIGNED`| `NOT NULL`, `DEFAULT 1` | Chỉ tiêu tiếp nhận tối đa |
 | `status` | `ENUM` | `'draft', 'pending', 'approved', 'rejected'` | Trạng thái phê duyệt đề tài |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` | Thời điểm tạo |
@@ -261,3 +261,15 @@ erDiagram
 | assignment_reviewers | Giảng viên phản biện của từng phân công. |
 
 Migration chuẩn hóa giữ nguyên định danh tài khoản và cập nhật liên kết user_roles theo tệp ánh xạ đã xác nhận. Xem [quy trình nâng cấp](INSTALLATION_GUIDE.md).
+
+## Bổ sung sau rà soát nghiệp vụ (12/2026)
+
+| Bảng / cột | Dữ liệu | Ràng buộc chính |
+|---|---|---|
+| `reviewer_quotas` | Chỉ tiêu phản biện riêng của giảng viên trong đợt | PK `(period_id, lecturer_id)`; FK tới đợt và người dùng |
+| `internship_periods.reviewer_default_quota` | Chỉ tiêu phản biện mặc định của đợt (NULL = dùng cấu hình hệ thống `reviewer_default_quota`) | Thứ tự áp dụng: riêng giảng viên > mặc định đợt > cấu hình hệ thống |
+| `rubrics.form_type`, `rubric_evaluations.form_type` | Thêm giá trị `enterprise` (phiếu đánh giá của doanh nghiệp tiếp nhận) | Phiếu DN chỉ lập cho sinh viên có bản ghi tiếp nhận của doanh nghiệp; tổng trọng số tiêu chí = 100% |
+| `position_applications` | Đơn ứng tuyển của sinh viên vào vị trí thực tập: `pending → accepted / rejected / withdrawn` | UNIQUE `(position_id, assignment_id)`; chấp nhận tạo `position_placements` trong cùng giao dịch và lưu `placement_id`; từ chối bắt buộc lý do |
+| `notifications` | Thông báo theo sự kiện nghiệp vụ (duyệt đề tài, công bố phân công, giao phản biện, nhận xét nhật ký/báo cáo, công bố điểm, ứng tuyển/xét đơn, duyệt vị trí) | FK `user_id` (CASCADE); chỉ mục `(user_id, read_at, id)`; liên kết chỉ nội bộ |
+
+Nâng cấp CSDL đang chạy: `php database/migrations/upgrade_database.php --apply --confirm-main-db` (chỉ thêm bảng/cột và mở rộng ENUM, không xóa dữ liệu; chạy lại lần hai báo 0 thay đổi).

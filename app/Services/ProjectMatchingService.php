@@ -10,6 +10,9 @@ use Throwable;
 
 final class ProjectMatchingService
 {
+    /** Hạng của lựa chọn giảng viên chưa đánh giá/chưa xếp hạng: sau mọi lựa chọn được xếp hạng, trước lựa chọn ưu tiên thấp. */
+    public const NEUTRAL_RANK = 10001;
+
     public function __construct(private readonly PDO $pdo)
     {
     }
@@ -47,7 +50,7 @@ final class ProjectMatchingService
     public function snapshot(int $period): array
     {
         $tables = [
-            'period' => 'SELECT id,type,status,start_date,end_date FROM internship_periods WHERE id = ?',
+            'period' => 'SELECT id,type,status,start_date,end_date,schedule FROM internship_periods WHERE id = ?',
             'eligible' => 'SELECT student_id FROM project_eligible_students WHERE period_id = ? ORDER BY student_id',
             'quotas' => 'SELECT lecturer_id,slots FROM project_supervisor_quotas WHERE period_id = ? ORDER BY lecturer_id',
             'topics' => 'SELECT t.id,t.code,t.name,t.description,t.status,t.type,t.max_students,d.supervisor_id,d.fields
@@ -88,6 +91,9 @@ final class ProjectMatchingService
             usort($snapshot['users'], static fn(array $a, array $b): int => [(int)$a['id'], $a['role']] <=> [(int)$b['id'], $b['role']]);
             usort($snapshot['profiles'], static fn(array $a, array $b): int => [(int)$a['user_id'], $a['kind']] <=> [(int)$b['user_id'], $b['kind']]);
         }
+        // Sinh viên có tên trong danh sách nhưng nay không còn đủ điều kiện (chưa có ngoại lệ) hoặc bị khóa:
+        // không đăng ký và không được phân công mới; phân công/nguyện vọng đã có vẫn giữ nguyên.
+        $snapshot['blocked'] = array_map(static fn(int $id): array => ['student_id' => $id], \App\Models\PeriodEligibility::blockedIds($period));
         return $snapshot;
     }
 
@@ -127,6 +133,15 @@ final class ProjectMatchingService
         $ids = array_keys($ids);
         sort($ids);
         return $ids;
+    }
+
+    /**
+     * Tiêu chí phân xử đồng hạng: băm tất định (CRC32) của đợt, sinh viên, đề tài. Cùng dữ liệu luôn cho cùng kết quả,
+     * không thiên vị mã sinh viên thấp, người đăng ký sớm hay điểm cao; kiểm chứng lại được từ ba mã định danh.
+     */
+    public static function tieBreak(int $period, int $student, int $topic): int
+    {
+        return crc32($period . ':' . $student . ':' . $topic) % 1000;
     }
 
     /**
@@ -181,6 +196,25 @@ final class ProjectMatchingService
         return class_exists(\Normalizer::class) ? (\Normalizer::normalize($value, \Normalizer::FORM_C) ?: $value) : $value;
     }
 
+    /**
+     * Độ tương đồng Jaccard giữa hai nhóm nhãn (đã chuẩn hóa bằng labelKeys).
+     * Dùng chung cho gợi ý đề tài, gợi ý giảng viên hướng dẫn và gợi ý giảng viên phản biện.
+     * @return array{0:string[],1:int} [các nhãn chung, số phần tử của hợp]
+     */
+    public static function jaccardParts(array $left, array $right): array
+    {
+        $left = self::labelKeys($left);
+        $right = self::labelKeys($right);
+        return [array_values(array_intersect($left, $right)), count(array_unique(array_merge($left, $right)))];
+    }
+
+    /** Hệ số Jaccard trong [0,1]; 0 khi cả hai nhóm rỗng. */
+    public static function jaccard(array $left, array $right): float
+    {
+        [$common, $union] = self::jaccardParts($left, $right);
+        return $union === 0 ? 0.0 : count($common) / $union;
+    }
+
     public static function similarity(array $student, array $topic, array $lecturer, array $record): array
     {
         $matches = [];
@@ -194,13 +228,10 @@ final class ProjectMatchingService
             [5, 'chuyên môn giảng viên', $student['fields'] ?? [], $lecturer['fields'] ?? []],
         ];
         foreach ($components as [$weight, $label, $left, $right]) {
-            $left = self::labelKeys($left);
-            $right = self::labelKeys($right);
-            $common = array_intersect($left, $right);
-            $union = array_unique(array_merge($left, $right));
+            [$common, $unionSize] = self::jaccardParts($left, $right);
             if ($common) {
-                $score += intdiv($weight * count(array_unique($common)), count($union));
-                $matches[] = $label . ': ' . implode(', ', array_slice(array_unique($common), 0, 5));
+                $score += intdiv($weight * count($common), $unionSize);
+                $matches[] = $label . ': ' . implode(', ', array_slice($common, 0, 5));
             }
         }
         if (!empty($student['preferred_lecturer']) && (int)$student['preferred_lecturer'] === (int)($record['supervisor_id'] ?? 0)) {
@@ -262,6 +293,10 @@ final class ProjectMatchingService
     {
         $timeReason = \App\Models\TopicWish::registrationTimeReason($s['period'][0] ?? null);
         if ($timeReason !== null) return $timeReason;
+        if (isset($input['blocked'][$student])) {
+            return \App\Models\PeriodEligibility::blockedReason((int)($s['period'][0]['id'] ?? 0), $student)
+                ?? 'Bạn không còn đủ điều kiện để đăng ký mới trong đợt này.';
+        }
         if (!isset($input['users']['student'][$student]) || !in_array($student, $input['eligible'], true)) {
             return 'Bạn chưa có tên trong danh sách sinh viên đủ điều kiện tham gia đợt này.';
         }
@@ -287,7 +322,9 @@ final class ProjectMatchingService
             $profiles[$row['kind']][(int)$row['user_id']] = json_decode($row['fields'], true, 512, JSON_THROW_ON_ERROR);
         }
         $quota = array_map('intval', array_column($s['quotas'], 'slots', 'lecturer_id'));
-        $eligible = array_map('intval', array_column($s['eligible'], 'student_id'));
+        $blocked = array_fill_keys(array_map('intval', array_column($s['blocked'] ?? [], 'student_id')), true);
+        $eligible = array_values(array_filter(array_map('intval', array_column($s['eligible'], 'student_id')),
+            static fn(int $id): bool => !isset($blocked[$id])));
         $topics = [];
         foreach ($s['topics'] as $row) {
             $lecturer = (int)$row['supervisor_id'];
@@ -333,13 +370,6 @@ final class ProjectMatchingService
         }
         $profile = $profiles['student'] ?? [];
         $selection = $registered = [];
-        $timestamps = [];
-        foreach (array_merge($s['fallbacks'], $s['wishes']) as $row) {
-            $timestamps[$row['student_id']][$row['topic_id']] = $row['created_at'];
-        }
-        $timeOrder = array_values(array_unique(array_column(array_merge($s['fallbacks'], $s['wishes']), 'created_at')));
-        sort($timeOrder, SORT_STRING);
-        $timeRank = array_flip($timeOrder);
         $preferences = [];
         foreach ($s['preferences'] as $row) {
             $preferences[$row['student_id']][$row['topic_id']] = $row;
@@ -360,9 +390,7 @@ final class ProjectMatchingService
         $students = $eligible;
         usort($students, static fn(int $a, int $b): int =>
             [($users['student'][$a]['username'] ?? ''), $a] <=> [($users['student'][$b]['username'] ?? ''), $b]);
-        $topicOrder = array_keys($topics);
-        usort($topicOrder, static fn(int $a, int $b): int => [$topics[$a]['code'], $a] <=> [$topics[$b]['code'], $b]);
-        $topicRank = array_flip($topicOrder);
+        $periodId = (int)($s['period'][0]['id'] ?? 0);
         $options = $details = $reasons = [];
         $supervisors = [];
         foreach ($topics as $id => $topic) {
@@ -370,9 +398,11 @@ final class ProjectMatchingService
             if (isset($quota[$lecturer])) {
                 $supervisors[$lecturer]['capacity'] = max(0, $remaining[$lecturer]);
                 $supervisors[$lecturer]['topics'][] = $id;
+                // Cân bằng tải: giảng viên đã giữ (chỉ tiêu - còn lại) sinh viên; mỗi sinh viên thêm tốn chi phí lồi theo tỷ lệ chỉ tiêu.
+                $supervisors[$lecturer]['load'] = ['base' => max(0, $quota[$lecturer] - $remaining[$lecturer]), 'quota' => $quota[$lecturer]];
             }
         }
-        foreach ($students as $studentOrder => $student) {
+        foreach ($students as $student) {
             if (!isset($users['student'][$student]) || isset($cancelled[$student])) {
                 $reasons[$student] = 'Tài khoản không hoạt động hoặc phân công đã hủy có lịch sử cần giữ.';
                 $status[$student] = isset($users['student'][$student]) ? 'cancelled' : 'inactive';
@@ -386,16 +416,17 @@ final class ProjectMatchingService
                 }
                 $topic = $topics[$id];
                 $lecturer = (int)$topic['supervisor_id'];
+                // Chưa đánh giá (không có bản ghi, hoặc bản ghi của giảng viên cũ) ≠ từ chối chính thức:
+                // chưa đánh giá vẫn là cạnh hợp lệ với hạng trung lập; chỉ từ chối chính thức mới loại cạnh.
                 $review = $preferences[$student][$id] ?? [];
+                if ((int)($review['lecturer_id'] ?? 0) !== $lecturer) {
+                    $review = [];
+                }
                 $code = null;
                 if (!isset($quota[$lecturer])) {
                     $code = 'no_quota';
-                } elseif ((int)($review['lecturer_id'] ?? 0) !== $lecturer) {
-                    $code = 'pending';
                 } elseif (($review['decision'] ?? '') === 'rejected') {
                     $code = 'rejected';
-                } elseif (!in_array($review['decision'] ?? '', ['accepted','low','confirmed'], true)) {
-                    $code = 'pending';
                 } elseif (array_diff(self::labelKeys($topic['metadata']['requirements'] ?? []),
                     self::labelKeys(array_merge($profile[$student]['skills'] ?? [], $profile[$student]['technology'] ?? [])))) {
                     $code = 'requirement';
@@ -404,18 +435,20 @@ final class ProjectMatchingService
                     $codes[$student][(int)$id] = $code;
                     continue;
                 }
-                [$score] = self::similarity($profile[$student] ?? [], $topic['metadata'], $profiles['lecturer'][$lecturer] ?? [], $topic);
-                $rank = (int)$review['preference_rank'] ?: 10001;
-                if ($review['decision'] === 'low') {
-                    $rank += 10002;
+                [$score, $why] = self::similarity($profile[$student] ?? [], $topic['metadata'], $profiles['lecturer'][$lecturer] ?? [], $topic);
+                $rank = (int)($review['preference_rank'] ?? 0) ?: self::NEUTRAL_RANK;
+                if (($review['decision'] ?? '') === 'low') {
+                    $rank += self::NEUTRAL_RANK + 2;
                 }
-                $submittedAt = $timestamps[$student][$id] ?? null;
+                // Véc-tơ chi phí so sánh từ điển: dự phòng · NV1 · NV2 · NV3 · độ phù hợp (mọi lựa chọn) ·
+                // nguyện vọng của giảng viên · tải hướng dẫn (đặt ở cạnh giảng viên → đích) · đồng hạng.
+                // Đồng hạng dùng băm tất định theo (đợt, sinh viên, đề tài): không dựa vào thời điểm đăng ký, mã sinh viên hay điểm.
                 $options[$student][(int)$id] = [
                     (int)($priority === 0), (int)($priority !== 1), (int)($priority !== 2), (int)($priority !== 3),
-                    $priority === 0 ? 100 - $score : 0, $rank, $timeRank[$submittedAt ?? ''] ?? count($timeOrder),
-                    $studentOrder + $topicRank[$id],
+                    max(0, 100 - $score), $rank, 0, self::tieBreak($periodId, $student, (int)$id),
                 ];
-                $details[$student][(int)$id] = ['topic_id' => (int)$id, 'lecturer_id' => $lecturer, 'priority' => $priority];
+                $details[$student][(int)$id] = ['topic_id' => (int)$id, 'lecturer_id' => $lecturer, 'priority' => $priority,
+                    'score' => $score, 'why' => $why, 'reviewed' => $review !== [] && ($review['decision'] ?? '') !== 'pending'];
             }
             if (isset($fixed[$student])) {
                 unset($options[$student]);
@@ -425,7 +458,7 @@ final class ProjectMatchingService
                 (isset($codes[$student]) ? implode('; ', array_unique(array_map(static fn(string $c): string => AssignmentDiagnostics::LABELS[$c],
                     $codes[$student]))) . '.' : 'Chưa đăng ký nguyện vọng hoặc phương án dự phòng.');
         }
-        return compact('users','profiles','eligible','topics','quota','remaining','topicRemaining','registered','selection','codes','status',
+        return compact('users','profiles','eligible','blocked','topics','quota','remaining','topicRemaining','registered','selection','codes','status',
             'fixed','protected','manual','releaseManual','supervisors','options','details','reasons','preferences');
     }
 
@@ -651,6 +684,9 @@ final class ProjectMatchingService
         $reason = trim(preg_replace('/\s+/u', ' ', $reason) ?? '');
         if (mb_strlen($reason) < 10 || mb_strlen($reason) > 255) {
             throw new InvalidArgumentException('Lý do phân công ngoại lệ phải từ 10 đến 255 ký tự.');
+        }
+        if (isset($input['blocked'][$student])) {
+            throw new InvalidArgumentException('Sinh viên không còn đủ điều kiện theo dữ liệu học vụ hiện tại (hoặc tài khoản bị khóa); Trưởng bộ môn cần xác nhận ngoại lệ có lý do trước khi phân công.');
         }
         if (!in_array($student, $input['eligible'], true) || !isset($input['users']['student'][$student])) {
             throw new InvalidArgumentException('Sinh viên không thuộc danh sách đủ điều kiện hoặc không còn hoạt động.');

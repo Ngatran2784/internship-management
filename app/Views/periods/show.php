@@ -170,6 +170,7 @@ $currentTransitions = $statusTransitions[$status] ?? [];
                     <?php endif; ?>
                 </div>
             </div>
+            <?php require __DIR__ . '/eligible.php'; ?>
         </div>
 
         <!-- Cột phải: thao tác + metadata -->
@@ -193,7 +194,7 @@ $currentTransitions = $statusTransitions[$status] ?? [];
                                 <?php if ($status === 'draft'): ?>
                                     Chưa mở cho sinh viên tham gia
                                 <?php elseif ($status === 'active'): ?>
-                                    Đang mở — sinh viên có thể đăng ký
+                                    <?= $escape(\App\Models\TopicWish::registrationTimeReason($period) ?? 'Đang mở đăng ký cho sinh viên đủ điều kiện') ?>
                                 <?php else: ?>
                                     Đã đóng — không nhận thêm hồ sơ
                                 <?php endif; ?>

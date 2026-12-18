@@ -76,9 +76,10 @@ class Account:
         with response:
             return response.status, response.read().decode("utf-8", "replace"), response.headers
 
-    def expect(self, description, path, status=200, fields=None, text=None, **kwargs):
+    def expect(self, description, path, status=200, fields=None, text=None, forbidden_text=None, **kwargs):
         actual, body, _ = self.request(path, fields, **kwargs)
-        check(f"{description} HTTP {status} (actual {actual})", actual == status and (text is None or text in body))
+        check(f"{description} HTTP {status} (actual {actual})", actual == status and (text is None or text in body)
+              and (forbidden_text is None or forbidden_text not in body))
         return body
 
 
@@ -107,8 +108,16 @@ student.expect("student cannot manage positions", "/positions", 403)
 admin.expect("S7 student placements", "/placements")
 enterprise.expect("representative student placements", "/placements")
 student.expect("student cannot manage placements", "/placements", 403)
-admin.expect("result lock requires CSRF", "/rubrics/results/lock", 403, {"assignment_id": 1}, csrf=False)
-admin.expect("result publication requires CSRF", "/rubrics/results/publish", 403, {"assignment_id": 1}, csrf=False)
+head.expect("result lock requires CSRF", "/rubrics/results/lock", 403, {"assignment_id": 1}, csrf=False)
+head.expect("result publication requires CSRF", "/rubrics/results/publish", 403, {"assignment_id": 1}, csrf=False)
+# Nghiệp vụ mới: khóa/công bố điểm là việc của Trưởng bộ môn; Quản trị viên chỉ xem kết quả.
+admin.expect("admin cannot lock results", "/rubrics/results/lock", 403, {"assignment_id": 1})
+admin.expect("admin cannot publish results", "/rubrics/results/publish", 403, {"assignment_id": 1})
+admin.expect("admin views rubric sets read-only", "/rubrics", forbidden_text='value="activate"')
+admin.expect("admin cannot manage rubric sets", "/rubrics/manage", 403, {"action": "create", "period_id": 1})
+lecturer.expect("lecturer cannot open rubric manager", "/rubrics", 403)
+enterprise.expect("enterprise cannot grade supervisor form", "/rubrics/supervisor?assignment_id=1", 403)
+lecturer.expect("lecturer cannot open enterprise evaluation form", "/rubrics/enterprise?assignment_id=1", 403)
 admin.expect("enterprise updates require CSRF", "/enterprises/status", 403, {"id": 1, "status": "inactive"}, csrf=False)
 enterprise.expect("placement updates require CSRF", "/placements/end", 403,
                   {"placement_id": 1, "status": "withdrawn"}, csrf=False)
@@ -140,20 +149,35 @@ head.expect("scoped assignment list", f"/assignments?period_id={period_id}")
 dual.expect("dual-role scoped assignment list", f"/assignments?period_id={period_id}")
 
 kind = {"type": "internship", "period_id": period_id, "max_students": 2, "description": "Đề tài thực tập kiểm thử HTTP."}
-topic_id = json.loads(enterprise.expect("enterprise creates own proposal", "/topics/create", 201,
-                 {"code": f"HTTP-DN-{suffix}", "name": "Đề tài thực tập kiểm thử", **kind}, json_response=True))["id"]
-enterprise.expect("submit proposal", "/topics/submit", 200, {"id": topic_id}, json_response=True)
+# Doanh nghiệp không còn đề xuất/tạo/sửa/gửi duyệt đề tài: chặn cả GET (URL trực tiếp) và POST.
+enterprise.expect("enterprise topic list denied", "/topics", 403)
+enterprise.expect("enterprise create form denied", "/topics/create", 403)
+enterprise.expect("enterprise direct POST create denied", "/topics/create", 403,
+                  {"code": f"HTTP-DN-{suffix}", "name": "Đề tài doanh nghiệp bị chặn", **kind}, json_response=True)
+check("enterprise POST created no topic", sql(f"SELECT COUNT(*) FROM topics WHERE code='HTTP-DN-{suffix}'") == "0")
+topic_id = json.loads(lecturer.expect("lecturer creates internship proposal", "/topics/create", 201,
+                 {"code": f"HTTP-TT-{suffix}", "name": "Đề tài thực tập kiểm thử", **kind}, json_response=True))["id"]
+enterprise.expect("enterprise cannot submit a topic", "/topics/submit", 403, {"id": topic_id}, json_response=True)
+enterprise.expect("enterprise cannot edit a topic", f"/topics/edit?id={topic_id}", 403)
+enterprise.expect("enterprise cannot view topic detail", f"/topics/detail?id={topic_id}", 403)
+lecturer.expect("submit proposal", "/topics/submit", 200, {"id": topic_id}, json_response=True)
 head.expect("pending queue", f"/topics/pending?period_id={period_id}", text="Đề tài thực tập kiểm thử")
 head.expect("rejection without reason", "/topics/reject", 422, {"id": topic_id}, json_response=True)
 head.expect("reject with reason", "/topics/reject", 200, {"id": topic_id, "comments": "Bổ sung kế hoạch."}, json_response=True)
-enterprise.expect("proposer sees rejection", f"/topics/detail?id={topic_id}", text="Bổ sung kế hoạch.")
-enterprise.expect("resubmit", "/topics/submit", 200, {"id": topic_id}, json_response=True)
-# Đề tài doanh nghiệp: phải chỉ định GVHD là giảng viên khi duyệt; tài khoản DN không được làm GVHD.
-head.expect("approve enterprise proposal without supervisor denied", "/topics/approve", 422, {"id": topic_id}, json_response=True)
-head.expect("enterprise account cannot be supervisor", "/topics/approve", 422,
-            {"id": topic_id, "supervisor_id": sql("SELECT id FROM users WHERE username='dn001'")}, json_response=True)
-head.expect("approve", "/topics/approve", 200, {"id": topic_id, "supervisor_id": lecturer_id}, json_response=True)
+lecturer.expect("proposer sees rejection", f"/topics/detail?id={topic_id}", text="Bổ sung kế hoạch.")
+lecturer.expect("resubmit", "/topics/submit", 200, {"id": topic_id}, json_response=True)
+head.expect("approve", "/topics/approve", 200, {"id": topic_id}, json_response=True)
 student.expect("approved catalog", "/topics", text="Đề tài thực tập kiểm thử")
+# Danh sách đủ điều kiện do Trưởng bộ môn xác nhận (xét tự động hoặc ngoại lệ có lý do); Quản trị viên chỉ xem.
+admin.expect("admin views eligibility (read-only)", f"/periods/eligibility?period_id={period_id}")
+admin.expect("admin cannot confirm eligibility", "/periods/eligibility", 403,
+             {"period_id": period_id, "action": "confirm_all"})
+student.expect("student cannot confirm eligibility", "/periods/eligibility", 403,
+               {"period_id": period_id, "action": "exception", "student_id": student_id, "reason": "Tự thêm mình vào danh sách"})
+head.expect("head confirms exception with reason", "/periods/eligibility", 302,
+            {"period_id": period_id, "action": "exception", "student_id": student_id, "reason": "Kiểm thử HTTP: Bộ môn chấp thuận ngoại lệ."})
+check("exception enrolment stored with reason", sql(
+    f"SELECT exception_reason IS NOT NULL FROM project_eligible_students WHERE period_id={period_id} AND student_id={student_id}") == "1")
 student.expect("save wish", "/wishes/save", 302, {"period_id": period_id, "topic_id_1": topic_id}, json_response=True)
 check("wish persisted", sql(f"SELECT COUNT(*) FROM topic_wishes WHERE student_id={student_id} AND period_id={period_id}") == "1")
 head.expect("matching preview", f"/assignments/preview?period_id={period_id}", json_response=True)
@@ -227,7 +251,18 @@ check("self review leaves pending topic and no review history", sql(
     f"SELECT CONCAT(status, ':', (SELECT COUNT(*) FROM topic_approvals WHERE topic_id={own_topic})) FROM topics WHERE id={own_topic}") == "pending:0")
 student.expect("reviewer visible after publication", f"/assignments/my-result?period_id={period_id}", text="Giảng viên phản biện")
 dual.expect("reviewer sees assigned student", f"/assignments/my-students?period_id={period_id}", text="Phản biện")
-enterprise.expect("enterprise sees published assignment", f"/assignments/enterprise-students?period_id={period_id}", text="sv001")
+# Quyền doanh nghiệp đi theo vị trí thực tập – tiếp nhận sinh viên (không theo người đề xuất đề tài).
+enterprise_user = int(sql("SELECT id FROM users WHERE username='dn001'"))
+enterprise_id = sql(f"SELECT enterprise_id FROM enterprise_representatives WHERE user_id={enterprise_user} AND status='active' LIMIT 1")
+if not enterprise_id:
+    enterprise_id = sql(f"INSERT INTO enterprises(code,name) VALUES('HTTP-ENT-{suffix}','Doanh nghiệp kiểm thử HTTP'); SELECT LAST_INSERT_ID()")
+    sql(f"INSERT INTO enterprise_representatives(enterprise_id,user_id) VALUES({enterprise_id},{enterprise_user})")
+enterprise.expect("enterprise without placement does not see student", f"/assignments/enterprise-students?period_id={period_id}",
+                  forbidden_text="sv001")
+position = int(sql(f"INSERT INTO internship_positions(enterprise_id,period_id,topic_id,code,title,capacity,status) "
+                   f"VALUES({enterprise_id},{period_id},{topic_id},'HTTP-POS-{suffix}','Vị trí kiểm thử',2,'open'); SELECT LAST_INSERT_ID()"))
+sql(f"INSERT INTO position_placements(position_id,assignment_id,status,started_at,created_by) VALUES({position},{assignment_id},'active',NOW(),{enterprise_user})")
+enterprise.expect("enterprise sees placed student", f"/assignments/enterprise-students?period_id={period_id}", text="sv001")
 
 roles = dict(line.split("\t") for line in sql("SELECT name,id FROM roles").splitlines())
 name = f"http_{suffix}"

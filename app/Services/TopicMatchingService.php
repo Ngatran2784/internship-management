@@ -26,7 +26,8 @@ use Throwable;
  *   6. Giữ nguyên phân công thủ công, đã công bố, đã có lịch sử hoặc đã có người phản biện.
  *
  * Mục tiêu (theo thứ tự từ điển): tối đa số sinh viên được phân công; sau đó nhiều NV1, rồi NV2, NV3;
- * rồi điểm học tập (nếu được cung cấp), thời điểm nộp nguyện vọng, mã sinh viên.
+ * rồi cân bằng tải hướng dẫn (chi phí lồi theo chỉ tiêu), cuối cùng đồng hạng bằng băm tất định
+ * (không dùng thời điểm đăng ký, mã sinh viên hay điểm).
  * Kết quả tự động chỉ là bản dự thảo (draft).
  */
 class TopicMatchingService
@@ -47,7 +48,6 @@ class TopicMatchingService
      * @param array $options
      *   - 'max_per_lecturer' (int): giới hạn chung khi chưa có chỉ tiêu cấu hình (mặc định 5)
      *   - 'dry_run' (bool): chỉ mô phỏng, không ghi CSDL
-     *   - 'student_scores' (array): [student_id => float], điểm cao hơn được ưu tiên khi hòa
      *   - 'assigned_by' (int|null)
      * @throws InvalidArgumentException|RuntimeException
      */
@@ -55,7 +55,6 @@ class TopicMatchingService
     {
         $maxPerLecturer = isset($options['max_per_lecturer']) ? max(1, (int)$options['max_per_lecturer']) : self::DEFAULT_MAX_STUDENTS_PER_LECTURER;
         $dryRun = !empty($options['dry_run']);
-        $studentScores = $options['student_scores'] ?? [];
         $assignedBy = $options['assigned_by'] ?? null;
 
         $manageTransaction = !$dryRun && !$this->pdo->inTransaction();
@@ -77,7 +76,7 @@ class TopicMatchingService
                 throw new RuntimeException("Đợt này đã có kết quả phân công chính thức được công bố. Không thể chạy lại thuật toán tự động khi chưa rút lại công bố.", 409);
             }
 
-            $input = $this->buildInput($periodId, $maxPerLecturer, $studentScores, !$dryRun);
+            $input = $this->buildInput($periodId, $maxPerLecturer, !$dryRun);
             $match = (new MinCostMaxFlow())->solve($input['topicCapacity'], $input['supervisors'], $input['options']);
             $result = $this->describe($period, $input, $match, $dryRun, $maxPerLecturer);
 
@@ -120,7 +119,7 @@ class TopicMatchingService
     }
 
     /** Đọc dữ liệu đợt và dựng đầu vào cho bộ giải. */
-    private function buildInput(int $periodId, int $maxPerLecturer, array $studentScores, bool $lock): array
+    private function buildInput(int $periodId, int $maxPerLecturer, bool $lock): array
     {
         $forUpdate = $lock ? ' FOR UPDATE' : '';
         $rows = function (string $sql, array $params) use ($forUpdate): array {
@@ -253,29 +252,19 @@ class TopicMatchingService
             }
         }
 
-        // Thứ hạng tất định
+        // Sinh viên đăng ký nguyện vọng. Sinh viên trong danh sách nhưng nay không còn đủ điều kiện (chưa có ngoại lệ)
+        // không được phân công mới; nguyện vọng và phân công đã có của họ vẫn được giữ nguyên.
+        $blocked = array_fill_keys(\App\Models\PeriodEligibility::blockedIds($periodId), true);
         $students = [];
         foreach ($wishRows as $w) {
             $students[(int)$w['student_id']] = ['student_id' => (int)$w['student_id'], 'student_code' => $w['username'],
                 'student_name' => $w['full_name'], 'student_email' => $w['email'], 'active' => (int)$w['user_status'] === 1,
-                'score' => (float)($studentScores[(int)$w['student_id']] ?? 0.0), 'wishes' => []];
+                'eligible' => !isset($blocked[(int)$w['student_id']]), 'wishes' => []];
         }
         foreach ($wishRows as $w) {
             $students[(int)$w['student_id']]['wishes'][(int)$w['priority']] = ['wish_id' => (int)$w['wish_id'], 'topic_id' => (int)$w['topic_id'],
                 'priority' => (int)$w['priority'], 'status' => $w['status'], 'note' => $w['note'], 'created_at' => $w['created_at']];
         }
-        $order = array_keys($students);
-        usort($order, static fn(int $a, int $b): int => [$students[$a]['student_code'], $a] <=> [$students[$b]['student_code'], $b]);
-        $studentRank = array_flip($order);
-        $scores = array_values(array_unique(array_map(static fn(array $s): float => $s['score'], $students)));
-        rsort($scores);
-        $scoreRank = array_flip(array_map('strval', $scores));
-        $times = array_values(array_unique(array_column($wishRows, 'created_at')));
-        sort($times, SORT_STRING);
-        $timeRank = array_flip($times);
-        $topicOrder = array_keys($topics);
-        usort($topicOrder, static fn(int $a, int $b): int => [$topics[$a]['code'], $a] <=> [$topics[$b]['code'], $b]);
-        $topicRank = array_flip($topicOrder);
 
         $topicCapacity = [];
         foreach ($topics as $id => $t) {
@@ -286,6 +275,8 @@ class TopicMatchingService
             $l = $t['lecturer_id'];
             $supervisors[$l]['capacity'] = max(0, $lecturers[$l]['capacity'] - count($lecturers[$l]['assigned']));
             $supervisors[$l]['topics'][] = $id;
+            // Cân bằng tải hướng dẫn: chi phí lồi theo tỷ lệ chỉ tiêu (xem MinCostMaxFlow::solve).
+            $supervisors[$l]['load'] = ['base' => count($lecturers[$l]['assigned']), 'quota' => $lecturers[$l]['capacity']];
         }
 
         // Cạnh hợp lệ và lý do loại từng nguyện vọng
@@ -302,6 +293,8 @@ class TopicMatchingService
                     $wishIssue[$sid][$p] = 'Phân công trước đó đã bị hủy; cần trưởng bộ môn phân công thủ công';
                 } elseif (!$s['active']) {
                     $wishIssue[$sid][$p] = 'Tài khoản sinh viên không hoạt động';
+                } elseif (!$s['eligible']) {
+                    $wishIssue[$sid][$p] = 'Sinh viên không còn đủ điều kiện tham gia đợt theo dữ liệu học vụ hiện tại';
                 } elseif ($w['status'] === 'rejected') {
                     $wishIssue[$sid][$p] = 'Nguyện vọng đã bị từ chối';
                     $wishCode[$sid][$tid] = 'rejected';
@@ -316,8 +309,10 @@ class TopicMatchingService
                     $wishIssue[$sid][$p] = $topicIssue[$tid];
                     $wishCode[$sid][$tid] = $topicCode[$tid] ?? 'other';
                 } else {
-                    $options[$sid][$tid] = [0, (int)($p !== 1), (int)($p !== 2), (int)($p !== 3), 0,
-                        $scoreRank[(string)$s['score']], $timeRank[$w['created_at']], $studentRank[$sid] + $topicRank[$tid]];
+                    // Dự phòng · NV1 · NV2 · NV3 · (thực tập chưa có hồ sơ độ phù hợp) · (không có xếp hạng giảng viên) ·
+                    // tải hướng dẫn (cạnh giảng viên → đích) · đồng hạng tất định, không dựa vào thời điểm đăng ký hay điểm.
+                    $options[$sid][$tid] = [0, (int)($p !== 1), (int)($p !== 2), (int)($p !== 3), 0, 0, 0,
+                        ProjectMatchingService::tieBreak($periodId, $sid, $tid)];
                 }
             }
         }
@@ -358,7 +353,7 @@ class TopicMatchingService
             if (isset($assigned[$sid]) || isset($input['fixed'][$sid])) {
                 continue;
             }
-            $state = isset($input['cancelled'][$sid]) ? 'cancelled' : (!$s['active'] ? 'inactive' : null);
+            $state = isset($input['cancelled'][$sid]) ? 'cancelled' : (!$s['active'] ? 'inactive' : (!$s['eligible'] ? 'not_eligible' : null));
             $diag = AssignmentDiagnostics::classify($state, $s['wishes'] !== [], $input['wishCode'][$sid] ?? [],
                 array_keys($input['options'][$sid] ?? []), $analysis);
             $hints = [];
@@ -394,7 +389,7 @@ class TopicMatchingService
                 $text[] = "NV{$p}: {$why}";
             }
             $unassigned[] = ['student_id' => $sid, 'student_code' => $s['student_code'], 'student_name' => $s['student_name'],
-                'student_email' => $s['student_email'], 'score' => $s['score'], 'wishes_count' => count($s['wishes']),
+                'student_email' => $s['student_email'], 'wishes_count' => count($s['wishes']),
                 'reason' => $text ? implode('; ', $text) : 'Không có nguyện vọng hợp lệ', 'reasons' => $reasons,
                 'primary_reason' => $diag['primary'], 'related_reasons' => $diag['related'], 'suggestions' => array_slice($hints, 0, 3)];
         }

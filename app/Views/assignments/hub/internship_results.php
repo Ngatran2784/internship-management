@@ -158,7 +158,6 @@ $initialStatus = (string)($filters['status'] ?? '');
     <?php endif; ?>
 </section>
 <?php if ($canEdit):
-    $reviewerCandidates = array_column($lecturers ?? [], 'full_name', 'id');
     $reviewerCsrf = $csrfValue;
     require __DIR__ . '/_reviewer_modal.php';
 endif; ?>

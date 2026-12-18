@@ -16,13 +16,12 @@ final class AssignmentDiagnostics
     public const LABELS = [
         'inactive'        => 'Tài khoản không hoạt động',
         'cancelled'       => 'Phân công trước đó đã hủy, cần trưởng bộ môn xử lý',
-        'not_eligible'    => 'Chưa thuộc danh sách đủ điều kiện',
+        'not_eligible'    => 'Chưa thuộc danh sách hoặc không còn đủ điều kiện',
         'not_registered'  => 'Chưa đăng ký nguyện vọng',
         'all_rejected'    => 'Toàn bộ nguyện vọng bị từ chối',
         'rejected'        => 'Nguyện vọng bị từ chối',
         'requirement'     => 'Không đạt điều kiện bắt buộc của đề tài',
         'incomplete'      => 'Dữ liệu chưa đầy đủ',
-        'pending'         => 'Dữ liệu chưa đầy đủ: chờ giảng viên xác nhận nguyện vọng',
         'no_quota'        => 'Dữ liệu chưa đầy đủ: giảng viên chưa được cấp chỉ tiêu',
         'no_supervisor'   => 'Dữ liệu chưa đầy đủ: đề tài chưa có giảng viên hướng dẫn hợp lệ',
         'no_suitable'     => 'Không có đề tài hợp lệ trong lựa chọn',
@@ -35,7 +34,7 @@ final class AssignmentDiagnostics
     ];
 
     /** Thứ tự ưu tiên khi chọn nguyên nhân chính trong các lựa chọn bị loại trước khi giải. */
-    private const STATIC_ORDER = ['requirement', 'no_quota', 'no_supervisor', 'pending', 'incomplete', 'enterprise_full', 'no_suitable', 'rejected', 'other'];
+    private const STATIC_ORDER = ['requirement', 'no_quota', 'no_supervisor', 'incomplete', 'enterprise_full', 'no_suitable', 'rejected', 'other'];
 
     /**
      * Tính mức sử dụng, phần còn trống và lát cắt cực tiểu.

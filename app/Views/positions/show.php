@@ -24,7 +24,7 @@ $placementPath = isset($placementPath) && is_string($placementPath) && $placemen
 $transitionAction = isset($transitionAction) && is_string($transitionAction) && $transitionAction !== '' ? $transitionAction : null;
 $canManage = !empty($canManage);
 
-$statusLabels = ['draft' => 'Bản nháp', 'open' => 'Đang tiếp nhận', 'closed' => 'Đã đóng nhận', 'inactive' => 'Ngừng hoạt động'];
+$statusLabels = ['draft' => 'Chờ nhà trường duyệt', 'open' => 'Đang tiếp nhận', 'closed' => 'Đã đóng nhận', 'inactive' => 'Ngừng hoạt động'];
 $workModeLabels = ['onsite' => 'Trực tiếp (Onsite)', 'hybrid' => 'Kết hợp (Hybrid)', 'remote' => 'Từ xa (Remote)'];
 $transitions = ['draft' => ['open', 'inactive'], 'open' => ['closed', 'inactive'], 'closed' => ['open', 'inactive'], 'inactive' => []];
 ?>
@@ -128,7 +128,8 @@ $transitions = ['draft' => ['open', 'inactive'], 'open' => ['closed', 'inactive'
                         <?php endif; ?>
                         <?php if ($canManage && $transitionAction !== null): ?>
                             <?php foreach ($transitions[$status] ?? [] as $next): ?>
-                                <?php if ($next === 'open' && (($position['enterprise_status'] ?? 'active') !== 'active' || ($position['period_status'] ?? 'active') === 'closed')) continue; ?>
+                                <?php if ($next === 'open' && (($position['enterprise_status'] ?? 'active') !== 'active' || ($position['period_status'] ?? 'active') === 'closed'
+                                    || (empty($position['opened_at']) && !\App\Controllers\AuthController::hasRole('admin', 'department_head')))) continue; ?>
                                 <form method="post" action="<?= $escape($baseUrl . $transitionAction) ?>" class="m-0">
                                     <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
                                     <input type="hidden" name="id" value="<?= (int)$position['id'] ?>">

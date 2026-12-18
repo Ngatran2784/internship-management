@@ -193,6 +193,9 @@ try {
     $sv2Id = User::createWithRoles(['username' => "e2e_sv2_{$suffix}", 'email' => "sv2_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Trần Văn Sinh Viên 2'], [(int)$roleStudent['id']]);
     $sv3Id = User::createWithRoles(['username' => "e2e_sv3_{$suffix}", 'email' => "sv3_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Lê Hoàng Sinh Viên 3'], [(int)$roleStudent['id']]);
 
+    foreach ([$sv1Id,$sv2Id,$sv3Id] as $eligibleId) {
+        $pdo->prepare('INSERT INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$periodId,$eligibleId]);
+    }
     // 3.1. Danh sách đề tài mở cho sinh viên đăng ký trong đợt
     $openTopics = TopicWish::getApprovedTopicsForPeriod($periodId);
     t("Sinh viên chỉ thấy đúng các đề tài đã APPROVED trong đợt", count($openTopics) === 2);
@@ -284,6 +287,10 @@ try {
     // 4.4. Kiểm tra giới hạn chỉ tiêu (max_students = 1 của Đề tài 2)
     // Thử phân công thủ công thêm 1 sinh viên thứ 4 vào Đề tài 2 -> Phải bị từ chối
     $sv4Id = User::createWithRoles(['username' => "e2e_sv4_{$suffix}", 'email' => "sv4_{$suffix}@test.vn", 'password' => 'Pass@123', 'full_name' => 'Sinh Viên 4'], [(int)$roleStudent['id']]);
+    // Quy tắc nghiệp vụ mới: phân công thủ công chỉ dành cho sinh viên trong danh sách chính thức của đợt (đã qua xét điều kiện),
+    // không còn đường thêm thủ công bỏ qua xét điều kiện. Sinh viên thử chưa có hồ sơ học vụ nên Trưởng bộ môn xác nhận
+    // ngoại lệ có lý do (đúng luồng nghiệp vụ). Kỳ vọng của bài kiểm thử giữ nguyên.
+    \App\Models\PeriodEligibility::confirmException($periodId, $sv4Id, 'Dữ liệu kiểm thử: ngoại lệ trước khi phân công thủ công', $pdtId);
     $overCapacityBlocked = false;
     try {
         TopicAssignment::assignManual($periodId, $sv4Id, $topic2Id, $gvDnId, $pdtId);
@@ -322,7 +329,7 @@ try {
     $dnTopics = Topic::all(['proposer_id' => $dn1Id, 'period_id' => $periodId]);
     t("Doanh nghiệp DN1 chỉ thấy đề tài của chính mình", count($dnTopics) === 1 && (int)$dnTopics[0]['id'] === $topic2Id);
     $dnStudents = TopicAssignment::getByEnterprise($dn1Id, $periodId);
-    t("Doanh nghiệp DN1 chỉ thấy sinh viên (SV3) thực tập tại doanh nghiệp", count($dnStudents) === 1 && (int)$dnStudents[0]['student_id'] === $sv3Id);
+    t("Doanh nghiệp DN1 chưa tiếp nhận sinh viên nào vào vị trí thì không thấy sinh viên (quyền theo vị trí–tiếp nhận, không theo người đề xuất đề tài)", $dnStudents === []);
     t("Tài khoản doanh nghiệp không được ghi làm GVHD", TopicAssignment::getByLecturer($dn1Id, $periodId) === []);
 
     // 5.4. Trưởng bộ môn kiểm tra đề tài còn chỗ trong đợt

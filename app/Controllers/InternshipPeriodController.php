@@ -122,7 +122,7 @@ class InternshipPeriodController extends Controller
             'end_date'    => is_string($_POST['end_date'] ?? null) ? trim($_POST['end_date']) : '',
             'status'      => is_string($_POST['status'] ?? null) ? trim($_POST['status']) : InternshipPeriod::STATUS_DRAFT,
             'description' => is_string($_POST['description'] ?? null) ? trim($_POST['description']) : null,
-        ];
+        ] + $this->rulesInput();
 
         $errors = InternshipPeriod::validate($data);
 
@@ -241,7 +241,7 @@ class InternshipPeriodController extends Controller
             'end_date'    => is_string($_POST['end_date'] ?? null) ? trim($_POST['end_date']) : '',
             'status'      => is_string($_POST['status'] ?? null) ? trim($_POST['status']) : $existing['status'],
             'description' => is_string($_POST['description'] ?? null) ? trim($_POST['description']) : null,
-        ];
+        ] + $this->rulesInput();
 
         $errors = InternshipPeriod::validate($data, $id);
 
@@ -432,6 +432,18 @@ class InternshipPeriodController extends Controller
 
             AuthController::go('/periods');
         }
+    }
+
+    /** Điều kiện tham gia và mốc thời gian từ biểu mẫu (chỉ khi biểu mẫu gửi các trường này). */
+    private function rulesInput(): array
+    {
+        $out = [];
+        foreach (['rules' => 'eligibility_rules', 'schedule' => 'schedule'] as $field => $key) {
+            if (is_array($_POST[$field] ?? null)) {
+                $out[$key] = array_map(static fn($v) => is_array($v) ? $v : (is_string($v) ? $v : ''), $_POST[$field]);
+            }
+        }
+        return $out;
     }
 
     /**

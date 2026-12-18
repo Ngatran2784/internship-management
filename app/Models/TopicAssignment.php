@@ -335,7 +335,7 @@ class TopicAssignment
     }
 
     /**
-     * Lấy danh sách sinh viên được phân công vào đề tài do Doanh nghiệp tiếp nhận / đề xuất
+     * Lấy danh sách sinh viên đã được doanh nghiệp tiếp nhận vào vị trí thực tập.
      */
     public static function getByEnterprise(int $enterpriseId, ?int $periodId = null, bool $onlyPublished = false): array
     {
@@ -353,23 +353,21 @@ class TopicAssignment
                 u_l.full_name AS lecturer_name,
                 u_l.email AS lecturer_email,
                 p.code AS period_code,
-                p.name AS period_name
+                p.name AS period_name,
+                (SELECT ee.status FROM rubric_evaluations ee WHERE ee.assignment_id = a.id AND ee.form_type = 'enterprise') AS enterprise_eval_status
             FROM topic_assignments a
             JOIN users u_s ON a.student_id = u_s.id
             JOIN topics t ON a.topic_id = t.id
             JOIN users u_l ON a.lecturer_id = u_l.id
             JOIN internship_periods p ON a.period_id = p.id
-            WHERE (t.proposer_id = :enterprise_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ") AND t.type = 'internship' AND p.type = 'internship'
+            WHERE " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . " AND t.type = 'internship' AND p.type = 'internship'
               AND a.status != :cancelled_status
         ";
 
         $params = [
-            ':enterprise_id'    => $enterpriseId,
+            ':enterprise_user'  => $enterpriseId,
             ':cancelled_status' => self::STATUS_CANCELLED,
         ];
-        if (EnterpriseAccess::placementsReady()) {
-            $params[':enterprise_user'] = $enterpriseId;
-        }
 
         if ($periodId !== null) {
             $sql .= " AND a.period_id = :period_id";
@@ -387,50 +385,6 @@ class TopicAssignment
         $stmt->execute($params);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /**
-     * Đếm số lượng sinh viên đang được gán cho một đề tài (chưa bị hủy)
-     */
-    public static function countByTopic(int $topicId, int $periodId): int
-    {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare("
-            SELECT COUNT(*) 
-            FROM topic_assignments 
-            WHERE topic_id = :topic_id 
-              AND period_id = :period_id 
-              AND status != :cancelled_status
-        ");
-        $stmt->execute([
-            ':topic_id'  => $topicId,
-            ':period_id' => $periodId,
-            ':cancelled_status' => self::STATUS_CANCELLED,
-        ]);
-
-        return (int)$stmt->fetchColumn();
-    }
-
-    /**
-     * Đếm số lượng sinh viên đang được gán cho một giảng viên trong đợt
-     */
-    public static function countByLecturer(int $lecturerId, int $periodId): int
-    {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare("
-            SELECT COUNT(*) 
-            FROM topic_assignments 
-            WHERE lecturer_id = :lecturer_id 
-              AND period_id = :period_id 
-              AND status != :cancelled_status
-        ");
-        $stmt->execute([
-            ':lecturer_id' => $lecturerId,
-            ':period_id'   => $periodId,
-            ':cancelled_status' => self::STATUS_CANCELLED,
-        ]);
-
-        return (int)$stmt->fetchColumn();
     }
 
     /**
@@ -814,6 +768,12 @@ class TopicAssignment
                 WHERE period_id = ? AND student_id = ? FOR UPDATE');
             $current->execute([$periodId, $studentId]);
             $previous = $current->fetch(PDO::FETCH_ASSOC);
+            // 3b. Không có đường phân công thủ công nào bỏ qua xét điều kiện: sinh viên phải có tên trong danh sách
+            // chính thức và vẫn đủ điều kiện (hoặc có ngoại lệ được TBM xác nhận). Dữ liệu cũ của sinh viên lệch được giữ nguyên.
+            $blocked = PeriodEligibility::blockedReason($periodId, $studentId);
+            if ($blocked !== null) {
+                throw new InvalidArgumentException($blocked);
+            }
 
             // 4. Kiểm tra chỉ tiêu đề tài (kể cả chỉ tiêu vị trí doanh nghiệp gắn với đề tài).
             $stmtCountTopic = $pdo->prepare("

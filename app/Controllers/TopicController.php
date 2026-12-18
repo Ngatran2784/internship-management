@@ -52,14 +52,16 @@ class TopicController extends Controller
         // Phân quyền dữ liệu theo vai trò
         $isAdmin = in_array('admin', $userRoles, true);
         $isStudent         = in_array('student', $userRoles, true) && !$isAdmin;
-        $isProposerRole = (bool)array_intersect(['lecturer', 'enterprise'], $userRoles);
+        $isProposerRole = in_array('lecturer', $userRoles, true);
         $isReviewer = in_array('department_head', $userRoles, true);
         $filters['exclude_draft_periods'] = !InternshipPeriod::canViewDrafts($userRoles);
+        // Đại diện doanh nghiệp không tham gia đề xuất/xét duyệt đề tài: không có danh mục đề tài.
         $enterpriseOnly = in_array('enterprise', $userRoles, true)
             && !array_intersect(['admin', 'department_head', 'lecturer', 'student'], $userRoles);
         if ($enterpriseOnly) {
-            $filters['type'] = Topic::TYPE_INTERNSHIP;
-            $filters['proposer_id'] = $userId;
+            http_response_code(403);
+            echo self::escape('Đại diện doanh nghiệp không có chức năng quản lý đề tài.');
+            return;
         }
 
         if ($isStudent && !$isProposerRole && !$isReviewer) {
@@ -199,7 +201,8 @@ class TopicController extends Controller
                 $reason = \App\Services\ProjectMatchingService::registrationBlockReason($snapshot, $input, $userId);
                 if ($reason === null && !isset($input['topics'][(int)$topic['id']])) $reason = 'Đề tài không còn đủ điều kiện đăng ký.';
             } elseif ($reason === null) {
-                $reason = \App\Models\TopicWish::lockReason($userId, (int)$topic['period_id']);
+                $reason = \App\Models\PeriodEligibility::blockedReason((int)$topic['period_id'], $userId)
+                    ?? \App\Models\TopicWish::lockReason($userId, (int)$topic['period_id']);
             }
             $wishes = \App\Models\TopicWish::getByStudentAndPeriod($userId, (int)$topic['period_id']);
             $priority = null;
@@ -243,7 +246,7 @@ class TopicController extends Controller
         AuthController::startSession();
         AuthController::requireLogin();
 
-        AuthController::requireRole('lecturer', 'enterprise');
+        AuthController::requireRole('lecturer');
 
         $old    = $_SESSION['topic_old'] ?? [];
         $errors = $_SESSION['topic_errors'] ?? [];
@@ -251,20 +254,12 @@ class TopicController extends Controller
 
         // Lấy danh sách các đợt đang mở (active) hoặc bản nháp (nếu admin)
         $userRoles = AuthController::roles();
-        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('lecturer', $userRoles, true);
-
         $periods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
         if (AuthController::hasRole('admin')) {
             $periods = InternshipPeriod::visibleTo(AuthController::roles());
         }
         $periods = array_values(array_filter($periods, static fn(array $p): bool =>
             $p['status'] !== InternshipPeriod::STATUS_CLOSED && $p['end_date'] >= date('Y-m-d')));
-        if ($isEnterpriseOnly) {
-            $periods = array_values(array_filter($periods, fn($p) => ($p['type'] ?? '') === InternshipPeriod::TYPE_INTERNSHIP));
-            if (empty($old['type'])) {
-                $old['type'] = Topic::TYPE_INTERNSHIP;
-            }
-        }
 
         // Hỗ trợ pre-fill period_id từ URL nếu có
         if (empty($old['period_id']) && !empty($_GET['period_id'])) {
@@ -296,7 +291,7 @@ class TopicController extends Controller
             AuthController::go('/topics/create');
         }
 
-        AuthController::requireRole('lecturer', 'enterprise');
+        AuthController::requireRole('lecturer');
 
         if (!AuthController::verifyCsrf()) {
             AuthController::setFlash('error', 'Phiên làm việc hết hạn hoặc token CSRF không hợp lệ. Vui lòng thử lại.');
@@ -317,11 +312,6 @@ class TopicController extends Controller
         $type        = is_string($_POST['type'] ?? null) ? trim($_POST['type']) : '';
         $periodId    = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         $maxStudents = filter_var($_POST['max_students'] ?? null, FILTER_VALIDATE_INT) ?: 1;
-
-        $isEnterpriseOnly = in_array('enterprise', $userRoles, true) && !in_array('lecturer', $userRoles, true);
-        if ($isEnterpriseOnly) {
-            $type = Topic::TYPE_INTERNSHIP;
-        }
 
         // Người đề xuất mặc định là tài khoản đang đăng nhập
         $proposerId = $userId;
@@ -399,6 +389,8 @@ class TopicController extends Controller
     {
         AuthController::startSession();
         AuthController::requireLogin();
+        // Chỉ giảng viên đề xuất/sửa đề tài; doanh nghiệp và vai trò khác bị chặn cả khi gọi URL trực tiếp.
+        AuthController::requireRole('lecturer');
 
         $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id === null || $id <= 0) {
@@ -449,6 +441,8 @@ class TopicController extends Controller
     {
         AuthController::startSession();
         AuthController::requireLogin();
+        // Chỉ giảng viên đề xuất/sửa đề tài; doanh nghiệp và vai trò khác bị chặn cả khi gọi URL trực tiếp.
+        AuthController::requireRole('lecturer');
 
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             AuthController::go('/topics');

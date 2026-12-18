@@ -146,6 +146,8 @@ class ReportReviewController extends Controller
                 'edit_requirements' => $editRequirements,
                 'score' => $score,
             ]);
+            \App\Models\Notification::send([(int)($report['student_id'] ?? 0)], 'report_reviewed', 'Báo cáo của bạn có nhận xét mới',
+                null, '/internship-reports/detail?id=' . (int)$reportId);
             AuthController::setFlash('success', 'Đã lưu nhận xét cho báo cáo.');
             AuthController::go('/internship-reports/detail?id=' . (int)$reportId);
         } catch (InvalidArgumentException $e) {
@@ -193,8 +195,7 @@ class ReportReviewController extends Controller
             return false;
         }
         return (AuthController::hasRole('lecturer') && (int)($report['lecturer_id'] ?? 0) === $userId)
-            || (AuthController::hasRole('enterprise') && ((int)($report['enterprise_id'] ?? 0) === $userId
-                || \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($report['assignment_id'] ?? 0))));
+            || (AuthController::hasRole('enterprise') && \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($report['assignment_id'] ?? 0)));
     }
 
     private function isReviewable(array $report): bool

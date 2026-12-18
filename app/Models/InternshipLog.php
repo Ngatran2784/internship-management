@@ -59,8 +59,7 @@ class InternshipLog
                    t.name AS topic_name,
                    a.lecturer_id,
                    ar.lecturer_id AS assignment_reviewer_id,
-                   a.status AS assignment_status,
-                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
+                   a.status AS assignment_status
             FROM `internship_logs` l
             INNER JOIN `users` u_s ON l.student_id = u_s.id
             LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
@@ -122,8 +121,7 @@ class InternshipLog
                    t.name AS topic_name,
                    a.lecturer_id,
                    ar.lecturer_id AS assignment_reviewer_id,
-                   a.status AS assignment_status,
-                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
+                   a.status AS assignment_status
             FROM `internship_logs` l
             INNER JOIN `topic_assignments` a ON l.assignment_id = a.id
             LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
@@ -131,12 +129,9 @@ class InternshipLog
             INNER JOIN `users` u_s ON l.student_id = u_s.id
             LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
             INNER JOIN `internship_periods` p ON l.period_id = p.id
-            WHERE (t.proposer_id = :enterprise_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ") AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' AND l.status <> 'draft'
+            WHERE " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . " AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' AND l.status <> 'draft'
         ";
-        $params = [':enterprise_id' => $enterpriseId];
-        if (EnterpriseAccess::placementsReady()) {
-            $params[':enterprise_user'] = $enterpriseId;
-        }
+        $params = [':enterprise_user' => $enterpriseId];
 
         if ($periodId !== null) {
             $sql .= " AND l.period_id = :period_id";
@@ -163,8 +158,7 @@ class InternshipLog
         $sql = "
             SELECT l.*, u_s.full_name AS student_name, u_s.username AS student_code, u_c.full_name AS confirmer_name,
                    p.name AS period_name, t.name AS topic_name, a.lecturer_id, ar.lecturer_id AS assignment_reviewer_id,
-                   a.status AS assignment_status,
-                   CASE WHEN t.type = 'internship' AND p.type = 'internship' THEN t.proposer_id END AS enterprise_id
+                   a.status AS assignment_status
             FROM `internship_logs` l
             INNER JOIN `topic_assignments` a ON l.assignment_id = a.id
             LEFT JOIN assignment_reviewers ar ON ar.assignment_id = a.id
@@ -180,20 +174,6 @@ class InternshipLog
         }
         $stmt = Database::getConnection()->prepare($sql . ' ORDER BY l.week_number DESC, l.id DESC');
         $stmt->execute($params);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    public static function getByAssignment(int $assignmentId): array
-    {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare("
-            SELECT l.*, u_c.full_name AS confirmer_name
-            FROM `internship_logs` l
-            LEFT JOIN `users` u_c ON l.confirmed_by = u_c.id
-            WHERE l.assignment_id = :assignment_id
-            ORDER BY l.week_number ASC
-        ");
-        $stmt->execute([':assignment_id' => $assignmentId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 

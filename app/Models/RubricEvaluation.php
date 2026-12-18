@@ -13,226 +13,192 @@ final class RubricEvaluation
     {
     }
 
+    /** Ba loại phiếu tách biệt: GVHD, GVPB và đánh giá thực tập của doanh nghiệp. */
+    public const FORM_TYPES = ['supervisor' => 'Giảng viên hướng dẫn', 'reviewer' => 'Giảng viên phản biện', 'enterprise' => 'Doanh nghiệp tiếp nhận'];
+
     public function supervisorForm(int $assignmentId, int $lecturerId): ?array
     {
-        return $this->loadSupervisorForm($assignmentId, $lecturerId, false);
-    }
-
-    private function loadSupervisorForm(int $assignmentId, int $lecturerId, bool $lock): ?array
-    {
-        $suffix = $lock ? ' FOR UPDATE' : '';
-        $assignment = $this->rows(
-            "SELECT a.id, a.period_id, a.student_id, a.lecturer_id, u.full_name AS student_name,
-                    u.username AS student_code, t.name AS topic_name
-             FROM topic_assignments a JOIN users u ON u.id = a.student_id
-             JOIN topics t ON t.id = a.topic_id
-             WHERE a.id = ? AND a.lecturer_id = ? AND a.status = 'published'" . $suffix,
-            [$assignmentId, $lecturerId]
-        )[0] ?? null;
-        if (!$assignment) {
-            return null;
-        }
-
-        $evaluation = $this->rows(
-            "SELECT * FROM rubric_evaluations WHERE assignment_id = ? AND form_type = 'supervisor'" . $suffix,
-            [$assignmentId]
-        )[0] ?? null;
-        if ($evaluation && (int)$evaluation['evaluator_id'] !== $lecturerId) {
-            return null;
-        }
-
-        $rubrics = $evaluation
-            ? $this->rows('SELECT * FROM rubrics WHERE id = ?' . $suffix, [$evaluation['rubric_id']])
-            : $this->rows(
-                "SELECT * FROM rubrics WHERE period_id = ? AND form_type = 'supervisor' AND status = 'active'" . $suffix,
-                [$assignment['period_id']]
-            );
-        $rubric = $rubrics[0] ?? null;
-        if (count($rubrics) !== 1 || (int)$rubric['period_id'] !== (int)$assignment['period_id']
-            || $rubric['form_type'] !== 'supervisor') {
-            throw new DomainException('Đợt cần đúng một bộ tiêu chí hướng dẫn hợp lệ để chấm điểm.');
-        }
-
-        $criteria = $evaluation
-            ? $this->rows(
-                'SELECT c.id, c.code, c.title, c.description, s.weight_snapshot AS weight,
-                        s.max_score_snapshot AS max_score, s.score, s.comment
-                 FROM rubric_evaluation_scores s JOIN rubric_criteria c ON c.id = s.criterion_id
-                 WHERE s.evaluation_id = ? AND c.rubric_id = ? ORDER BY c.sort_order, c.id' . $suffix,
-                [$evaluation['id'], $rubric['id']]
-            )
-            : $this->rows(
-                'SELECT id, code, title, description, weight, max_score, NULL AS score, NULL AS comment
-                 FROM rubric_criteria WHERE rubric_id = ? ORDER BY sort_order, id' . $suffix,
-                [$rubric['id']]
-            );
-
-        $weight = 0;
-        $maximum = 0;
-        foreach ($criteria as $criterion) {
-            $itemWeight = self::hundredths($criterion['weight']);
-            $itemMaximum = self::hundredths($criterion['max_score']);
-            if ($itemWeight <= 0 || $itemMaximum <= 0) {
-                throw new DomainException('Trọng số và điểm tối đa của tiêu chí phải lớn hơn 0.');
-            }
-            $weight += $itemWeight;
-            $maximum += $itemWeight * $itemMaximum;
-        }
-        if ($weight !== 10000) {
-            throw new DomainException('Tổng trọng số của bộ tiêu chí phải bằng 100%.');
-        }
-        if ($maximum > self::hundredths($rubric['max_score']) * 10000) {
-            throw new DomainException('Tổng điểm tối đa theo trọng số vượt thang điểm của bộ tiêu chí.');
-        }
-
-        $editable = !$evaluation || in_array($evaluation['status'], ['draft', 'submitted'], true);
-        return compact('assignment', 'rubric', 'criteria', 'evaluation', 'editable');
-    }
-
-    public function saveSupervisor(
-        int $assignmentId,
-        int $lecturerId,
-        int $rubricId,
-        array $scores,
-        mixed $generalComment,
-        array $comments
-    ): bool {
-        $this->pdo->beginTransaction();
-        try {
-            $form = $this->loadSupervisorForm($assignmentId, $lecturerId, true);
-            if (!$form) {
-                $this->pdo->rollBack();
-                return false;
-            }
-            if (!$form['editable']) {
-                throw new DomainException('Phiếu đã khóa hoặc đã công bố.');
-            }
-            if ((int)$form['rubric']['id'] !== $rubricId) {
-                throw new DomainException('Bộ tiêu chí đã thay đổi. Vui lòng tải lại phiếu.');
-            }
-
-            $criteria = array_column($form['criteria'], null, 'id');
-            if (array_diff_key($scores, $criteria) || array_diff_key($criteria, $scores)
-                || array_diff_key($comments, $criteria)) {
-                throw new DomainException('Phiếu phải có đủ điểm và chỉ chứa tiêu chí của bộ đang áp dụng.');
-            }
-            $generalComment = self::comment($generalComment, 5000);
-            $sum = 0;
-            $details = [];
-            foreach ($criteria as $id => $criterion) {
-                $score = self::hundredths($scores[$id]);
-                if ($score > self::hundredths($criterion['max_score'])) {
-                    throw new DomainException('Điểm vượt thang của tiêu chí ' . $criterion['title'] . '.');
-                }
-                $sum += $score * self::hundredths($criterion['weight']);
-                $details[$id] = [self::decimal($score), self::comment($comments[$id] ?? null, 500)];
-            }
-            $total = self::decimal(intdiv($sum + 5000, 10000));
-            if ($form['evaluation']) {
-                $evaluationId = (int)$form['evaluation']['id'];
-                $this->execute(
-                    "UPDATE rubric_evaluations SET total_score = ?, general_comment = ?, status = 'submitted' WHERE id = ?",
-                    [$total, $generalComment, $evaluationId]
-                );
-                foreach ($details as $id => [$score, $comment]) {
-                    $this->execute(
-                        'UPDATE rubric_evaluation_scores SET score = ?, comment = ? WHERE evaluation_id = ? AND criterion_id = ?',
-                        [$score, $comment, $evaluationId, $id]
-                    );
-                }
-            } else {
-                $this->execute(
-                    "INSERT INTO rubric_evaluations
-                        (assignment_id, rubric_id, form_type, evaluator_id, total_score, general_comment, status)
-                     VALUES (?, ?, 'supervisor', ?, ?, ?, 'submitted')",
-                    [$assignmentId, $rubricId, $lecturerId, $total, $generalComment]
-                );
-                $evaluationId = (int)$this->pdo->lastInsertId();
-                foreach ($details as $id => [$score, $comment]) {
-                    $this->execute(
-                        'INSERT INTO rubric_evaluation_scores
-                            (evaluation_id, criterion_id, score, weight_snapshot, max_score_snapshot, comment)
-                         VALUES (?, ?, ?, ?, ?, ?)',
-                        [$evaluationId, $id, $score, $criteria[$id]['weight'], $criteria[$id]['max_score'], $comment]
-                    );
-                }
-            }
-            $this->pdo->commit();
-            return true;
-        } catch (Throwable $exception) {
-            $this->pdo->rollBack();
-            throw $exception;
-        }
+        return $this->form('supervisor', $assignmentId, $lecturerId);
     }
 
     public function reviewerForm(int $assignmentId, int $lecturerId): ?array
     {
-        return $this->loadReviewerForm($assignmentId, $lecturerId, false);
+        return $this->form('reviewer', $assignmentId, $lecturerId);
     }
 
-    private function loadReviewerForm(int $assignmentId, int $lecturerId, bool $lock): ?array
+    public function enterpriseForm(int $assignmentId, int $representativeId): ?array
     {
+        return $this->form('enterprise', $assignmentId, $representativeId);
+    }
+
+    /** Hoàn thành phiếu GVHD (giữ chữ ký cũ để tương thích). */
+    public function saveSupervisor(int $assignmentId, int $lecturerId, int $rubricId, array $scores, mixed $generalComment, array $comments, bool $complete = true): bool
+    {
+        return $this->save('supervisor', $assignmentId, $lecturerId, $rubricId, $scores, $generalComment, $comments, $complete);
+    }
+
+    public function saveReviewer(int $assignmentId, int $lecturerId, int $rubricId, array $scores, mixed $generalComment, array $comments, bool $complete = true): bool
+    {
+        return $this->save('reviewer', $assignmentId, $lecturerId, $rubricId, $scores, $generalComment, $comments, $complete);
+    }
+
+    public function saveEnterprise(int $assignmentId, int $representativeId, int $rubricId, array $scores, mixed $generalComment, array $comments, bool $complete = true): bool
+    {
+        return $this->save('enterprise', $assignmentId, $representativeId, $rubricId, $scores, $generalComment, $comments, $complete);
+    }
+
+    /**
+     * Phiếu chấm của người dùng cho một phân công đã công bố, hoặc null nếu người dùng không có quyền chấm phiếu loại này.
+     * Quyền: GVHD = giảng viên được phân công; GVPB = giảng viên trong assignment_reviewers;
+     * doanh nghiệp = đại diện đang hoạt động của doanh nghiệp đã tiếp nhận sinh viên (đợt thực tập).
+     */
+    public function form(string $type, int $assignmentId, int $userId, bool $lock = false): ?array
+    {
+        if (!isset(self::FORM_TYPES[$type]) || $assignmentId <= 0 || $userId <= 0) {
+            return null;
+        }
         $suffix = $lock ? ' FOR UPDATE' : '';
+        [$join, $where, $params] = match ($type) {
+            'supervisor' => ['', 'a.lecturer_id = ?', [$userId]],
+            'reviewer' => ['JOIN assignment_reviewers ar ON ar.assignment_id = a.id', 'ar.lecturer_id = ?', [$userId]],
+            'enterprise' => ['', "t.type = 'internship' AND p.type = 'internship' AND " . EnterpriseAccess::placementCondition('a.id', '?'), [$userId]],
+        };
         $assignment = $this->rows(
-            "SELECT a.id, a.period_id, a.student_id, a.lecturer_id,
-        u.full_name AS student_name,
-        u.username AS student_code,
-        t.name AS topic_name,
-        t.code AS topic_code,
-        t.description AS topic_description,
-        p.name AS period_name,
-        p.code AS period_code
- FROM topic_assignments a
- JOIN users u ON u.id = a.student_id
- JOIN topics t ON t.id = a.topic_id
- JOIN internship_periods p ON p.id = a.period_id
- JOIN assignment_reviewers ar ON ar.assignment_id = a.id
- WHERE a.id = ? AND ar.lecturer_id = ? AND a.status = 'published'" . $suffix,
-            [$assignmentId, $lecturerId]
+            "SELECT a.id, a.period_id, a.student_id, a.lecturer_id, u.full_name AS student_name, u.username AS student_code,
+                    t.name AS topic_name, t.code AS topic_code, t.description AS topic_description,
+                    p.name AS period_name, p.code AS period_code, gv.full_name AS lecturer_name
+             FROM topic_assignments a JOIN users u ON u.id = a.student_id JOIN topics t ON t.id = a.topic_id
+             JOIN internship_periods p ON p.id = a.period_id JOIN users gv ON gv.id = a.lecturer_id $join
+             WHERE a.id = ? AND a.status = 'published' AND $where" . $suffix,
+            array_merge([$assignmentId], $params)
         )[0] ?? null;
         if (!$assignment) {
             return null;
         }
-
-        $evaluation = $this->rows(
-            "SELECT * FROM rubric_evaluations WHERE assignment_id = ? AND form_type = 'reviewer'" . $suffix,
-            [$assignmentId]
-        )[0] ?? null;
-        if ($evaluation && (int)$evaluation['evaluator_id'] !== $lecturerId) {
+        // Cùng khóa dòng phân công với lockResult/publishResult: không thêm phiếu DN
+        // sau khi hồ sơ đã chốt, kể cả khi trước đó chưa có phiếu DN.
+        $resultClosed = false;
+        if ($type === 'enterprise') {
+            $resultClosed = $this->rows("SELECT id FROM rubric_evaluations WHERE assignment_id = ?
+                AND form_type IN ('supervisor', 'reviewer') AND status IN ('locked', 'published')" . $suffix,
+                [$assignmentId]) !== [];
+        }
+        $evaluation = $this->rows('SELECT * FROM rubric_evaluations WHERE assignment_id = ? AND form_type = ?' . $suffix, [$assignmentId, $type])[0] ?? null;
+        if ($evaluation && (int)$evaluation['evaluator_id'] !== $userId) {
             return null;
         }
-
         $rubrics = $evaluation
             ? $this->rows('SELECT * FROM rubrics WHERE id = ?' . $suffix, [$evaluation['rubric_id']])
-            : $this->rows(
-                "SELECT * FROM rubrics WHERE period_id = ? AND form_type = 'reviewer' AND status = 'active'" . $suffix,
-                [$assignment['period_id']]
-            );
+            : $this->rows("SELECT * FROM rubrics WHERE period_id = ? AND form_type = ? AND status = 'active'" . $suffix, [$assignment['period_id'], $type]);
         $rubric = $rubrics[0] ?? null;
-        if (count($rubrics) !== 1 || (int)$rubric['period_id'] !== (int)$assignment['period_id']
-            || $rubric['form_type'] !== 'reviewer') {
-            throw new DomainException('Đợt cần đúng một bộ tiêu chí phản biện hợp lệ để chấm điểm.');
+        if (count($rubrics) !== 1 || (int)$rubric['period_id'] !== (int)$assignment['period_id'] || $rubric['form_type'] !== $type) {
+            throw new DomainException('Đợt cần đúng một bộ tiêu chí "' . self::FORM_TYPES[$type] . '" đang áp dụng để chấm điểm.');
         }
-
+        // Phiếu đã có: dùng trọng số/thang đã chụp lại lúc chấm (điểm lịch sử không đổi khi bộ tiêu chí sửa sau này).
         $criteria = $evaluation
             ? $this->rows(
-                'SELECT c.id, c.code, c.title, c.description, s.weight_snapshot AS weight,
-                        s.max_score_snapshot AS max_score, s.score, s.comment
-                 FROM rubric_evaluation_scores s JOIN rubric_criteria c ON c.id = s.criterion_id
-                 WHERE s.evaluation_id = ? AND c.rubric_id = ? ORDER BY c.sort_order, c.id' . $suffix,
+                'SELECT c.id, c.code, c.title, c.description, COALESCE(s.weight_snapshot, c.weight) AS weight,
+                        COALESCE(s.max_score_snapshot, c.max_score) AS max_score, s.score, s.comment
+                 FROM rubric_criteria c LEFT JOIN rubric_evaluation_scores s ON s.criterion_id = c.id AND s.evaluation_id = ?
+                 WHERE c.rubric_id = ? ORDER BY c.sort_order, c.id' . $suffix,
                 [$evaluation['id'], $rubric['id']]
             )
-            : $this->rows(
-                'SELECT id, code, title, description, weight, max_score, NULL AS score, NULL AS comment
-                 FROM rubric_criteria WHERE rubric_id = ? ORDER BY sort_order, id' . $suffix,
-                [$rubric['id']]
-            );
+            : $this->rows('SELECT id, code, title, description, weight, max_score, NULL AS score, NULL AS comment FROM rubric_criteria WHERE rubric_id = ? ORDER BY sort_order, id' . $suffix, [$rubric['id']]);
+        self::assertWeights($criteria, $rubric['max_score']);
+        $editable = !$resultClosed && (!$evaluation || in_array($evaluation['status'], ['draft', 'submitted'], true));
+        $formType = $type;
+        return compact('assignment', 'rubric', 'criteria', 'evaluation', 'editable', 'formType');
+    }
 
+    /**
+     * Lưu phiếu. $complete = false: lưu nháp (cho phép thiếu điểm, trạng thái draft);
+     * $complete = true: hoàn thành (bắt buộc đủ điểm mọi tiêu chí, trạng thái submitted, chờ Trưởng bộ môn khóa).
+     */
+    public function save(string $type, int $assignmentId, int $userId, int $rubricId, array $scores, mixed $generalComment, array $comments, bool $complete = true): bool
+    {
+        $own = !$this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $form = $this->form($type, $assignmentId, $userId, true);
+            if (!$form) {
+                if ($own) {
+                    $this->pdo->rollBack();
+                }
+                return false;
+            }
+            if (!$form['editable']) {
+                throw new DomainException('Phiếu đã khóa hoặc đã công bố.');
+            }
+            if ((int)$form['rubric']['id'] !== $rubricId) {
+                throw new DomainException('Bộ tiêu chí đã thay đổi. Vui lòng tải lại phiếu.');
+            }
+            $criteria = array_column($form['criteria'], null, 'id');
+            $scores = array_filter($scores, static fn(mixed $v): bool => !(is_string($v) && trim($v) === ''));
+            if (array_diff_key($scores, $criteria) || array_diff_key($comments, $criteria)) {
+                throw new DomainException('Phiếu chỉ được chứa tiêu chí của bộ đang áp dụng.');
+            }
+            if ($complete && array_diff_key($criteria, $scores)) {
+                throw new DomainException('Phiếu phải có đủ điểm và chỉ chứa tiêu chí của bộ đang áp dụng.');
+            }
+            $generalComment = self::comment($generalComment, 5000);
+            $sum = 0;
+            $details = [];
+            foreach ($criteria as $id => $criterion) {
+                $comment = self::comment($comments[$id] ?? null, 500);
+                if (!array_key_exists($id, $scores)) {
+                    $details[$id] = [null, $comment];
+                    continue;
+                }
+                $score = self::hundredths(is_string($scores[$id]) ? trim($scores[$id]) : $scores[$id]);
+                if ($score > self::hundredths($criterion['max_score'])) {
+                    throw new DomainException('Điểm vượt thang của tiêu chí ' . $criterion['title'] . '.');
+                }
+                $sum += $score * self::hundredths($criterion['weight']);
+                $details[$id] = [self::decimal($score), $comment];
+            }
+            $total = self::decimal(intdiv($sum + 5000, 10000));
+            $status = $complete ? 'submitted' : 'draft';
+            if ($form['evaluation']) {
+                $evaluationId = (int)$form['evaluation']['id'];
+                $this->execute('UPDATE rubric_evaluations SET total_score = ?, general_comment = ?, status = ? WHERE id = ?', [$total, $generalComment, $status, $evaluationId]);
+            } else {
+                $this->execute('INSERT INTO rubric_evaluations (assignment_id, rubric_id, form_type, evaluator_id, total_score, general_comment, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    [$assignmentId, $rubricId, $type, $userId, $total, $generalComment, $status]);
+                $evaluationId = (int)$this->pdo->lastInsertId();
+            }
+            foreach ($details as $id => [$score, $comment]) {
+                if ($score === null) {
+                    $this->execute('DELETE FROM rubric_evaluation_scores WHERE evaluation_id = ? AND criterion_id = ?', [$evaluationId, $id]);
+                    continue;
+                }
+                $this->execute(
+                    'INSERT INTO rubric_evaluation_scores (evaluation_id, criterion_id, score, weight_snapshot, max_score_snapshot, comment)
+                     VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE score = VALUES(score), comment = VALUES(comment)',
+                    [$evaluationId, $id, $score, $criteria[$id]['weight'], $criteria[$id]['max_score'], $comment]
+                );
+            }
+            if ($own) {
+                $this->pdo->commit();
+            }
+            return true;
+        } catch (Throwable $exception) {
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    /** Tổng trọng số phải bằng đúng 100% và tổng điểm tối đa theo trọng số không vượt thang của bộ. */
+    public static function assertWeights(array $criteria, mixed $rubricMax): void
+    {
         $weight = 0;
         $maximum = 0;
         foreach ($criteria as $criterion) {
-            $itemWeight = self::hundredths($criterion['weight']);
-            $itemMaximum = self::hundredths($criterion['max_score']);
+            $itemWeight = self::hundredths((string)$criterion['weight']);
+            $itemMaximum = self::hundredths((string)$criterion['max_score']);
             if ($itemWeight <= 0 || $itemMaximum <= 0) {
                 throw new DomainException('Trọng số và điểm tối đa của tiêu chí phải lớn hơn 0.');
             }
@@ -242,87 +208,8 @@ final class RubricEvaluation
         if ($weight !== 10000) {
             throw new DomainException('Tổng trọng số của bộ tiêu chí phải bằng 100%.');
         }
-        if ($maximum > self::hundredths($rubric['max_score']) * 10000) {
+        if ($maximum > self::hundredths((string)$rubricMax) * 10000) {
             throw new DomainException('Tổng điểm tối đa theo trọng số vượt thang điểm của bộ tiêu chí.');
-        }
-
-        $editable = !$evaluation || in_array($evaluation['status'], ['draft', 'submitted'], true);
-        return compact('assignment', 'rubric', 'criteria', 'evaluation', 'editable');
-    }
-
-    public function saveReviewer(
-        int $assignmentId,
-        int $lecturerId,
-        int $rubricId,
-        array $scores,
-        mixed $generalComment,
-        array $comments
-    ): bool {
-        $this->pdo->beginTransaction();
-        try {
-            $form = $this->loadReviewerForm($assignmentId, $lecturerId, true);
-            if (!$form) {
-                $this->pdo->rollBack();
-                return false;
-            }
-            if (!$form['editable']) {
-                throw new DomainException('Phiếu đã khóa hoặc đã công bố.');
-            }
-            if ((int)$form['rubric']['id'] !== $rubricId) {
-                throw new DomainException('Bộ tiêu chí đã thay đổi. Vui lòng tải lại phiếu.');
-            }
-
-            $criteria = array_column($form['criteria'], null, 'id');
-            if (array_diff_key($scores, $criteria) || array_diff_key($criteria, $scores)
-                || array_diff_key($comments, $criteria)) {
-                throw new DomainException('Phiếu phải có đủ điểm và chỉ chứa tiêu chí của bộ đang áp dụng.');
-            }
-            $generalComment = self::comment($generalComment, 5000);
-            $sum = 0;
-            $details = [];
-            foreach ($criteria as $id => $criterion) {
-                $score = self::hundredths($scores[$id]);
-                if ($score > self::hundredths($criterion['max_score'])) {
-                    throw new DomainException('Điểm vượt thang của tiêu chí ' . $criterion['title'] . '.');
-                }
-                $sum += $score * self::hundredths($criterion['weight']);
-                $details[$id] = [self::decimal($score), self::comment($comments[$id] ?? null, 500)];
-            }
-            $total = self::decimal(intdiv($sum + 5000, 10000));
-            if ($form['evaluation']) {
-                $evaluationId = (int)$form['evaluation']['id'];
-                $this->execute(
-                    "UPDATE rubric_evaluations SET total_score = ?, general_comment = ?, status = 'submitted' WHERE id = ?",
-                    [$total, $generalComment, $evaluationId]
-                );
-                foreach ($details as $id => [$score, $comment]) {
-                    $this->execute(
-                        'UPDATE rubric_evaluation_scores SET score = ?, comment = ? WHERE evaluation_id = ? AND criterion_id = ?',
-                        [$score, $comment, $evaluationId, $id]
-                    );
-                }
-            } else {
-                $this->execute(
-                    "INSERT INTO rubric_evaluations
-                        (assignment_id, rubric_id, form_type, evaluator_id, total_score, general_comment, status)
-                     VALUES (?, ?, 'reviewer', ?, ?, ?, 'submitted')",
-                    [$assignmentId, $rubricId, $lecturerId, $total, $generalComment]
-                );
-                $evaluationId = (int)$this->pdo->lastInsertId();
-                foreach ($details as $id => [$score, $comment]) {
-                    $this->execute(
-                        'INSERT INTO rubric_evaluation_scores
-                            (evaluation_id, criterion_id, score, weight_snapshot, max_score_snapshot, comment)
-                         VALUES (?, ?, ?, ?, ?, ?)',
-                        [$evaluationId, $id, $score, $criteria[$id]['weight'], $criteria[$id]['max_score'], $comment]
-                    );
-                }
-            }
-            $this->pdo->commit();
-            return true;
-        } catch (Throwable $exception) {
-            $this->pdo->rollBack();
-            throw $exception;
         }
     }
 
@@ -572,7 +459,10 @@ final class RubricEvaluation
                     re.evaluator_id AS reviewer_evaluator_id,
                     re.total_score AS reviewer_score,
                     re.general_comment AS reviewer_comment,
-                    re.status AS reviewer_status
+                    re.status AS reviewer_status,
+                    ee.total_score AS enterprise_score,
+                    ee.status AS enterprise_status,
+                    t.type AS topic_type
              FROM topic_assignments a
              JOIN users u ON u.id = a.student_id
              JOIN topics t ON t.id = a.topic_id
@@ -582,6 +472,8 @@ final class RubricEvaluation
                  ON se.assignment_id = a.id AND se.form_type = 'supervisor'
              LEFT JOIN rubric_evaluations re
                  ON re.assignment_id = a.id AND re.form_type = 'reviewer'
+             LEFT JOIN rubric_evaluations ee
+                 ON ee.assignment_id = a.id AND ee.form_type = 'enterprise'
              WHERE " . implode(' AND ', $where) . ' ORDER BY a.id DESC',
             $params
         );
@@ -602,6 +494,7 @@ final class RubricEvaluation
             $result['is_published'] = $bothPublished;
             $result['can_lock'] = $supervisorStatus === 'submitted'
                 && $reviewerStatus === 'submitted'
+                && in_array($result['enterprise_status'] ?? null, [null, 'submitted'], true)
                 && $result['supervisor_evaluator_actual'] !== null
                 && $result['reviewer_evaluator_id'] !== null
                 && (int)$result['supervisor_evaluator_actual'] === (int)$result['supervisor_evaluator_id']
@@ -625,7 +518,10 @@ final class RubricEvaluation
             throw new DomainException('Tài khoản khóa điểm không hợp lệ.');
         }
 
-        $this->pdo->beginTransaction();
+        $own = !$this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $assignment = $this->rows(
                 "SELECT id, lecturer_id FROM topic_assignments
@@ -643,8 +539,7 @@ final class RubricEvaluation
             );
             $byType = array_column($evaluations, null, 'form_type');
 
-            if (!$assignment || !$reviewer || count($byType) !== 2
-                || !isset($byType['supervisor'], $byType['reviewer'])) {
+            if (!$assignment || !$reviewer || !isset($byType['supervisor'], $byType['reviewer'])) {
                 throw new DomainException('Hồ sơ chưa có đủ phân công và hai phiếu đánh giá.');
             }
             if ((int)$byType['supervisor']['evaluator_id'] !== (int)$assignment['lecturer_id']
@@ -653,7 +548,15 @@ final class RubricEvaluation
             }
             if ($byType['supervisor']['status'] !== 'submitted'
                 || $byType['reviewer']['status'] !== 'submitted') {
-                throw new DomainException('Chỉ khóa điểm khi cả GVHD và GVPB đã nộp phiếu.');
+                throw new DomainException('Chỉ khóa điểm khi cả GVHD và GVPB đã hoàn thành phiếu.');
+            }
+            // Phiếu doanh nghiệp (thực tập) không bắt buộc; nếu đã lập thì phải hoàn thành và được khóa cùng.
+            $types = ['supervisor', 'reviewer'];
+            if (isset($byType['enterprise'])) {
+                if ($byType['enterprise']['status'] !== 'submitted') {
+                    throw new DomainException('Phiếu đánh giá của doanh nghiệp đang là bản nháp; cần doanh nghiệp hoàn thành trước khi khóa.');
+                }
+                $types[] = 'enterprise';
             }
 
             $update = $this->pdo->prepare(
@@ -661,15 +564,17 @@ final class RubricEvaluation
                  SET status = 'locked', locked_at = NOW(), locked_by = ?
                  WHERE id = ? AND status = 'submitted'"
             );
-            foreach (['supervisor', 'reviewer'] as $type) {
+            foreach ($types as $type) {
                 $update->execute([$actorId, (int)$byType[$type]['id']]);
                 if ($update->rowCount() !== 1) {
                     throw new DomainException('Phiếu đánh giá vừa thay đổi. Vui lòng tải lại.');
                 }
             }
-            $this->pdo->commit();
+            if ($own) {
+                $this->pdo->commit();
+            }
         } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
+            if ($own && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $exception;
@@ -678,7 +583,10 @@ final class RubricEvaluation
 
     public function publishResult(int $assignmentId): void
     {
-        $this->pdo->beginTransaction();
+        $own = !$this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $assignment = $this->rows(
                 "SELECT id FROM topic_assignments
@@ -691,28 +599,31 @@ final class RubricEvaluation
                 [$assignmentId]
             );
             $byType = array_column($evaluations, null, 'form_type');
-            if (!$assignment || count($byType) !== 2
-                || !isset($byType['supervisor'], $byType['reviewer'])) {
+            if (!$assignment || !isset($byType['supervisor'], $byType['reviewer'])) {
                 throw new DomainException('Hồ sơ chưa có đủ hai phiếu đánh giá.');
             }
-            if ($byType['supervisor']['status'] !== 'locked'
-                || $byType['reviewer']['status'] !== 'locked') {
-                throw new DomainException('Chỉ công bố kết quả sau khi khóa cả hai phiếu.');
+            $types = isset($byType['enterprise']) ? ['supervisor', 'reviewer', 'enterprise'] : ['supervisor', 'reviewer'];
+            foreach ($types as $type) {
+                if ($byType[$type]['status'] !== 'locked') {
+                    throw new DomainException('Chỉ công bố kết quả sau khi khóa đủ các phiếu.');
+                }
             }
 
             $update = $this->pdo->prepare(
                 "UPDATE rubric_evaluations SET status = 'published', published_at = NOW()
                  WHERE id = ? AND status = 'locked'"
             );
-            foreach (['supervisor', 'reviewer'] as $type) {
+            foreach ($types as $type) {
                 $update->execute([(int)$byType[$type]['id']]);
                 if ($update->rowCount() !== 1) {
                     throw new DomainException('Phiếu đánh giá vừa thay đổi. Vui lòng tải lại.');
                 }
             }
-            $this->pdo->commit();
+            if ($own) {
+                $this->pdo->commit();
+            }
         } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
+            if ($own && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $exception;
@@ -766,6 +677,13 @@ final class RubricEvaluation
                     [(int)$assignment['assignment_id']]
                 )[0] ?? null;
                 if ($publishedResult !== null) {
+                    $enterprise = $this->rows(
+                        "SELECT total_score, general_comment FROM rubric_evaluations
+                         WHERE assignment_id = ? AND form_type = 'enterprise' AND status = 'published'",
+                        [(int)$assignment['assignment_id']]
+                    )[0] ?? null;
+                    $publishedResult['enterprise_score'] = $enterprise['total_score'] ?? null;
+                    $publishedResult['enterprise_comment'] = $enterprise['general_comment'] ?? null;
                     $publishedResult['final_score'] = self::finalScore(
                         $publishedResult['supervisor_score'],
                         $publishedResult['reviewer_score']

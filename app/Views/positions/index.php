@@ -36,7 +36,7 @@ $transitionAction = isset($transitionAction) && is_string($transitionAction) && 
 $placementPath = isset($placementPath) && is_string($placementPath) && $placementPath !== '' ? $placementPath : null;
 
 $statusLabels = [
-    'draft'    => 'Bản nháp',
+    'draft'    => 'Chờ nhà trường duyệt',
     'open'     => 'Đang tiếp nhận',
     'closed'   => 'Đã đóng nhận',
     'inactive' => 'Ngừng hoạt động',
@@ -229,7 +229,8 @@ $transitionLabels = [
                                         <?php if ($canManage && $transitionAction !== null && $id > 0): ?>
                                             <?php foreach ($transitions[$status] ?? [] as $next): ?>
                                                 <?php
-                                                if ($next === 'open' && (($pos['enterprise_status'] ?? 'active') !== 'active' || ($pos['period_status'] ?? 'active') === 'closed')) {
+                                                if ($next === 'open' && (($pos['enterprise_status'] ?? 'active') !== 'active' || ($pos['period_status'] ?? 'active') === 'closed'
+                                                    || (empty($pos['opened_at']) && !\App\Controllers\AuthController::hasRole('admin', 'department_head')))) {
                                                     continue;
                                                 }
                                                 [$btnText, $btnClass] = $transitionLabels[$next] ?? [$next, 'btn-outline-secondary'];

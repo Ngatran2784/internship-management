@@ -56,3 +56,8 @@ Kết quả nghiệm thu và ngoại lệ được ghi tại [FINAL_ACCEPTANCE.m
 ## Nghiệm thu đăng ký và dữ liệu 14/12/2026
 
 Xem [REGISTRATION_DATA_REVIEW.md](REGISTRATION_DATA_REVIEW.md) về điều kiện đăng ký và lý do cụ thể, GV mong muốn theo đợt, công thức gợi ý, chuẩn hóa 27 đề tài sai lĩnh vực và 998 PDF mẫu. Tài khoản đăng ký trống trên DB chính: SV22017/DA2627-HK2A; thực tập SV21009/TT2627-HK2A đã có 1 NV. DA2627-HK2B chưa có SV đủ điều kiện. Bộ giải/trọng số không đổi; kết quả tính thử DA2627-HK2A có khác biệt được kiểm chứng độc lập, không ghi lên kết quả đã công bố. Audit DB chính vẫn 38/39 do hai tài liệu lịch sử thiếu; bản nhập sạch39/39.
+
+
+## Quản lý sinh viên đủ điều kiện — cập nhật 14/12/2026
+
+Luồng hiện hành (17/12/2026): QTV cấu hình điều kiện và nhập học vụ chính thức; hệ thống tự xét, TBM xác nhận danh sách hàng loạt hoặc ngoại lệ có lý do. QTV chỉ đọc danh sách, không thêm tay SV. Dùng chung project_eligible_students, kiểm tra cả membership và điều kiện hiện tại khi đăng ký/phân công mới, không xóa lịch sử. Xem [hướng dẫn](PERIOD_ELIGIBILITY.md) và [nghiệm thu cuối](AUDIT_REPORT.md).

@@ -2,7 +2,7 @@
 
 Chuẩn bị:
   1. Nạp database/01_schema.sql vào CSDL internship_roles_*.
-  2. Chạy tests/seed_dev.php rồi tests/test_statistics.php (tạo tmp/statistics_fixture.json).
+  2. Chạy tests/seed_dev.php (bài kiểm thử tự chạy tests/test_statistics.php trên cùng CSDL để tạo dữ liệu thống kê).
   3. Mở máy chủ thử với cùng CSDL:
        $env:INTERNSHIP_TEST_DB = 'internship_roles_enterprise_qa'
        & C:/xampp/php/php.exe -S 127.0.0.1:8157 -t public public/index.php
@@ -15,6 +15,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,7 +27,17 @@ URL = os.environ.get("INTERNSHIP_TEST_URL", "http://127.0.0.1:8157")
 if not re.fullmatch(r"internship_roles_[a-z0-9_]+", DB) or urllib.parse.urlsplit(URL).hostname not in {"127.0.0.1", "localhost"}:
     raise SystemExit("Use an isolated test database and a loopback test server.")
 
-FIXTURE = json.loads((pathlib.Path(__file__).resolve().parent.parent / "tmp" / "statistics_fixture.json").read_text(encoding="utf-8"))
+# Tự chuẩn bị dữ liệu: chạy tests/test_statistics.php trên CHÍNH CSDL mà máy chủ thử đang dùng, để bài kiểm thử
+# không phụ thuộc thứ tự chạy hay tệp fixture còn sót từ CSDL khác.
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PHP = os.environ.get("INTERNSHIP_TEST_PHP", "C:/xampp/php/php.exe")
+provision = subprocess.run([PHP, str(ROOT / "tests" / "test_statistics.php")], env={**os.environ, "INTERNSHIP_TEST_DB": DB},
+                           capture_output=True, text=True, encoding="utf-8", timeout=600)
+if provision.returncode != 0:
+    raise SystemExit("Không chuẩn bị được dữ liệu thống kê:\n" + provision.stdout[-2000:] + provision.stderr[-2000:])
+FIXTURE = json.loads((ROOT / "tmp" / "statistics_fixture.json").read_text(encoding="utf-8"))
+if FIXTURE.get("database") != DB:
+    raise SystemExit("Tệp fixture không thuộc CSDL kiểm thử hiện tại.")
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 passed = 0

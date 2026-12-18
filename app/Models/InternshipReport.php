@@ -75,8 +75,7 @@ class InternshipReport
                    t.name AS topic_name,
                    a.lecturer_id,
                    ar.lecturer_id AS assignment_reviewer_id,
-                   a.status AS assignment_status,
-                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
+                   a.status AS assignment_status
             FROM `internship_reports` r
             INNER JOIN `milestones` m ON r.milestone_id = m.id
             INNER JOIN `users` u_s ON r.student_id = u_s.id
@@ -160,7 +159,7 @@ class InternshipReport
         // admin: xem toàn bộ báo cáo của phân công đã công bố (chỉ đọc).
         $ownerCondition = $role === 'admin' ? ':reviewer_id > 0' : ($role === 'lecturer'
             ? ':reviewer_id IN (a.lecturer_id, ar.lecturer_id)'
-            : "(t.proposer_id = :reviewer_id OR " . EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . ")
+            : EnterpriseAccess::placementCondition('a.id', ':enterprise_user') . "
                 AND t.type = 'internship' AND p.type = 'internship' AND a.status = 'published'");
 
         $pdo = Database::getConnection();
@@ -184,7 +183,6 @@ class InternshipReport
                    a.lecturer_id,
                    ar.lecturer_id AS assignment_reviewer_id,
                    a.status AS assignment_status,
-                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id,
                    sub.id AS latest_submission_id,
                    sub.file_name AS latest_file_name,
                    sub.submitted_at AS latest_submission_at
@@ -201,10 +199,7 @@ class InternshipReport
               AND a.status = 'published'
             ORDER BY r.submitted_at DESC, r.id DESC
         ");
-        $params = [':reviewer_id' => $reviewerId];
-        if ($role === 'enterprise' && EnterpriseAccess::placementsReady()) {
-            $params[':enterprise_user'] = $reviewerId;
-        }
+        $params = $role === 'enterprise' ? [':enterprise_user' => $reviewerId] : [':reviewer_id' => $reviewerId];
         $stmt->execute($params);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -266,8 +261,7 @@ class InternshipReport
                    r.title AS report_title,
                    a.lecturer_id,
                    ar.lecturer_id AS assignment_reviewer_id,
-                   a.status AS assignment_status,
-                   CASE WHEN t.type = 'internship' AND p.type = 'internship' AND a.status = 'published' THEN t.proposer_id END AS enterprise_id
+                   a.status AS assignment_status
             FROM `report_submissions` sub
             INNER JOIN `internship_reports` r ON sub.report_id = r.id
             INNER JOIN `topic_assignments` a ON r.assignment_id = a.id

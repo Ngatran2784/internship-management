@@ -10,11 +10,11 @@ use PDO;
  * Phạm vi truy cập của tài khoản Đại diện doanh nghiệp đối với một phân công thực tập.
  *
  * Một phân công thuộc phạm vi khi phân công đã công bố, đề tài và đợt là loại thực tập, và:
- *  - đề tài do chính tài khoản đề xuất (topics.proposer_id), hoặc
  *  - sinh viên đang/đã được tiếp nhận (position_placements active/completed) vào vị trí của doanh nghiệp
  *    mà tài khoản là đại diện đang hoạt động, và doanh nghiệp đang hợp tác.
  *
- * Nếu CSDL chưa có migration doanh nghiệp/vị trí, chỉ áp dụng điều kiện người đề xuất.
+ * Đại diện doanh nghiệp không đề xuất đề tài nên quyền chỉ dựa trên quan hệ doanh nghiệp – vị trí – tiếp nhận.
+ * Nếu CSDL chưa có bảng tiếp nhận thì không cấp quyền (placementCondition = '0 = 1').
  */
 final class EnterpriseAccess
 {
@@ -47,14 +47,10 @@ final class EnterpriseAccess
                JOIN internship_periods p ON p.id = a.period_id
               WHERE a.id = :assignment_id AND a.status = 'published'
                 AND t.type = 'internship' AND p.type = 'internship'
-                AND (t.proposer_id = :proposer OR " . self::placementCondition('a.id', ':representative') . ')
+                AND " . self::placementCondition('a.id', ':representative') . '
               LIMIT 1'
         );
-        $params = [':assignment_id' => $assignmentId, ':proposer' => $userId];
-        if (self::placementsReady()) {
-            $params[':representative'] = $userId;
-        }
-        $stmt->execute($params);
+        $stmt->execute([':assignment_id' => $assignmentId, ':representative' => $userId]);
 
         return $stmt->fetchColumn() !== false;
     }

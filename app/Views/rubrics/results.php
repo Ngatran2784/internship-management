@@ -118,6 +118,7 @@ $formatScore = static function (mixed $score): string {
                         <th>Đợt thực tập</th>
                         <th class="text-end">Điểm GVHD</th>
                         <th class="text-end">Điểm GVPB</th>
+                        <th class="text-end" title="Phiếu đánh giá của doanh nghiệp tiếp nhận (chỉ đợt thực tập), hiển thị tham khảo; không tính vào điểm tổng hợp 50/50">Điểm DN</th>
                         <th class="text-end" title="<?= $escape(\App\Models\RubricEvaluation::FINAL_SCORE_RULE) ?>">Điểm tổng hợp <span class="text-secondary small">(50/50)</span></th>
                         <th>Trạng thái kết quả</th>
                         <th>Khóa điểm</th>
@@ -128,7 +129,7 @@ $formatScore = static function (mixed $score): string {
                 <tbody>
                     <?php if ($results === []): ?>
                         <tr>
-                            <td colspan="11" class="text-center py-5 text-secondary">
+                            <td colspan="12" class="text-center py-5 text-secondary">
                                 <span class="empty-state-icon mb-2"><i class="ti ti-clipboard-list fs-2"></i></span>
                                 <div class="fw-medium">Chưa có dữ liệu kết quả đánh giá trong phạm vi hiện tại.</div>
                             </td>
@@ -162,6 +163,7 @@ $formatScore = static function (mixed $score): string {
                                 </td>
                                 <td class="text-end fw-semibold"><?= $escape($formatScore($row['supervisor_score'] ?? null)) ?></td>
                                 <td class="text-end fw-semibold"><?= $escape($formatScore($row['reviewer_score'] ?? null)) ?></td>
+                                <td class="text-end"><?= ($row['topic_type'] ?? '') === 'internship' ? $escape($formatScore($row['enterprise_score'] ?? null)) . (($row['enterprise_status'] ?? '') === 'draft' ? ' <span class="badge bg-secondary-lt">nháp</span>' : '') : '<span class="text-secondary">—</span>' ?></td>
                                 <td class="text-end fw-bold text-primary"><?= $escape($formatScore($row['final_score'] ?? null)) ?></td>
                                 <td>
                                     <span class="badge bg-blue-lt text-blue"><?= $escape($resultLabel) ?></span>

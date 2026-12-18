@@ -141,7 +141,13 @@ final class InternshipPositionController extends Controller
             return;
         }
         try {
-            $this->model()->transition($id, (string)($_POST['status'] ?? ''));
+            $to = (string)($_POST['status'] ?? '');
+            $this->model()->transition($id, $to, AuthController::hasRole('admin', 'department_head'));
+            \App\Models\AuditLog::event('position_status', 'position', $id, true, 'Chuyển vị trí sang ' . $to . '.');
+            if ($to === 'open' && AuthController::hasRole('admin', 'department_head')) {
+                \App\Models\Notification::send(\App\Models\Notification::representativesOfPosition($id), 'position_opened',
+                    'Nhà trường đã duyệt và mở tiếp nhận vị trí thực tập', null, '/positions/detail?id=' . $id);
+            }
             AuthController::setFlash('success', 'Đã cập nhật trạng thái vị trí.');
         } catch (DomainException $exception) {
             AuthController::setFlash('error', $exception->getMessage());

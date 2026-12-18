@@ -481,53 +481,31 @@ $portalTitle = $primaryRole !== null ? ($portalLabels[$primaryRole] ?? 'Cổng t
     <?php if (in_array('enterprise', $userRoles, true) && isset($roleData['enterprise'])): ?>
         <?php $ent = $roleData['enterprise']; ?>
         <div class="d-flex align-items-center justify-content-between mb-3">
-            <h3 class="m-0 text-dark fw-bold"><i class="ti ti-building text-primary me-2"></i>Đề tài Tiếp nhận Thực tập Doanh nghiệp</h3>
+            <h3 class="m-0 text-dark fw-bold"><i class="ti ti-building text-primary me-2"></i>Vị trí thực tập và sinh viên tiếp nhận</h3>
             <div class="btn-list">
-                <a href="<?= $escape($baseUrl) ?>/topics?proposer=me" class="btn btn-sm btn-outline-primary">
-                    <i class="ti ti-folder me-1"></i>Đề tài đã đề xuất (<?= (int)$ent['total_topics'] ?>)
+                <a href="<?= $escape($baseUrl) ?>/positions" class="btn btn-sm btn-outline-primary">
+                    <i class="ti ti-briefcase me-1"></i>Vị trí thực tập (<?= (int)($ent['total_positions'] ?? 0) ?>)
                 </a>
-                <a href="<?= $escape($baseUrl) ?>/topics/create<?= $selectedPeriodId ? '?period_id=' . (int)$selectedPeriodId : '' ?>" class="btn btn-sm btn-primary">
-                    <i class="ti ti-plus me-1"></i>Đề xuất đề tài thực tập
+                <a href="<?= $escape($baseUrl) ?>/placements" class="btn btn-sm btn-primary">
+                    <i class="ti ti-user-check me-1"></i>Tiếp nhận sinh viên
                 </a>
             </div>
         </div>
         <div class="row row-deck row-cards mb-4">
+            <?php foreach ([
+                ['Vị trí đang mở', $ent['open_count'] ?? 0, 'text-success', 'Đang nhận sinh viên'],
+                ['Chỉ tiêu tiếp nhận', $ent['total_capacity'] ?? 0, 'text-azure', 'Tổng chỗ thực tập đã đăng'],
+                ['Đang thực tập', $ent['active_count'] ?? 0, 'text-primary', 'Sinh viên đã tiếp nhận'],
+                ['Đã hoàn thành', $ent['completed_count'] ?? 0, 'text-secondary', 'Kết thúc thực tập'],
+            ] as [$label, $value, $class, $note]): ?>
             <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Đề tài đề xuất</div>
-                        <div class="h2 my-1 text-primary"><?= number_format((int)$ent['total_topics']) ?></div>
-                        <div class="text-secondary small">Của doanh nghiệp trong đợt</div>
-                    </div>
-                </div>
+                <div class="card card-sm"><div class="card-body">
+                    <div class="subheader text-secondary"><?= $escape($label) ?></div>
+                    <div class="h2 my-1 <?= $class ?>"><?= number_format((int)$value) ?></div>
+                    <div class="text-secondary small"><?= $escape($note) ?></div>
+                </div></div>
             </div>
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Đã phê duyệt</div>
-                        <div class="h2 my-1 text-success"><?= number_format((int)$ent['approved_count']) ?></div>
-                        <div class="text-secondary small">Sẵn sàng tiếp nhận sinh viên</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Đang thẩm định</div>
-                        <div class="h2 my-1 text-warning"><?= number_format((int)$ent['pending_count']) ?></div>
-                        <div class="text-secondary small">Chờ Trưởng bộ môn duyệt</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-                <div class="card card-sm">
-                    <div class="card-body">
-                        <div class="subheader text-secondary">Chỉ tiêu tiếp nhận</div>
-                        <div class="h2 my-1 text-azure"><?= number_format((int)$ent['total_capacity']) ?></div>
-                        <div class="text-secondary small">Tổng chỗ sinh viên thực tập</div>
-                    </div>
-                </div>
-            </div>
+            <?php endforeach; ?>
         </div>
     <?php endif; ?>
 

@@ -131,17 +131,98 @@ document.addEventListener('show.bs.modal', (event) => {
         const cell = modal.querySelector(`[data-rv="${key}"]`);
         if (cell) cell.textContent = data['rv' + key[0].toUpperCase() + key.slice(1)] || '';
     });
-    const select = form.elements.reviewer_id;
-    [...select.options].forEach((option) => {
-        // GVHD không được làm phản biện (máy chủ cũng chặn); người đang phản biện không cần chọn lại.
-        const blocked = option.value !== '' && (option.value === data.rvSupervisorId || option.value === data.rvCurrentId);
-        option.disabled = blocked;
-        option.hidden = blocked;
-    });
-    select.value = '';
-    const search = modal.querySelector('.ui-select-search');
-    if (search) { search.value = ''; search.dispatchEvent(new Event('input')); }
+    loadReviewerSuggestions(modal, form, data.rvAssignment);
 });
 document.addEventListener('shown.bs.modal', (event) => {
-    if (event.target.id === 'ah-reviewer') event.target.querySelector('.ui-select-search, select[name="reviewer_id"]')?.focus();
+    if (event.target.id === 'ah-reviewer') event.target.querySelector('#ah-reviewer-filter')?.focus();
 });
+
+// Danh sách giảng viên phản biện xếp theo điểm phù hợp; giảng viên không đủ điều kiện hiển thị cuối kèm lý do.
+function loadReviewerSuggestions(modal, form, assignmentId) {
+    const list = modal.querySelector('#ah-reviewer-list');
+    const filter = modal.querySelector('#ah-reviewer-filter');
+    filter.value = '';
+    list.replaceChildren(textRow('Đang tải gợi ý…'));
+    fetch(`${form.dataset.suggestUrl}?assignment_id=${encodeURIComponent(assignmentId)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then((response) => response.json())
+        .then((payload) => {
+            if (!payload.ok) throw new Error(payload.error || 'Không tải được gợi ý.');
+            renderReviewerList(list, form, payload.candidates, assignmentId);
+            const def = form.querySelector('#ah-reviewer-default-quota');
+            const defSave = form.querySelector('[data-rv="default-quota-save"]');
+            if (def && defSave) {
+                def.value = payload.default_quota;
+                defSave.onclick = () => {
+                    const body = new URLSearchParams({ _csrf: form.dataset.csrf, period_id: form.elements.period_id.value, scope: 'period', slots: def.value });
+                    fetch(form.dataset.quotaUrl, { method: 'POST', body, credentials: 'same-origin', redirect: 'manual' })
+                        .then(() => loadReviewerSuggestions(form.closest('.modal'), form, assignmentId));
+                };
+            }
+        })
+        .catch((error) => list.replaceChildren(textRow(error.message)));
+    filter.oninput = () => {
+        const needle = filter.value.trim().toLowerCase();
+        list.querySelectorAll('[data-search]').forEach((row) => { row.hidden = needle !== '' && !row.dataset.search.includes(needle); });
+    };
+}
+function textRow(text) {
+    const row = document.createElement('div');
+    row.className = 'list-group-item text-secondary';
+    row.textContent = text;
+    return row;
+}
+function renderReviewerList(list, form, candidates, assignmentId) {
+    const rows = [];
+    const heading = (text) => { const h = document.createElement('div'); h.className = 'list-group-item bg-light fw-semibold small'; h.textContent = text; return h; };
+    const best = candidates.filter((c) => c.selectable);
+    const blocked = candidates.filter((c) => !c.selectable);
+    if (best.length) rows.push(heading('Gợi ý theo mức phù hợp (cao → thấp)'));
+    best.forEach((c) => rows.push(reviewerRow(c, form, assignmentId)));
+    if (blocked.length) rows.push(heading('Không thể chọn'));
+    blocked.forEach((c) => rows.push(reviewerRow(c, form, assignmentId)));
+    list.replaceChildren(...(rows.length ? rows : [textRow('Chưa có giảng viên nào.')]));
+}
+function reviewerRow(c, form, assignmentId) {
+    const row = document.createElement('label');
+    row.className = 'list-group-item d-flex gap-2 align-items-start' + (c.selectable ? '' : ' text-secondary');
+    row.dataset.search = (c.full_name + ' ' + c.expertise.join(' ')).toLowerCase();
+    const radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'reviewer_id'; radio.value = c.id; radio.required = true;
+    radio.className = 'form-check-input mt-1'; radio.disabled = !c.selectable;
+    const body = document.createElement('div');
+    body.className = 'flex-grow-1';
+    const title = document.createElement('div');
+    title.className = 'fw-semibold';
+    title.textContent = (c.rank ? '#' + c.rank + ' ' : '') + c.full_name;
+    const badge = document.createElement('span');
+    badge.className = 'badge ms-2 ' + (c.selectable ? (c.score >= 40 ? 'bg-green-lt' : 'bg-azure-lt') : 'bg-secondary-lt');
+    badge.textContent = c.selectable ? 'Phù hợp ' + c.score + '/100' : 'Không chọn được';
+    title.append(badge);
+    const meta = document.createElement('div');
+    meta.className = 'small text-secondary';
+    meta.textContent = 'Chuyên môn: ' + (c.expertise.length ? c.expertise.join(', ') : 'chưa khai báo') + ' · Đang phản biện: ' + c.load + ' hồ sơ · Còn ' + c.remaining + '/' + c.quota + ' chỉ tiêu' + (c.custom_quota ? ' (riêng)' : ' (mặc định của đợt)');
+    const why = document.createElement('div');
+    why.className = 'small';
+    why.textContent = c.selectable ? 'Lý do: ' + c.reasons.join('; ') : c.blocked_reason;
+    body.append(title, meta, why);
+    row.append(radio, body);
+    const quota = document.createElement('span');
+    quota.className = 'ms-auto small text-nowrap';
+    const input = document.createElement('input');
+    input.type = 'number'; input.min = '0'; input.max = '50'; input.value = c.quota;
+    input.className = 'form-control form-control-sm d-inline-block'; input.style.width = '4.5rem';
+    input.setAttribute('aria-label', 'Chỉ tiêu phản biện của ' + c.full_name);
+    const save = document.createElement('button');
+    save.type = 'button'; save.className = 'btn btn-sm btn-outline-secondary ms-1'; save.textContent = 'Lưu';
+    save.title = 'Lưu chỉ tiêu phản biện của giảng viên trong đợt';
+    save.addEventListener('click', (event) => {
+        event.preventDefault(); event.stopPropagation();
+        const body = new URLSearchParams({ _csrf: form.dataset.csrf, period_id: form.elements.period_id.value, lecturer_id: c.id, slots: input.value });
+        fetch(form.dataset.quotaUrl, { method: 'POST', body, credentials: 'same-origin', redirect: 'manual' })
+            .then(() => loadReviewerSuggestions(form.closest('.modal'), form, assignmentId));
+    });
+    input.addEventListener('click', (event) => event.stopPropagation());
+    quota.append(input, save);
+    row.append(quota);
+    return row;
+}

@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS `internship_periods` (
   `end_date` date NOT NULL COMMENT 'Ngày kết thúc đợt (YYYY-MM-DD)',
   `status` enum('draft','active','closed') NOT NULL DEFAULT 'draft' COMMENT 'Trạng thái đợt: draft (Nháp/Chưa mở), active (Đang diễn ra), closed (Đã kết thúc/Đóng)',
   `description` text DEFAULT NULL COMMENT 'Mô tả chi tiết, quy định hoặc thông báo cho đợt',
+  `eligibility_rules` longtext DEFAULT NULL COMMENT 'JSON điều kiện tham gia của đợt: ngành, khóa, lớp, tín chỉ, GPA, học phần tiên quyết, trạng thái học tập',
+  `schedule` longtext DEFAULT NULL COMMENT 'JSON mốc thời gian: đăng ký nguyện vọng, phân công, nộp báo cáo, đánh giá, công bố',
+  `reviewer_default_quota` smallint(5) unsigned DEFAULT NULL COMMENT 'Chỉ tiêu phản biện mặc định của đợt cho mỗi giảng viên (NULL = dùng cấu hình hệ thống reviewer_default_quota); reviewer_quotas ghi đè cho từng giảng viên',
   `created_at` datetime NOT NULL DEFAULT current_timestamp() COMMENT 'Thời điểm tạo bản ghi',
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp() COMMENT 'Thời điểm cập nhật cuối',
   PRIMARY KEY (`id`),
@@ -346,6 +349,33 @@ CREATE TABLE IF NOT EXISTS `position_placements` (
   CONSTRAINT `chk_placements_dates` CHECK (`ended_at` is null or `ended_at` >= `started_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Lịch sử tiếp nhận sinh viên vào vị trí thực tập';
 
+-- Bảng `position_applications`
+CREATE TABLE IF NOT EXISTS `position_applications` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Khóa chính tự tăng',
+  `position_id` int(10) unsigned NOT NULL COMMENT 'Vị trí thực tập ứng tuyển (internship_positions.id)',
+  `assignment_id` int(10) unsigned NOT NULL COMMENT 'Phân công thực tập đã công bố của sinh viên (topic_assignments.id)',
+  `student_id` int(10) unsigned NOT NULL COMMENT 'Sinh viên ứng tuyển (users.id)',
+  `motivation` varchar(1000) DEFAULT NULL COMMENT 'Thư giới thiệu / mong muốn của sinh viên',
+  `status` enum('pending','accepted','rejected','withdrawn') NOT NULL DEFAULT 'pending' COMMENT 'pending: chờ doanh nghiệp xét, accepted: đã tiếp nhận, rejected: từ chối, withdrawn: sinh viên rút hoặc đã được tiếp nhận nơi khác',
+  `decision_note` varchar(255) DEFAULT NULL COMMENT 'Lý do từ chối / ghi chú khi tiếp nhận',
+  `decided_by` int(10) unsigned DEFAULT NULL COMMENT 'Đại diện doanh nghiệp xử lý (users.id)',
+  `decided_at` datetime DEFAULT NULL COMMENT 'Thời điểm xử lý',
+  `placement_id` int(10) unsigned DEFAULT NULL COMMENT 'Bản ghi tiếp nhận được tạo khi chấp nhận (position_placements.id)',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp() COMMENT 'Thời điểm ứng tuyển',
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp() COMMENT 'Thời điểm cập nhật cuối',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_applications_position_assignment` (`position_id`,`assignment_id`),
+  KEY `idx_applications_student_status` (`student_id`,`status`),
+  KEY `idx_applications_assignment_status` (`assignment_id`,`status`),
+  KEY `fk_applications_decided_by` (`decided_by`),
+  KEY `fk_applications_placement` (`placement_id`),
+  CONSTRAINT `fk_applications_position` FOREIGN KEY (`position_id`) REFERENCES `internship_positions` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_applications_assignment` FOREIGN KEY (`assignment_id`) REFERENCES `topic_assignments` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_applications_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_applications_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_applications_placement` FOREIGN KEY (`placement_id`) REFERENCES `position_placements` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Đơn ứng tuyển vị trí thực tập của sinh viên và kết quả xét của doanh nghiệp';
+
 -- Bảng `project_assignment_locks`
 CREATE TABLE IF NOT EXISTS `project_assignment_locks` (
   `assignment_id` int(10) unsigned NOT NULL,
@@ -353,10 +383,34 @@ CREATE TABLE IF NOT EXISTS `project_assignment_locks` (
   CONSTRAINT `project_assignment_locks_ibfk_1` FOREIGN KEY (`assignment_id`) REFERENCES `topic_assignments` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Bảng `student_academic_records`
+CREATE TABLE IF NOT EXISTS `student_academic_records` (
+  `student_id` int(10) unsigned NOT NULL COMMENT 'Sinh viên (users.id)',
+  `major` varchar(100) NOT NULL DEFAULT '' COMMENT 'Ngành học chính thức',
+  `cohort` varchar(30) NOT NULL DEFAULT '' COMMENT 'Khóa học chính thức',
+  `class_name` varchar(50) NOT NULL DEFAULT '' COMMENT 'Lớp chính thức',
+  `credits_earned` smallint(5) unsigned NOT NULL DEFAULT 0 COMMENT 'Số tín chỉ tích lũy chính thức',
+  `gpa` decimal(3,2) DEFAULT NULL COMMENT 'GPA tích lũy chính thức (thang 4)',
+  `academic_status` enum('studying','suspended','dropped','graduated') NOT NULL DEFAULT 'studying' COMMENT 'Trạng thái học tập',
+  `completed_courses` text DEFAULT NULL COMMENT 'JSON danh sách mã học phần đã hoàn thành',
+  `source` varchar(30) NOT NULL DEFAULT 'manual' COMMENT 'manual hoặc excel',
+  `updated_by` int(10) unsigned DEFAULT NULL COMMENT 'Quản trị viên cập nhật gần nhất (users.id)',
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`student_id`),
+  KEY `idx_academic_scope` (`major`,`cohort`,`class_name`),
+  CONSTRAINT `fk_academic_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_academic_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `chk_academic_gpa` CHECK (`gpa` is null or (`gpa` >= 0 and `gpa` <= 4))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Dữ liệu học tập chính thức của sinh viên (sinh viên chỉ được xem)';
+
 -- Bảng `project_eligible_students`
+-- Danh sách sinh viên đủ điều kiện dùng chung cho thực tập và đồ án; giữ tên bảng cũ để tương thích.
 CREATE TABLE IF NOT EXISTS `project_eligible_students` (
   `period_id` int(10) unsigned NOT NULL,
   `student_id` int(10) unsigned NOT NULL,
+  `confirmed_by` int(10) unsigned DEFAULT NULL COMMENT 'Trưởng bộ môn xác nhận danh sách (users.id)',
+  `confirmed_at` datetime DEFAULT NULL COMMENT 'Thời điểm xác nhận',
+  `exception_reason` varchar(255) DEFAULT NULL COMMENT 'Lý do khi xác nhận ngoại lệ (hệ thống xét chưa đủ điều kiện hoặc thiếu dữ liệu)',
   PRIMARY KEY (`period_id`,`student_id`),
   KEY `student_id` (`student_id`),
   CONSTRAINT `project_eligible_students_ibfk_1` FOREIGN KEY (`period_id`) REFERENCES `internship_periods` (`id`),
@@ -428,6 +482,21 @@ CREATE TABLE IF NOT EXISTS `project_quota_requests` (
   CONSTRAINT `project_quota_requests_ibfk_1` FOREIGN KEY (`period_id`) REFERENCES `internship_periods` (`id`),
   CONSTRAINT `project_quota_requests_ibfk_2` FOREIGN KEY (`lecturer_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Bảng `reviewer_quotas`
+CREATE TABLE IF NOT EXISTS `reviewer_quotas` (
+  `period_id` int(10) unsigned NOT NULL COMMENT 'Đợt thực tập/đồ án (internship_periods.id)',
+  `lecturer_id` int(10) unsigned NOT NULL COMMENT 'Giảng viên phản biện (users.id)',
+  `slots` smallint(5) unsigned NOT NULL COMMENT 'Chỉ tiêu số hồ sơ phản biện tối đa trong đợt',
+  `updated_by` int(10) unsigned DEFAULT NULL COMMENT 'Trưởng bộ môn cập nhật gần nhất (users.id)',
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`period_id`,`lecturer_id`),
+  KEY `idx_reviewer_quotas_lecturer` (`lecturer_id`),
+  CONSTRAINT `fk_reviewer_quotas_period` FOREIGN KEY (`period_id`) REFERENCES `internship_periods` (`id`),
+  CONSTRAINT `fk_reviewer_quotas_lecturer` FOREIGN KEY (`lecturer_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_reviewer_quotas_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `chk_reviewer_quotas_slots` CHECK (`slots` <= 50)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Chỉ tiêu phản biện của giảng viên theo đợt';
 
 -- Bảng `project_supervisor_quotas`
 CREATE TABLE IF NOT EXISTS `project_supervisor_quotas` (
@@ -509,7 +578,7 @@ CREATE TABLE IF NOT EXISTS `roles` (
 CREATE TABLE IF NOT EXISTS `rubrics` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Khóa chính tự tăng',
   `period_id` int(10) unsigned NOT NULL COMMENT 'Đợt thực tập / đồ án áp dụng (internship_periods.id)',
-  `form_type` enum('supervisor','reviewer') NOT NULL COMMENT 'Loại phiếu: supervisor (GVHD), reviewer (GVPB)',
+  `form_type` enum('supervisor','reviewer','enterprise') NOT NULL COMMENT 'Loại phiếu: supervisor (GVHD), reviewer (GVPB), enterprise (doanh nghiệp tiếp nhận, chỉ đợt thực tập)',
   `name` varchar(255) NOT NULL COMMENT 'Tên bộ rubric',
   `description` text DEFAULT NULL COMMENT 'Mô tả hoặc hướng dẫn áp dụng rubric',
   `max_score` decimal(4,2) NOT NULL DEFAULT 10.00 COMMENT 'Thang điểm tối đa của bộ rubric (mặc định 10.00)',
@@ -523,7 +592,7 @@ CREATE TABLE IF NOT EXISTS `rubrics` (
   CONSTRAINT `fk_rubrics_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rubrics_period` FOREIGN KEY (`period_id`) REFERENCES `internship_periods` (`id`) ON UPDATE CASCADE,
   CONSTRAINT `chk_rubrics_max_score` CHECK (`max_score` > 0 and `max_score` <= 100)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bộ rubric chấm điểm theo đợt và loại phiếu GVHD/GVPB';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Bộ rubric chấm điểm theo đợt và loại phiếu GVHD/GVPB/doanh nghiệp';
 
 -- Bảng `rubric_criteria`
 CREATE TABLE IF NOT EXISTS `rubric_criteria` (
@@ -549,11 +618,11 @@ CREATE TABLE IF NOT EXISTS `rubric_evaluations` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Khóa chính tự tăng',
   `assignment_id` int(10) unsigned NOT NULL COMMENT 'Kết quả phân công đề tài (topic_assignments.id)',
   `rubric_id` int(10) unsigned NOT NULL COMMENT 'Bộ rubric đã dùng để chấm (rubrics.id)',
-  `form_type` enum('supervisor','reviewer') NOT NULL COMMENT 'Loại phiếu: supervisor (GVHD), reviewer (GVPB)',
-  `evaluator_id` int(10) unsigned NOT NULL COMMENT 'Giảng viên thực hiện chấm điểm (users.id)',
+  `form_type` enum('supervisor','reviewer','enterprise') NOT NULL COMMENT 'Loại phiếu: supervisor (GVHD), reviewer (GVPB), enterprise (doanh nghiệp tiếp nhận, chỉ đợt thực tập)',
+  `evaluator_id` int(10) unsigned NOT NULL COMMENT 'Người chấm: GVHD, GVPB hoặc đại diện doanh nghiệp (users.id)',
   `total_score` decimal(4,2) NOT NULL DEFAULT 0.00 COMMENT 'Tổng điểm quy đổi = Σ(điểm tiêu chí * trọng số / 100), làm tròn 2 chữ số',
   `general_comment` text DEFAULT NULL COMMENT 'Nhận xét chung của giảng viên',
-  `status` enum('draft','submitted','locked','published') NOT NULL DEFAULT 'draft' COMMENT 'Trạng thái: draft (nháp), submitted (đã lưu), locked (đã khóa), published (đã công bố)',
+  `status` enum('draft','submitted','locked','published') NOT NULL DEFAULT 'draft' COMMENT 'Trạng thái: draft (nháp), submitted (đã hoàn thành), locked (đã khóa), published (đã công bố)',
   `locked_at` datetime DEFAULT NULL COMMENT 'Thời điểm khóa phiếu chấm',
   `locked_by` int(10) unsigned DEFAULT NULL COMMENT 'Người khóa phiếu chấm (users.id)',
   `published_at` datetime DEFAULT NULL COMMENT 'Thời điểm công bố điểm',
@@ -570,7 +639,22 @@ CREATE TABLE IF NOT EXISTS `rubric_evaluations` (
   CONSTRAINT `fk_rubric_eval_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rubric_eval_rubric` FOREIGN KEY (`rubric_id`) REFERENCES `rubrics` (`id`) ON UPDATE CASCADE,
   CONSTRAINT `chk_rubric_eval_total_score` CHECK (`total_score` >= 0 and `total_score` <= 100)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Phiếu chấm rubric của GVHD và GVPB theo kết quả phân công';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Phiếu chấm rubric của GVHD, GVPB và doanh nghiệp theo kết quả phân công';
+
+-- Bảng `notifications`
+CREATE TABLE IF NOT EXISTS `notifications` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Khóa chính tự tăng',
+  `user_id` int(10) unsigned NOT NULL COMMENT 'Người nhận (users.id)',
+  `type` varchar(40) NOT NULL COMMENT 'Loại sự kiện nghiệp vụ (topic_reviewed, assignment_published, ...)',
+  `title` varchar(255) NOT NULL COMMENT 'Tiêu đề thông báo',
+  `body` varchar(1000) DEFAULT NULL COMMENT 'Nội dung ngắn',
+  `link` varchar(255) DEFAULT NULL COMMENT 'Đường dẫn nội bộ tới trang liên quan (bắt đầu bằng /)',
+  `read_at` datetime DEFAULT NULL COMMENT 'Thời điểm đã đọc (NULL = chưa đọc)',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp() COMMENT 'Thời điểm tạo',
+  PRIMARY KEY (`id`),
+  KEY `idx_notifications_user_read` (`user_id`,`read_at`,`id`),
+  CONSTRAINT `fk_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Thông báo trong hệ thống theo sự kiện nghiệp vụ';
 
 -- Bảng `rubric_evaluation_scores`
 CREATE TABLE IF NOT EXISTS `rubric_evaluation_scores` (

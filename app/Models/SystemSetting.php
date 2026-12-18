@@ -33,6 +33,8 @@ final class SystemSetting
             'label' => 'Thời gian khóa tạm thời (phút)'],
         'audit_business_events' => ['default' => '1', 'type' => 'choice', 'options' => ['0', '1'],
             'label' => 'Ghi nhật ký nghiệp vụ'],
+        'reviewer_default_quota' => ['default' => '5', 'type' => 'int', 'min' => 0, 'max' => 50,
+            'label' => 'Chỉ tiêu phản biện mặc định mỗi giảng viên (khi đợt chưa đặt riêng)'],
     ];
 
     /** Giữ tương thích với mã cũ dùng DEFAULTS/PAGE_SIZES. */
@@ -44,6 +46,7 @@ final class SystemSetting
         'login_max_attempts' => '5',
         'login_lock_minutes' => '15',
         'audit_business_events' => '1',
+        'reviewer_default_quota' => '5',
     ];
     public const PAGE_SIZES = ['10', '25', '50', '100'];
 

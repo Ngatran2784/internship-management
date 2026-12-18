@@ -110,9 +110,15 @@ internship_period = int(sql("SELECT id FROM internship_periods WHERE type='inter
 head.action("preview", "department_head", internship_period, status=422)
 unregistered = int(sql(f"INSERT INTO users (username,email,password,full_name,status) SELECT 'mcmf_{suffix}','mcmf_{suffix}@example.test',password,'Unregistered fixture',1 FROM users WHERE id={ids['sv001']}; SELECT LAST_INSERT_ID();"))
 sql(f"INSERT INTO user_roles (user_id,role_id) SELECT {unregistered},id FROM roles WHERE name='student'")
-head.action("eligible", "department_head", period, student_id=unregistered)
-for name in ("sv001", "admin_sv"):
-    head.action("eligible", "department_head", period, student_id=ids[name])
+# Danh sách đủ điều kiện: Trưởng bộ môn xác nhận các sinh viên hệ thống xét đạt (đợt không đặt quy tắc học vụ).
+code, _, _ = head.call("/periods/eligibility", {"period_id": period, "action": "confirm_selected",
+                                                 "student_ids[]": [unregistered, ids["sv001"], ids["admin_sv"]]})
+check("department head confirms the eligible students", code == 302 and sql(
+    f"SELECT COUNT(*) FROM project_eligible_students WHERE period_id={period} AND confirmed_by={ids['tbm001']}") == "3")
+check("admin cannot confirm eligibility", admin.call("/periods/eligibility", {"period_id": period, "action": "confirm_all"})[0] == 403)
+check("eligibility shortcut keeps the selected project period",
+      f'/periods/eligibility?period_id={period}' in html(head, f'/assignments?period_id={period}&tab=wishes')[1])
+head.action("eligible", "department_head", period, status=422, student_id=ids["sv001"])
 lecturer.action("quota_request", "lecturer", period, slots=2)
 check("request is not an official quota", sql(f"SELECT COUNT(*) FROM project_supervisor_quotas WHERE period_id={period}") == "0")
 head.action("quota", "department_head", period, lecturer_id=ids["gv001"], slots=2)
@@ -145,9 +151,14 @@ def result():
     return json.loads(sql(f"SELECT result FROM project_matching_runs WHERE id={run()}"))
 
 
-check("unreviewed registrations are excluded", result()["rows"] == [])
+# Chưa đánh giá ≠ từ chối: nguyện vọng chưa được GVHD xét vẫn là cạnh hợp lệ (trung lập), chỉ "rejected" mới loại cạnh.
+first = result()["rows"]
+check("unreviewed registrations stay valid neutral edges",
+      str(ids["sv001"]) in first and str(ids["admin_sv"]) in first
+      and all(row["topic_id"] in (x, y) for row in first.values()))
 check("eligible unregistered student remains in results", str(unregistered) in result()["missing"])
-head.action("manual", "department_head", period, status=422, student_id=ids["sv001"], topic_id=x)
+# Xếp thủ công chỉ vào lựa chọn hợp lệ của sinh viên: Y không nằm trong nguyện vọng/dự phòng của sv001.
+head.action("manual", "department_head", period, status=422, student_id=ids["sv001"], topic_id=y)
 stale = run()
 lecturer.action("review", "lecturer", period, topic_id=x, student_id=ids["sv001"], decision="accepted", rank=2)
 lecturer.action("review", "lecturer", period, topic_id=x, student_id=ids["admin_sv"], decision="accepted", rank=1)
