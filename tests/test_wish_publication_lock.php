@@ -41,6 +41,7 @@ try {
         VALUES(?,?,'internship',CURDATE(),CURDATE()+INTERVAL 5 DAY,'active')");
     $stmt->execute([$key, $key]);
     $period = (int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$period,$student]);
     $stmt = $pdo->prepare("INSERT INTO topics(code,name,type,period_id,proposer_id,status)
         VALUES(?,?,'internship',?,?,'approved')");
     $stmt->execute([$key, $key, $period, $lecturer]);
@@ -82,7 +83,7 @@ try {
         proc_close($child);
     }
     if ($period) {
-        foreach (['topic_wishes', 'topic_assignments', 'topics'] as $table) {
+        foreach (['topic_wishes', 'topic_assignments', 'topics', 'project_eligible_students'] as $table) {
             $pdo->prepare("DELETE FROM $table WHERE period_id=?")->execute([$period]);
         }
         $pdo->prepare('DELETE FROM internship_periods WHERE id=?')->execute([$period]);

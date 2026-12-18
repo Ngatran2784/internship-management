@@ -40,6 +40,15 @@ final class AuditLog
         'assign_reviewer' => 'Gán giảng viên phản biện',
         'assignment_exception' => 'Phân công ngoại lệ',
         'topic_supervisor' => 'Chỉ định giảng viên hướng dẫn',
+        'confirm_eligibility' => 'Xác nhận danh sách đủ điều kiện',
+        'update_reviewer_quota' => 'Cập nhật chỉ tiêu phản biện',
+        'submit' => 'Hoàn thành phiếu chấm',
+        'lock' => 'Khóa điểm',
+        'publish_result' => 'Công bố kết quả đánh giá',
+        'rubric' => 'Quản lý bộ tiêu chí',
+        'apply' => 'Ứng tuyển vị trí thực tập',
+        'application' => 'Xử lý đơn ứng tuyển',
+        'position_status' => 'Đổi trạng thái vị trí thực tập',
     ];
 
     public const SECURITY_ACTIONS = [
@@ -52,6 +61,11 @@ final class AuditLog
         'milestone' => 'Mốc tiến độ',
         'topic' => 'Đề tài',
         'assignment' => 'Phân công',
+        'academic_record' => 'Dữ liệu học tập',
+        'rubric' => 'Bộ tiêu chí',
+        'rubric_evaluation' => 'Phiếu chấm',
+        'position' => 'Vị trí thực tập',
+        'application' => 'Đơn ứng tuyển',
         'system_settings' => 'Cấu hình hệ thống',
     ];
 

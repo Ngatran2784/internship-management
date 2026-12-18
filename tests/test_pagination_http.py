@@ -112,10 +112,29 @@ for path, query in filters.items():
                                                             for k, v in query.items()) for a in links))
 
 for path in ["/users", "/enterprises", "/rubrics/results"]:
-    for needle in ["no_such_record_9fd611", "' OR 1=1 --", '\"><svg onload="alert(771)">', "%", "_"]:
+    for needle in ["no_such_record_9fd611", "' OR 1=1 --", '\"><svg onload="alert(771)">']:
         soup, rows, summary = page(admin, path, {"keyword": needle, "page": 99999})
         check(f"{path} literal search / XSS {needle!r}", not rows and summary == [0, 0, 0]
               and not soup.select('svg[onload]'))
+
+# Ký tự đại diện của LIKE ('%' và '_') phải được tìm theo NGHĨA ĐEN: số kết quả bằng đúng số bản ghi thực sự chứa
+# ký tự đó (đếm độc lập bằng LOCATE, không dùng LIKE). Trước đây bài kiểm thử giả định dữ liệu không có '_' nên kỳ vọng
+# rỗng; dữ liệu hợp lệ có tài khoản như "tbm_gv" nên kỳ vọng đúng là "chỉ các bản ghi chứa '_' thật", không phải rỗng.
+literal_sql = {
+    "/users": "SELECT COUNT(*) FROM users u WHERE LOCATE({n}, u.username) OR LOCATE({n}, u.email) OR LOCATE({n}, u.full_name)",
+    "/enterprises": "SELECT COUNT(*) FROM enterprises e WHERE LOCATE({n}, e.code) OR LOCATE({n}, e.name) OR LOCATE({n}, COALESCE(e.tax_code, ''))",
+    "/rubrics/results": "SELECT COUNT(*) FROM topic_assignments a JOIN users u ON u.id = a.student_id JOIN topics t ON t.id = a.topic_id"
+                        " WHERE a.status = 'published' AND (LOCATE({n}, u.username) OR LOCATE({n}, u.full_name) OR LOCATE({n}, t.name))",
+}
+all_rows = {path: page(admin, path)[2][-1] for path in literal_sql}
+for path, query in literal_sql.items():
+    for needle in ["%", "_"]:
+        expected = int(sql(query.format(n="'" + needle + "'")))
+        _, rows, summary = page(admin, path, {"keyword": needle})
+        check(f"{path} '{needle}' is literal: {summary[-1]} results = {expected} records containing '{needle}'",
+              summary[-1] == expected and len(rows) == min(expected, 20))
+        if expected < all_rows[path]:
+            check(f"{path} '{needle}' is not a wildcard (would match all {all_rows[path]} rows)", summary[-1] < all_rows[path])
 
 access = {
     "TBM01": {"/users": 403, "/enterprises": 200, "/rubrics/results": 200, "/placements": 200, "/internship-reports": 403},

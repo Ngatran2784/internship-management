@@ -6,18 +6,23 @@ $menu = [
     ['/profile', 'Hồ sơ cá nhân', 'ti-user', []],
     ['/users', 'Quản lý người dùng', 'ti-users', ['admin']],
     ['/periods', 'Đợt thực tập & đồ án', 'ti-calendar', ['admin']],
-    ['/topics', 'Danh sách đề tài', 'ti-books', ['admin', 'department_head', 'lecturer', 'enterprise', 'student']],
-    ['/topics/create', 'Đề xuất đề tài', 'ti-file-plus', ['lecturer', 'enterprise']],
+    ['/academic-records', 'Dữ liệu học vụ', 'ti-school', ['admin']],
+    ['/periods/eligibility', 'Xét điều kiện tham gia', 'ti-user-check', ['admin', 'department_head']],
+    ['/topics', 'Danh sách đề tài', 'ti-books', ['admin', 'department_head', 'lecturer', 'student']],
+    ['/topics/create', 'Đề xuất đề tài', 'ti-file-plus', ['lecturer']],
     ['/topics/pending', 'Đề tài chờ duyệt', 'ti-checklist', ['department_head']],
     ['/assignments', 'Phân công đề tài', 'ti-list-check', ['department_head', 'admin']],
     ['/assignments/my-students', 'Sinh viên được giao', 'ti-school', ['lecturer']],
     ['/rubrics/reviewer-dossiers', 'Hồ sơ phản biện', 'ti-clipboard-check', ['lecturer']],
+    ['/rubrics', 'Bộ tiêu chí đánh giá', 'ti-list-details', ['admin', 'department_head']],
     ['/rubrics/results', 'Quản lý kết quả đánh giá', 'ti-report-analytics', ['admin', 'department_head']],
     ['/rubrics/student-result', 'Kết quả đánh giá', 'ti-certificate', ['student']],
     ['/enterprises', 'Quản lý doanh nghiệp', 'ti-building-skyscraper', ['admin', 'department_head']],
     ['/positions', 'Vị trí thực tập', 'ti-briefcase', ['admin', 'department_head', 'enterprise']],
     ['/placements', 'Tiếp nhận sinh viên', 'ti-user-check', ['admin', 'department_head', 'enterprise']],
+    ['/applications', 'Ứng tuyển vị trí thực tập', 'ti-send', ['student', 'enterprise', 'admin', 'department_head']],
     ['/assignments/enterprise-students', 'Sinh viên tại doanh nghiệp', 'ti-building', ['enterprise']],
+    ['/my-academic', 'Học vụ & điều kiện tham gia', 'ti-school', ['student']],
     ['/wishes', 'Đăng ký nguyện vọng', 'ti-list-numbers', ['student']],
     ['/assignments/my-result', 'Kết quả phân công', 'ti-award', ['student']],
     // Trưởng bộ môn/Quản trị viên xem đồ án trong "Phân công đề tài"; mục này chỉ còn chức năng riêng của SV/GV.
@@ -56,6 +61,9 @@ $path = str_replace(
 // Không còn mục riêng "Báo cáo cần nhận xét": mọi trang /report-reviews* đánh dấu mục "Báo cáo".
 if (str_starts_with($path, '/report-reviews')) {
     $path = '/internship-reports';
+}
+if ($path === '/rubrics/enterprise') {
+    $path = '/assignments/enterprise-students';
 }
 if ($path === '/rubrics/reviewer') {
     $path = '/rubrics/reviewer-dossiers';

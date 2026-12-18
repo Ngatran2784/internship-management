@@ -62,6 +62,8 @@ use App\Controllers\TopicWishController;
 use App\Controllers\ProjectMatchingController;
 use App\Controllers\TopicAssignmentController;
 use App\Controllers\RubricEvaluationController;
+use App\Controllers\RubricController;
+use App\Controllers\PositionApplicationController;
 use App\Controllers\EnterpriseController;
 use App\Controllers\InternshipPositionController;
 use App\Controllers\PositionPlacementController;
@@ -125,6 +127,13 @@ $router->get('/periods/create',   [InternshipPeriodController::class, 'create'])
 $router->post('/periods/create',  [InternshipPeriodController::class, 'store']);
 $router->post('/periods',         [InternshipPeriodController::class, 'store']);
 $router->get('/periods/detail',   [InternshipPeriodController::class, 'show']);
+$router->get('/periods/eligibility', [\App\Controllers\PeriodEligibilityController::class, 'index']);
+$router->post('/periods/eligibility', [\App\Controllers\PeriodEligibilityController::class, 'store']);
+$router->get('/periods/eligibility/export', [\App\Controllers\PeriodEligibilityController::class, 'export']);
+$router->get('/academic-records', [\App\Controllers\AcademicRecordController::class, 'index']);
+$router->post('/academic-records/save', [\App\Controllers\AcademicRecordController::class, 'save']);
+$router->post('/academic-records/import', [\App\Controllers\AcademicRecordController::class, 'import']);
+$router->get('/academic-records/template', [\App\Controllers\AcademicRecordController::class, 'template']);
 $router->get('/periods/edit',     [InternshipPeriodController::class, 'edit']);
 $router->post('/periods/update',  [InternshipPeriodController::class, 'update']);
 $router->post('/periods/edit',    [InternshipPeriodController::class, 'update']);
@@ -176,6 +185,8 @@ $router->post('/assignments/manual',             [TopicAssignmentController::cla
 $router->get('/assignments/preview',             [TopicAssignmentController::class, 'preview']);
 $router->post('/assignments/auto-match',         [TopicAssignmentController::class, 'autoMatch']);
 $router->post('/assignments/reviewer', [TopicAssignmentController::class, 'assignReviewer']);
+$router->get('/assignments/reviewer-suggestions', [TopicAssignmentController::class, 'reviewerSuggestions']);
+$router->post('/assignments/reviewer-quota', [TopicAssignmentController::class, 'saveReviewerQuota']);
 $router->post('/assignments/publish',            [TopicAssignmentController::class, 'publish']);
 $router->post('/assignments/unpublish',          [TopicAssignmentController::class, 'unpublish']);
 $router->post('/assignments/cancel',             [TopicAssignmentController::class, 'cancel']);
@@ -195,6 +206,10 @@ $router->post('/rubrics/results/publish', [RubricEvaluationController::class, 'p
 $router->get('/rubrics/student-result', [RubricEvaluationController::class, 'studentResult']);
 $router->get('/rubrics/reviewer', [RubricEvaluationController::class, 'showReviewer']);
 $router->post('/rubrics/reviewer', [RubricEvaluationController::class, 'saveReviewer']);
+$router->get('/rubrics/enterprise', [RubricEvaluationController::class, 'showEnterprise']);
+$router->post('/rubrics/enterprise', [RubricEvaluationController::class, 'saveEnterprise']);
+$router->get('/rubrics', [RubricController::class, 'index']);
+$router->post('/rubrics/manage', [RubricController::class, 'manage']);
 
 // --- Doanh nghiệp, vị trí thực tập và tiếp nhận sinh viên ---
 $router->get('/enterprises', [EnterpriseController::class, 'index']);
@@ -216,6 +231,13 @@ $router->post('/positions/status', [InternshipPositionController::class, 'setSta
 $router->get('/placements', [PositionPlacementController::class, 'index']);
 $router->post('/placements/place', [PositionPlacementController::class, 'place']);
 $router->post('/placements/end', [PositionPlacementController::class, 'end']);
+$router->get('/applications', [PositionApplicationController::class, 'index']);
+$router->get('/my-academic', [\App\Controllers\AcademicRecordController::class, 'mine']);
+$router->get('/notifications', [\App\Controllers\NotificationController::class, 'index']);
+$router->post('/notifications/read', [\App\Controllers\NotificationController::class, 'read']);
+$router->post('/applications/apply', [PositionApplicationController::class, 'apply']);
+$router->post('/applications/withdraw', [PositionApplicationController::class, 'withdraw']);
+$router->post('/applications/decide', [PositionApplicationController::class, 'decide']);
 // --- Quản lý Mốc tiến độ (Milestones) ---
 $router->get('/milestones',                     [MilestoneController::class, 'index']);
 $router->get('/milestones/detail',              [MilestoneController::class, 'show']);

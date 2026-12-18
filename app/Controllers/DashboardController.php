@@ -186,29 +186,24 @@ class DashboardController extends Controller
             }
         }
 
-        // --- F. Dữ liệu cho Doanh nghiệp (enterprise) ---
+        // --- F. Dữ liệu cho Doanh nghiệp (enterprise): vị trí thực tập và sinh viên đã tiếp nhận ---
         if (in_array('enterprise', $userRoles, true)) {
             try {
-                $myEnterpriseTopics = $periodId 
-                    ? Topic::all(['proposer_id' => $userId, 'period_id' => $periodId]) 
-                    : Topic::all(['proposer_id' => $userId]);
-                
-                $entApproved = 0; $entPending = 0; $totalSlots = 0;
-                foreach ($myEnterpriseTopics as $t) {
-                    if ($t['status'] === Topic::STATUS_APPROVED) {
-                        $entApproved++;
-                        $totalSlots += (int)($t['max_students'] ?? 1);
-                    } elseif (str_starts_with($t['status'], 'pending')) {
-                        $entPending++;
-                    }
+                $entIds = (new \App\Models\Enterprise($pdo))->enterpriseIdsForUser($userId);
+                $posFilters = ['enterprise_ids' => $entIds];
+                if ($periodId) {
+                    $posFilters['period_id'] = $periodId;
                 }
-
+                $positions = $entIds ? (new \App\Models\InternshipPosition($pdo))->list($posFilters) : [];
+                $placements = $entIds ? (new \App\Models\PositionPlacement($pdo))->history(
+                    ['enterprise_ids' => $entIds] + ($periodId ? ['period_id' => $periodId] : [])) : [];
                 $roleData['enterprise'] = [
-                    'topics'         => array_slice($myEnterpriseTopics, 0, 5),
-                    'total_topics'   => count($myEnterpriseTopics),
-                    'approved_count' => $entApproved,
-                    'pending_count'  => $entPending,
-                    'total_capacity' => $totalSlots,
+                    'positions'      => array_slice($positions, 0, 5),
+                    'total_positions' => count($positions),
+                    'open_count'     => count(array_filter($positions, static fn(array $p): bool => $p['status'] === 'open')),
+                    'active_count'   => count(array_filter($placements, static fn(array $p): bool => $p['status'] === 'active')),
+                    'completed_count' => count(array_filter($placements, static fn(array $p): bool => $p['status'] === 'completed')),
+                    'total_capacity' => array_sum(array_map(static fn(array $p): int => (int)$p['capacity'], $positions)),
                 ];
             } catch (Throwable $e) {
                 error_log('DashboardController enterprise stats error: ' . $e->getMessage());

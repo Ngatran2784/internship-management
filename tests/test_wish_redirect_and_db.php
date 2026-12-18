@@ -10,11 +10,19 @@
 
 declare(strict_types=1);
 
+// Nạp tự động các lớp còn lại mà mô hình phụ thuộc (ví dụ App\Services\EligibilityEvaluator dùng khi xét điều kiện).
+spl_autoload_register(static function (string $class): void {
+    $file = __DIR__ . '/../app/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+    if (str_starts_with($class, 'App\\') && is_file($file)) {
+        require_once $file;
+    }
+});
 require_once __DIR__ . '/../app/Core/Database.php';
 require_once __DIR__ . '/../app/Core/Controller.php';
 require_once __DIR__ . '/../app/Models/Topic.php';
 require_once __DIR__ . '/../app/Models/InternshipPeriod.php';
 require_once __DIR__ . '/../app/Models/TopicWish.php';
+require_once __DIR__ . '/../app/Models/PeriodEligibility.php';
 require_once __DIR__ . '/../app/Models/TopicAssignment.php';
 require_once __DIR__ . '/../app/Controllers/AuthController.php';
 require_once __DIR__ . '/../app/Controllers/TopicWishController.php';
@@ -100,6 +108,7 @@ try {
     }
     t('Đợt mẫu có ít nhất 1 đề tài đã được duyệt', count($approvedTopics) >= 1);
     $studentId = (int)$sv001['id'];
+    $pdo->prepare('INSERT IGNORE INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$periodId,$studentId]);
     $topicId1 = (int)$approvedTopics[0]['id'];
     $topicId2 = isset($approvedTopics[1]) ? (int)$approvedTopics[1]['id'] : 0;
 

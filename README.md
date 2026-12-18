@@ -14,7 +14,7 @@
 
 Người dùng là tác nhân tổng quát có thể đăng nhập, đăng xuất, đổi mật khẩu và quản lý hồ sơ cá nhân. Bảng user_roles lưu quan hệ nhiều–nhiều giữa tài khoản và năm vai trò. Hướng dẫn và phản biện là nhiệm vụ của giảng viên trên từng phân công.
 
-Quản trị viên tạo đợt → Giảng viên hoặc Đại diện doanh nghiệp đề xuất đề tài → Trưởng bộ môn xét duyệt → Sinh viên gửi nguyện vọng → Trưởng bộ môn phân công và công bố → Sinh viên cập nhật tiến độ → Người được giao đánh giá → Sinh viên xem kết quả.
+Quản trị viên tạo đợt → Quản trị viên nhập dữ liệu học vụ, hệ thống tự xét điều kiện và Trưởng bộ môn xác nhận danh sách → Giảng viên đề xuất đề tài → Trưởng bộ môn xét duyệt → Sinh viên gửi nguyện vọng → Trưởng bộ môn phân công và công bố → Sinh viên cập nhật tiến độ → Người được giao đánh giá → Sinh viên xem kết quả.
 
 - [Cài mới, nâng cấp và kiểm thử trên XAMPP](docs/INSTALLATION_GUIDE.md)
 - [Yêu cầu và ma trận quyền](docs/REQUIREMENTS.md)

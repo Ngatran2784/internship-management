@@ -15,7 +15,7 @@ use PDOException;
  * gắn tối đa một đề tài thực tập cùng đợt (topic_id).
  *
  * Trạng thái và chuyển đổi hợp lệ (self::TRANSITIONS):
- *   draft  -> open | inactive
+ *   draft  -> open | inactive   (draft = chờ nhà trường duyệt; lần mở đầu tiên chỉ Quản trị viên/Trưởng bộ môn)
  *   open   -> closed | inactive
  *   closed -> open | inactive
  *   inactive: trạng thái cuối, chỉ lưu lịch sử.
@@ -188,7 +188,10 @@ final class InternshipPosition
     /** Cập nhật nội dung. Không đổi doanh nghiệp/đợt; vị trí inactive chỉ đọc. */
     public function update(int $id, array $input): void
     {
-        $this->pdo->beginTransaction();
+        $own = !$this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $current = $this->one('SELECT * FROM internship_positions WHERE id = ? FOR UPDATE', [$id]);
             if ($current === null) {
@@ -203,9 +206,13 @@ final class InternshipPosition
             $sets = implode(', ', array_map(static fn(string $c): string => "$c = ?", array_keys($data)));
             $this->pdo->prepare("UPDATE internship_positions SET $sets WHERE id = ?")
                 ->execute([...array_values($data), $id]);
-            $this->pdo->commit();
+            if ($own) {
+                $this->pdo->commit();
+            }
         } catch (\Throwable $exception) {
-            $this->pdo->rollBack();
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $exception instanceof PDOException ? $this->duplicate($exception) : $exception;
         }
     }
@@ -215,12 +222,15 @@ final class InternshipPosition
      * Mở (open) yêu cầu doanh nghiệp đang hoạt động và đợt chưa đóng.
      * Đóng/ngừng không ảnh hưởng tiếp nhận đã có.
      */
-    public function transition(int $id, string $to): void
+    public function transition(int $id, string $to, bool $schoolApprover = true): void
     {
         if (!in_array($to, self::STATUSES, true)) {
             throw new DomainException('Trạng thái vị trí không hợp lệ.');
         }
-        $this->pdo->beginTransaction();
+        $own = !$this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $position = $this->one(
                 'SELECT p.*, e.status AS enterprise_status, ip.status AS period_status
@@ -234,6 +244,10 @@ final class InternshipPosition
             if (!self::canTransition($position['status'], $to)) {
                 throw new DomainException('Không thể chuyển vị trí từ trạng thái hiện tại sang trạng thái đã chọn.');
             }
+            // Doanh nghiệp đăng vị trí -> nhà trường xét duyệt: lần mở đầu tiên (opened_at chưa có) cần nhà trường.
+            if ($to === self::STATUS_OPEN && !$schoolApprover && $position['opened_at'] === null) {
+                throw new DomainException('Vị trí mới cần nhà trường (Quản trị viên hoặc Trưởng bộ môn) duyệt trước khi mở tiếp nhận.');
+            }
             if ($to === self::STATUS_OPEN && $position['enterprise_status'] !== Enterprise::STATUS_ACTIVE) {
                 throw new DomainException('Doanh nghiệp đã ngừng hợp tác, không thể mở tiếp nhận.');
             }
@@ -242,9 +256,13 @@ final class InternshipPosition
             }
             $stamp = $to === self::STATUS_OPEN ? 'opened_at = NOW()' : 'closed_at = NOW()';
             $this->pdo->prepare("UPDATE internship_positions SET status = ?, $stamp WHERE id = ?")->execute([$to, $id]);
-            $this->pdo->commit();
+            if ($own) {
+                $this->pdo->commit();
+            }
         } catch (\Throwable $exception) {
-            $this->pdo->rollBack();
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $exception;
         }
     }

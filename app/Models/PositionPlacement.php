@@ -16,8 +16,9 @@ use Throwable;
  * - Vị trí 'open', doanh nghiệp 'active', còn chỉ tiêu (khóa dòng vị trí FOR UPDATE).
  * - Phân công cùng đợt với vị trí và không ở trạng thái 'cancelled'.
  * - Nếu vị trí gắn đề tài, phân công phải thuộc đúng đề tài đó.
- * - Khi người thao tác là đại diện doanh nghiệp ($enterpriseTopicsOnly = true), phân công phải thuộc
- *   đề tài thực tập do chính doanh nghiệp sở hữu vị trí đề xuất (người đề xuất là đại diện của doanh nghiệp đó).
+ * - Khi người thao tác là đại diện doanh nghiệp ($enterpriseTopicsOnly = true), phân công phải là
+ *   sinh viên do nhà trường đã công bố phân công/giới thiệu trong đợt và đề tài không gắn với vị trí của
+ *   doanh nghiệp khác. Không dùng người đề xuất đề tài: doanh nghiệp không đề xuất đề tài.
  *   Admin/Trưởng bộ môn không bị giới hạn bởi điều kiện này.
  * - Mỗi phân công chỉ có một tiếp nhận 'active' (UNIQUE active_assignment_key).
  *
@@ -144,7 +145,7 @@ final class PositionPlacement
     /**
      * Phân công trong đợt chưa có vị trí đang hoạt động, để chọn khi tiếp nhận.
      * Nếu vị trí gắn đề tài thì chỉ trả phân công thuộc đề tài đó.
-     * Nếu $enterpriseTopicsOnly thì chỉ trả phân công thuộc đề tài do doanh nghiệp sở hữu vị trí đề xuất.
+     * Nếu $enterpriseTopicsOnly thì loại các phân công thuộc đề tài đã gắn với vị trí của doanh nghiệp khác.
      */
     public function assignableForPosition(int $positionId, bool $enterpriseTopicsOnly = false): array
     {
@@ -175,15 +176,14 @@ final class PositionPlacement
     }
 
     /**
-     * Điều kiện SQL: đề tài (alias $topicAlias) là đề tài thực tập do một đại diện của doanh nghiệp
-     * (tham số vị trí kế tiếp) đề xuất. Không lọc trạng thái liên kết đại diện: đề tài do người từng đại diện
-     * doanh nghiệp đề xuất vẫn thuộc doanh nghiệp đó.
+     * Điều kiện SQL cho đại diện doanh nghiệp (tham số kế tiếp = id doanh nghiệp của vị trí):
+     * đề tài thực tập (alias $topicAlias) chưa gắn với vị trí của doanh nghiệp khác.
      */
     private static function enterpriseTopicCondition(string $topicAlias): string
     {
-        return "{$topicAlias}.type = 'internship' AND EXISTS (
-                    SELECT 1 FROM enterprise_representatives pp_er
-                     WHERE pp_er.enterprise_id = ? AND pp_er.user_id = {$topicAlias}.proposer_id)";
+        return "{$topicAlias}.type = 'internship' AND NOT EXISTS (
+                    SELECT 1 FROM internship_positions pp_x
+                     WHERE pp_x.topic_id = {$topicAlias}.id AND pp_x.enterprise_id <> ?)";
     }
 
     private function placeInTransaction(
@@ -225,7 +225,7 @@ final class PositionPlacement
             'SELECT 1 FROM topics t WHERE t.id = ? AND ' . self::enterpriseTopicCondition('t'),
             [(int)$assignment['topic_id'], (int)$position['enterprise_id']]
         ) === null) {
-            throw new DomainException('Doanh nghiệp chỉ được tiếp nhận sinh viên thuộc đề tài do doanh nghiệp đề xuất.');
+            throw new DomainException('Sinh viên thuộc đề tài đã gắn với vị trí của doanh nghiệp khác nên không thể tiếp nhận.');
         }
         $occupied = (new InternshipPosition($this->pdo))->occupiedCount($positionId);
         if ($occupied >= (int)$position['capacity']) {

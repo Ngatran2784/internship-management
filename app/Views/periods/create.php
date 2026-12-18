@@ -116,6 +116,11 @@ $statusLabels = $statusLabels ?? [];
                                   rows="4"
                                   placeholder="Mô tả chi tiết về mục tiêu, yêu cầu và lịch trình..."><?= $escape($old['description'] ?? '') ?></textarea>
                     </div>
+                    <?php
+                    $rulesValues = $old['eligibility_rules'] ?? [];
+                    $scheduleValues = $old['schedule'] ?? [];
+                    require __DIR__ . '/_rules_fields.php';
+                    ?>
                 </div>
 
                 <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">

@@ -105,12 +105,9 @@ Hằng số: `STATUSES`, `TRANSITIONS`, `WORK_MODES`, `MAX_CAPACITY`, `OCCUPYING
 
 Người có nhiều vai trò nhận hợp các phạm vi. Phạm vi luôn dựng từ phiên đăng nhập, không lấy từ tham số gửi lên.
 
-Các màn hình theo dõi của Đại diện doanh nghiệp (danh sách sinh viên, tiến độ, nhật ký, báo cáo và nhận xét) dùng `App\Models\EnterpriseAccess`. Một phân công thuộc phạm vi khi đã công bố, đề tài và đợt là loại thực tập, và thỏa một trong hai điều kiện:
+Các màn hình theo dõi của Đại diện doanh nghiệp (danh sách sinh viên, tiến độ, nhật ký, báo cáo và nhận xét) dùng `App\Models\EnterpriseAccess`. Một phân công thuộc phạm vi khi đã công bố, đề tài và đợt là loại thực tập, và sinh viên có tiếp nhận `active` hoặc `completed` tại vị trí của doanh nghiệp đang hợp tác, mà tài khoản là đại diện `active` (quan hệ doanh nghiệp → vị trí → sinh viên được tiếp nhận). Người đề xuất đề tài (`topics.proposer_id`) không còn cấp quyền: doanh nghiệp không đề xuất/tạo/sửa/gửi duyệt đề tài; dữ liệu đề tài cũ do doanh nghiệp đề xuất vẫn được giữ nguyên làm lịch sử.
 
-- Đề tài do chính tài khoản đề xuất (`topics.proposer_id`).
-- Sinh viên có tiếp nhận `active` hoặc `completed` tại vị trí của doanh nghiệp đang hợp tác, mà tài khoản là đại diện `active`.
-
-Tiếp nhận `withdrawn`/`cancelled`, đại diện đã kết thúc hoặc doanh nghiệp ngừng hợp tác đều mất quyền xem. Khi CSDL chưa có migration doanh nghiệp, chỉ áp dụng điều kiện người đề xuất. Danh sách dùng `EnterpriseAccess::placementCondition()`; trang chi tiết dùng `EnterpriseAccess::canAccessAssignment()`.
+Tiếp nhận `withdrawn`/`cancelled`, đại diện đã kết thúc hoặc doanh nghiệp ngừng hợp tác đều mất quyền xem. Danh sách dùng `EnterpriseAccess::placementCondition()`; trang chi tiết dùng `EnterpriseAccess::canAccessAssignment()`.
 
 Màn hình quản lý doanh nghiệp/vị trí/tiếp nhận cần:
 
@@ -189,7 +186,7 @@ Nguồn chuẩn là hằng `StatisticsService::DEFINITIONS` (cũng được ghi 
 
 - Báo cáo `results` cần luồng chấm phản biện và khóa/công bố phiếu (`rubric_evaluations.status = published`). Trước khi có, báo cáo hiển thị "Chưa công bố" và có ghi chú tương ứng.
 - Điểm tổng kết dùng chung `RubricEvaluation::finalScore()` (50/50) với trang quản lý kết quả và trang sinh viên.
-- Phạm vi doanh nghiệp giữ quy tắc `topics.proposer_id` song song với tiếp nhận vị trí (mục 4). Chưa có bước chuyển dữ liệu tự động từ tài khoản doanh nghiệp cũ sang `enterprises`.
+- Phạm vi doanh nghiệp chỉ theo tiếp nhận vị trí (mục 4). Sinh viên từng thuộc đề tài do doanh nghiệp đề xuất nhưng chưa có bản ghi tiếp nhận sẽ không còn hiển thị với doanh nghiệp cho tới khi được tiếp nhận vào vị trí.
 
 ## 7. Kiểm thử
 

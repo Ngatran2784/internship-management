@@ -150,18 +150,26 @@ rejects(fn() => insert($pdo, 'UPDATE internship_positions SET capacity = 0 WHERE
 // ---------------- Trạng thái ----------------
 rejects(fn() => $positions->transition($posA, 'closed'), 'draft không chuyển thẳng sang closed');
 rejects(fn() => $placements->place($posA, $assign[0], null), 'không tiếp nhận khi vị trí draft');
+// Doanh nghiệp đăng vị trí -> nhà trường xét duyệt: doanh nghiệp không tự mở lần đầu.
+rejects(fn() => $positions->transition($posA, 'open', false), 'doanh nghiệp không tự mở vị trí chưa được nhà trường duyệt');
+expect($positions->find($posA)['status'] === 'draft', 'vị trí vẫn chờ duyệt sau khi doanh nghiệp tự mở bị chặn');
 $positions->transition($posA, 'open');
 $positions->transition($posB, 'open');
 rejects(fn() => $positions->transition($posA, 'draft'), 'open không quay về draft');
+$positions->transition($posA, 'closed', false);
+$positions->transition($posA, 'open', false);
+expect($positions->find($posA)['status'] === 'open', 'vị trí đã được duyệt: doanh nghiệp tự đóng/mở lại được');
 expect(InternshipPosition::canTransition('closed', 'open') && !InternshipPosition::canTransition('inactive', 'open'), 'bảng chuyển trạng thái');
 
 // ---------------- Tiếp nhận ----------------
 expect(in_array($assign[0], array_column($placements->assignableForPosition($posB, true), 'assignment_id')),
     'vị trí không gắn đề tài vẫn cho chọn sinh viên của doanh nghiệp');
-expect(!in_array($assign[3], array_column($placements->assignableForPosition($posB, true), 'assignment_id')),
-    'doanh nghiệp không thấy sinh viên thuộc đề tài giảng viên trên vị trí không gắn đề tài');
-rejects(fn() => $placements->place($posB, $assign[3], $rep, null, true),
-    'doanh nghiệp không thể tiếp nhận sinh viên ngoài phạm vi bằng ID trực tiếp');
+expect(in_array($assign[3], array_column($placements->assignableForPosition($posB, true), 'assignment_id')),
+    'vị trí không gắn đề tài có thể tiếp nhận sinh viên thực tập đã được phân công, miễn đề tài chưa gắn vị trí doanh nghiệp khác');
+expect(!in_array($otherAssign, array_column($placements->assignableForPosition($posB, true), 'assignment_id')),
+    'phạm vi tiếp nhận: không liệt kê phân công của đợt khác');
+rejects(fn() => $placements->place($posB, $otherAssign, $rep, null, true),
+    'doanh nghiệp không thể tiếp nhận sinh viên ngoài phạm vi (đợt khác) bằng ID trực tiếp');
 $p0 = $placements->place($posA, $assign[0], $rep, 'Nhận từ tuần 1');
 $p1 = $placements->place($posA, $assign[1], $rep);
 rejects(fn() => $placements->place($posA, $assign[2], $rep), 'chặn vượt chỉ tiêu');

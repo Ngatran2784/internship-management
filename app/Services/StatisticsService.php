@@ -15,8 +15,7 @@ use PDO;
  *   ['all' => bool, 'roles' => string[], 'user_id' => int, 'enterprise_ids' => int[]]
  * - all = true: admin hoặc trưởng bộ môn, xem toàn bộ.
  * - lecturer: phân công mình hướng dẫn (topic_assignments.lecturer_id), đề tài mình đề xuất.
- * - enterprise: phân công có tiếp nhận tại doanh nghiệp mình đại diện, hoặc đề tài thực tập
- *   do tài khoản mình đề xuất (quy tắc cũ topics.proposer_id, giữ tương thích nhật ký/báo cáo).
+ * - enterprise: chỉ phân công có tiếp nhận tại doanh nghiệp mình đại diện và đề tài gắn vị trí của doanh nghiệp.
  * Nhiều vai trò: hợp các phạm vi. Sinh viên không dùng thống kê.
  *
  * Mọi bộ đếm sinh viên dùng COUNT(DISTINCT ...) hoặc gộp trước theo khóa để không đếm trùng
@@ -590,8 +589,6 @@ final class StatisticsService
                 $params[] = $scope['user_id'];
             }
             if (in_array('enterprise', $scope['roles'], true)) {
-                $or[] = "(t.proposer_id = ? AND t.type = 'internship')";
-                $params[] = $scope['user_id'];
                 if ($placements && $scope['enterprise_ids'] !== []) {
                     $or[] = 'EXISTS (SELECT 1 FROM position_placements pp JOIN internship_positions p ON p.id = pp.position_id
                                      WHERE pp.assignment_id = a.id AND p.enterprise_id IN (' . $this->marks($scope['enterprise_ids']) . '))';
@@ -616,7 +613,7 @@ final class StatisticsService
         $positions = $this->tableExists('internship_positions');
         if (!$scope['all']) {
             $or = [];
-            if (array_intersect(['lecturer', 'enterprise'], $scope['roles']) !== []) {
+            if (in_array('lecturer', $scope['roles'], true)) {
                 $or[] = 't.proposer_id = ?';
                 $params[] = $scope['user_id'];
             }

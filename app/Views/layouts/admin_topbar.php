@@ -11,6 +11,12 @@
             <i class="ti ti-chevron-right" aria-hidden="true"></i><span><?= $escape($pageHeading) ?></span>
         </nav>
     </div>
+    <?php $unreadNotifications = \App\Models\Notification::unreadCount((int)($_SESSION['user_id'] ?? 0)); ?>
+    <div class="d-flex align-items-center gap-2">
+    <a class="ui-icon-button position-relative" href="<?= $escape($baseUrl) ?>/notifications" aria-label="Thông báo<?= $unreadNotifications ? ' (' . $unreadNotifications . ' chưa đọc)' : '' ?>" data-notification-bell>
+        <i class="ti ti-bell" aria-hidden="true"></i>
+        <?php if ($unreadNotifications > 0): ?><span class="badge bg-red text-white position-absolute top-0 start-100 translate-middle badge-pill" data-unread-count><?= $unreadNotifications > 99 ? '99+' : $unreadNotifications ?></span><?php endif; ?>
+    </a>
     <div class="dropdown">
         <button class="ui-account" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tài khoản">
             <?php if ($currentUserAvatar): ?>
@@ -28,5 +34,6 @@
                 <button type="submit" class="dropdown-item text-danger"><i class="ti ti-logout me-2" aria-hidden="true"></i>Đăng xuất</button>
             </form>
         </div>
+    </div>
     </div>
 </header>

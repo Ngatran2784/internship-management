@@ -123,6 +123,8 @@ try {
     ");
     $stmtU->execute();
     $testStudentId = (int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE name='student'")->execute([$testStudentId]);
+    $pdo->prepare('INSERT INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$activePeriodId,$testStudentId]);
 
     // 4. Tạo giảng viên test
     $stmtGv = $pdo->prepare("

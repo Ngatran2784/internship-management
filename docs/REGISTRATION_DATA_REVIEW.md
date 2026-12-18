@@ -1,5 +1,7 @@
 # Nghiệm thu đăng ký nguyện vọng và chất lượng dữ liệu — 14/12/2026
 
+> Báo cáo lịch sử ngày 14/12. Luồng hiện hành: QTV nhập học vụ/cấu hình, hệ thống tự xét, TBM xác nhận danh sách hàng loạt hoặc ngoại lệ có lý do; QTV không thêm tay danh sách. Các số liệu và thuật toán dưới đây thuộc snapshot cũ. Xem [PERIOD_ELIGIBILITY.md](PERIOD_ELIGIBILITY.md) và [AUDIT_REPORT.md](AUDIT_REPORT.md).
+
 Phạm vi: `C:\xampp\htdocs\CNPM\internship-management`, MariaDB XAMPP `127.0.0.1:3306`, database `internship_management`. Không thao tác TTCN hoặc MySQL80:3307; không add, commit, push, merge, tạo/chuyển nhánh. Kết quả dưới đây là kiểm tra đã thực hiện; phân biệt database chính, bản seed và fixture kiểm thử.
 
 ## 1. Kết luận nghiệp vụ

@@ -56,6 +56,12 @@ class TopicWishController extends Controller
             $studentId,
             array_merge(array_column($wishes, 'period_id'), array_column($openPeriods, 'id'))
         );
+        foreach ($openPeriods as $openPeriod) {
+            $blocked = \App\Models\PeriodEligibility::blockedReason((int)$openPeriod['id'], $studentId);
+            if ($blocked !== null) {
+                $lockedPeriods[(int)$openPeriod['id']] = $blocked;
+            }
+        }
 
         $this->respond('topic_wishes/index', [
             'wishes'       => $wishes,
@@ -89,7 +95,7 @@ class TopicWishController extends Controller
         if ($periodId <= 0) {
             $activePeriods = InternshipPeriod::visibleTo(AuthController::roles(), ['status' => InternshipPeriod::STATUS_ACTIVE]);
             foreach ($activePeriods as $p) {
-                if (TopicWish::isPeriodRowOpen($p)) {
+                if (TopicWish::isPeriodRowOpen($p) && \App\Models\PeriodEligibility::allows((int)$p['id'], $studentId)) {
                     $periodId = (int)$p['id'];
                     break;
                 }
@@ -115,7 +121,7 @@ class TopicWishController extends Controller
             $this->fail('Đợt thực tập/đồ án không tồn tại.', 404, '/wishes');
             return;
         }
-        $lock = TopicWish::lockReason($studentId, $periodId);
+        $lock = \App\Models\PeriodEligibility::blockedReason($periodId, $studentId) ?? TopicWish::lockReason($studentId, $periodId);
         if ($lock !== null) {
             AuthController::setFlash('error', $lock);
             AuthController::go('/wishes');

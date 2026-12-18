@@ -6,14 +6,25 @@ namespace App\Services;
 use InvalidArgumentException;
 use SplQueue;
 
-/** Successive shortest augmenting paths with lexicographic integer costs. */
+/**
+ * Successive shortest augmenting paths with lexicographic integer costs.
+ *
+ * Network: source → student (1) → topic (1 per student) → supervisor (topic capacity) → sink (supervisor capacity).
+ * The only solver used by internship and project assignment. Cost vector dimensions are compared lexicographically:
+ * 0 fallback · 1-3 NV1/NV2/NV3 missed · 4 suitability · 5 lecturer preference · 6 supervision load · 7 tie-break.
+ */
 final class MinCostMaxFlow
 {
     private const DIMENSIONS = 8;
+    /** Dimension filled by the convex per-supervisor load cost (see $supervisors[..]['load']). */
+    public const LOAD_DIMENSION = 6;
 
     /**
      * @param array<int,int> $topics Topic ID => remaining capacity
-     * @param array<int,array{capacity:int,topics:int[]}> $supervisors
+     * @param array<int,array{capacity:int,topics:int[],load?:array{base:int,quota:int}}> $supervisors
+     *        optional 'load': supervisor already holds `base` students and has `quota` in total. Each additional
+     *        student costs 100·k/quota on LOAD_DIMENSION (k = students held after taking it), a convex cost that
+     *        spreads students across supervisors in proportion to quota before the tie-break.
      * @param array<int,array<int,int[]>> $options Student ID => topic ID => cost vector
      * @return array<int,int> Student ID => topic ID
      */
@@ -38,7 +49,16 @@ final class MinCostMaxFlow
         $topicNodes = [];
         foreach ($supervisors as $supervisor) {
             $supervisorNode = count($graph);
-            $add($supervisorNode, 1, max(0, $supervisor['capacity']), $zero);
+            $capacity = max(0, $supervisor['capacity']);
+            if (isset($supervisor['load'])) {
+                for ($taken = 1; $taken <= $capacity; $taken++) {
+                    $loadCost = $zero;
+                    $loadCost[self::LOAD_DIMENSION] = intdiv(100 * ($supervisor['load']['base'] + $taken), max(1, $supervisor['load']['quota']));
+                    $add($supervisorNode, 1, 1, $loadCost);
+                }
+            } else {
+                $add($supervisorNode, 1, $capacity, $zero);
+            }
             $topicIds = $supervisor['topics'];
             sort($topicIds, SORT_NUMERIC);
             foreach ($topicIds as $topicId) {

@@ -93,7 +93,7 @@ class TopicApprovalController extends Controller
         $userId    = (int)($_SESSION['user_id'] ?? 0);
         $userRoles = AuthController::roles();
 
-        if ((int)$topic['proposer_id'] !== $userId && !TopicApproval::canReview($userRoles)) {
+        if (!((int)$topic['proposer_id'] === $userId && in_array('lecturer', $userRoles, true)) && !TopicApproval::canReview($userRoles)) {
             $this->fail('Bạn không có quyền xem lịch sử xét duyệt của đề tài này.', 403, '/topics');
             return;
         }
@@ -218,6 +218,9 @@ class TopicApprovalController extends Controller
             return;
         }
         \App\Models\AuditLog::event($decision === TopicApproval::DECISION_APPROVED ? 'approve' : 'reject', 'topic', $id, true, 'Đề tài ' . (string)($topic['code'] ?? ''), 'department_head');
+        \App\Models\Notification::send([(int)($topic['proposer_id'] ?? 0)], 'topic_reviewed',
+            ($decision === TopicApproval::DECISION_APPROVED ? 'Đề tài đã được duyệt: ' : 'Đề tài bị từ chối: ') . (string)($topic['code'] ?? ''),
+            $comments, '/topics/detail?id=' . $id);
 
         $message = $decision === TopicApproval::DECISION_APPROVED
             ? 'Đã duyệt đề tài.'

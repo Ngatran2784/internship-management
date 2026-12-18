@@ -80,7 +80,7 @@
 ### 1.4. Module Nhận xét & Đánh giá (Report Reviews)
 - **Model:** `App\Models\ReportReview`
   * `ReportReview::create(array $data): int`: Lưu đánh giá (`decision`: `'approved'`, `'rejected'`, `'resubmit_required'`, `'comment_only'`), lưu điểm số (`score`), yêu cầu chỉnh sửa (`edit_requirements`), đồng thời tự động cập nhật trạng thái `internship_reports.status` và điểm chốt.
-  * `ReportReview::getByReport(int $reportId): array`: Lấy lịch sử đánh giá.
+  * `InternshipReport::getReviews(int $reportId): array`: Lấy lịch sử đánh giá (dùng trực tiếp, đã bỏ wrapper dư thừa).
 
 ---
 

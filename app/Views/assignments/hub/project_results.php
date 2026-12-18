@@ -281,7 +281,6 @@ $waiting = array_values(array_filter($input['eligible'], static fn(int $id): boo
     <?php endif; ?>
 </section>
 <?php if ($canEdit):
-    $reviewerCandidates = array_map(static fn(array $l): string => (string)$l['full_name'], $users['lecturer'] ?? []);
     $reviewerCsrf = $csrf;
     require __DIR__ . '/_reviewer_modal.php';
 endif; ?>

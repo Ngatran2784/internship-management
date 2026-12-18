@@ -31,13 +31,13 @@ $escape = static fn (mixed $value): string => htmlspecialchars(
     'UTF-8'
 );
 
-$formType = ($formType ?? 'supervisor') === 'reviewer' ? 'reviewer' : 'supervisor';
+$formType = in_array($formType ?? 'supervisor', ['supervisor', 'reviewer', 'enterprise'], true) ? $formType : 'supervisor';
 $actionPath = isset($actionPath) && is_string($actionPath) && $actionPath !== ''
     ? $actionPath
     : ($formType === 'supervisor' ? '/rubrics/supervisor' : null);
 $backPath = $backPath ?? '/assignments/my-students';
 $backLabel = $backLabel ?? 'Quay lại danh sách';
-$evaluatorLabel = $evaluatorLabel ?? ($formType === 'reviewer' ? 'Giảng viên phản biện' : 'Giảng viên hướng dẫn');
+$evaluatorLabel = $evaluatorLabel ?? ['reviewer' => 'Giảng viên phản biện', 'enterprise' => 'Đại diện doanh nghiệp'][$formType] ?? 'Giảng viên hướng dẫn';
 
 $assignment = is_array($assignment ?? null) ? $assignment : null;
 $rubric = is_array($rubric ?? null) ? $rubric : null;
@@ -50,6 +50,7 @@ $error = isset($error) && $error !== '' ? (string)$error : null;
 $success = isset($success) && $success !== '' ? (string)$success : null;
 
 $isPostRetry = (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') && $error !== null;
+$isDraftRetry = $isPostRetry && ($_POST['action'] ?? '') === 'draft';
 $postedScores = $isPostRetry && is_array($_POST['scores'] ?? null) ? $_POST['scores'] : [];
 $postedComments = $isPostRetry && is_array($_POST['criterion_comments'] ?? null) ? $_POST['criterion_comments'] : [];
 $postedGeneralComment = $isPostRetry && is_string($_POST['general_comment'] ?? null) ? $_POST['general_comment'] : null;
@@ -57,13 +58,13 @@ $postedGeneralComment = $isPostRetry && is_string($_POST['general_comment'] ?? n
 $evalStatus = (string)($evaluation['status'] ?? '');
 $statusMeta = match ($evalStatus) {
     'draft'     => ['Bản nháp', 'bg-secondary-lt text-secondary', 'ti-edit'],
-    'submitted' => ['Đã lưu điểm', 'bg-blue-lt text-blue', 'ti-check'],
+    'submitted' => ['Đã hoàn thành, chờ khóa', 'bg-blue-lt text-blue', 'ti-check'],
     'locked'    => ['Đã khóa phiếu', 'bg-warning-lt text-warning', 'ti-lock'],
     'published' => ['Đã công bố', 'bg-success-lt text-success', 'ti-speakerphone'],
     default     => ['Chưa chấm điểm', 'bg-yellow-lt text-yellow', 'ti-clock'],
 };
 
-$evaluatorName = $formType === 'reviewer'
+$evaluatorName = $formType !== 'supervisor'
     ? ($assignment['reviewer_name'] ?? ($_SESSION['full_name'] ?? '—'))
     : ($assignment['lecturer_name'] ?? ($_SESSION['full_name'] ?? '—'));
 
@@ -102,7 +103,9 @@ if ($isPostRetry) {
         $rawScore = $postedScores[$cid] ?? '';
         $maxHundredths = $parseHundredths($criterion['max_score'] ?? '10.00') ?? 1000;
         if (!is_scalar($rawScore) || trim((string)$rawScore) === '') {
-            $fieldErrors['score_' . $cid] = 'Vui lòng nhập điểm cho tiêu chí này.';
+            if (!$isDraftRetry) {
+                $fieldErrors['score_' . $cid] = 'Vui lòng nhập điểm cho tiêu chí này.';
+            }
         } else {
             $trimmedScore = trim((string)$rawScore);
             if (is_numeric($trimmedScore) && (float)$trimmedScore < 0) {
@@ -141,7 +144,7 @@ if ($isPostRetry) {
 
     <div class="mb-4">
         <h1 class="h2 mb-1">
-            <i class="ti <?= $formType === 'reviewer' ? 'ti-clipboard-check' : 'ti-award' ?> text-primary me-2"></i><?= $escape($formTitle) ?>
+            <i class="ti <?= ['reviewer' => 'ti-clipboard-check', 'enterprise' => 'ti-building'][$formType] ?? 'ti-award' ?> text-primary me-2"></i><?= $escape($formTitle) ?>
         </h1>
         <p class="text-secondary mb-0">
             Đánh giá kết quả thực hiện theo bộ tiêu chí và trọng số chính thức của đợt.
@@ -394,9 +397,14 @@ if ($isPostRetry) {
                     <i class="ti ti-arrow-left me-1"></i><?= $escape($backLabel) ?>
                 </a>
                 <?php if ($editable && $criteria !== []): ?>
-                    <button class="btn btn-primary" type="submit" id="btn-save-rubric">
-                        <i class="ti ti-device-floppy me-1"></i>Lưu phiếu chấm
-                    </button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-outline-primary" type="submit" name="action" value="draft" id="btn-draft-rubric" formnovalidate>
+                            <i class="ti ti-file-pencil me-1"></i>Lưu nháp
+                        </button>
+                        <button class="btn btn-primary" type="submit" name="action" value="complete" id="btn-save-rubric">
+                            <i class="ti ti-device-floppy me-1"></i>Hoàn thành phiếu
+                        </button>
+                    </div>
                 <?php elseif (!$editable): ?>
                     <span class="text-secondary small">
                         <i class="ti ti-lock me-1"></i>Phiếu đã khóa hoặc đã công bố, chỉ được xem.
@@ -506,8 +514,11 @@ if ($isPostRetry) {
     if (editable) {
         form.addEventListener('submit', (event) => {
             let firstInvalid = null;
+            // Lưu nháp cho phép bỏ trống điểm; hoàn thành bắt buộc nhập đủ.
+            const isDraft = event.submitter && event.submitter.value === 'draft';
 
             for (const input of scoreInputs) {
+                if (isDraft && input.value.trim() === '') { input.classList.remove('is-invalid'); continue; }
                 const res = validateScoreInput(input, true);
                 if (!res.valid && !firstInvalid) {
                     firstInvalid = input;

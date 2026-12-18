@@ -319,6 +319,8 @@ class InternshipLogController extends Controller
                 InternshipLog::reject($id, (int)AuthController::id(), $comment);
                 AuthController::setFlash('success', 'Đã yêu cầu sinh viên viết lại nhật ký.');
             }
+            \App\Models\Notification::send([(int)$log['student_id']], 'log_reviewed',
+                $confirm ? 'Nhật ký đã được xác nhận' : 'Nhật ký cần viết lại', $comment !== '' ? $comment : null, '/internship-logs/detail?id=' . $id);
         } catch (Throwable $e) {
             error_log('InternshipLogController review error: ' . $e->getMessage());
             AuthController::setFlash('error', 'Không thể xử lý nhật ký. Vui lòng thử lại sau.');
@@ -362,8 +364,7 @@ class InternshipLogController extends Controller
         }
 
         return (AuthController::hasRole('lecturer') && (int)($log['lecturer_id'] ?? 0) === $userId)
-            || (AuthController::hasRole('enterprise') && ((int)($log['enterprise_id'] ?? 0) === $userId
-                || \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($log['assignment_id'] ?? 0))));
+            || (AuthController::hasRole('enterprise') && \App\Models\EnterpriseAccess::canAccessAssignment($userId, (int)($log['assignment_id'] ?? 0)));
     }
 
     private function validatedInput(): array

@@ -97,6 +97,8 @@ $numberField = static function (string $key, string $unit) use ($schema, $values
                         </select>
                         <div class="invalid-feedback"><?= $escape($fieldError('audit_page_size') ?? 'Chọn số dòng hợp lệ.') ?></div>
                         <div class="form-hint">Áp dụng cho bảng Nhật ký hệ thống. Mặc định: <?= $escape($default('audit_page_size')) ?> dòng.</div>
+                        <div class="mt-3"><?= $numberField('reviewer_default_quota', 'hồ sơ') ?></div>
+                        <div class="form-hint">Áp dụng khi Trưởng bộ môn chưa đặt chỉ tiêu mặc định cho đợt hoặc chỉ tiêu riêng cho giảng viên.</div>
                     </div>
                 </div>
             </div>

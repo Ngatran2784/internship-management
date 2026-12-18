@@ -175,6 +175,9 @@ final class ProjectMatchingController extends Controller
                 $service->run($period, $actor, $release);
             } elseif ($role === 'department_head' && in_array($action, ['approve','publish'], true)) {
                 $service->transition($period, $this->integer('run_id'), $action, $actor);
+                if ($action === 'publish') {
+                    TopicAssignmentController::notifyPublished($period);
+                }
             } else {
                 $service->transaction($period, function () use ($service, $period, $role, $actor, $action): void {
                     $s = $service->snapshot($period);
@@ -245,7 +248,7 @@ final class ProjectMatchingController extends Controller
         }
         if ($role === 'department_head') {
             $tab = match ($action) {
-                'eligible', 'review' => 'wishes',
+                'review' => 'wishes',
                 'quota', 'supervisor' => 'lecturers',
                 default => 'results',
             };
@@ -373,18 +376,6 @@ final class ProjectMatchingController extends Controller
 
     private function manage(ProjectMatchingService $service, array $s, array $input, int $period, int $actor, mixed $action): void
     {
-        if ($action === 'eligible') {
-            $id = $this->integer('student_id');
-            if (!isset($input['users']['student'][$id]) || isset($input['fixed'][$id])) {
-                throw new InvalidArgumentException('Chọn sinh viên đang hoạt động và chưa có phân công cố định.');
-            }
-            if (($_POST['remove'] ?? '') === '1') {
-                $service->write('DELETE FROM project_eligible_students WHERE period_id=? AND student_id=?', [$period, $id]);
-            } else {
-                $service->write('INSERT INTO project_eligible_students VALUES (?,?) ON DUPLICATE KEY UPDATE student_id=VALUES(student_id)', [$period, $id]);
-            }
-            return;
-        }
         if ($action === 'quota' || $action === 'supervisor') {
             $lecturer = $this->integer('lecturer_id');
             if (!isset($input['users']['lecturer'][$lecturer])) {
@@ -395,7 +386,7 @@ final class ProjectMatchingController extends Controller
                 if ($slots > 65535) {
                     throw new InvalidArgumentException('Chỉ tiêu tối đa là 65535.');
                 }
-                $service->write('INSERT INTO project_supervisor_quotas VALUES (?,?,?) ON DUPLICATE KEY UPDATE slots=VALUES(slots)', [$period, $lecturer, $slots]);
+                $service->write('INSERT INTO project_supervisor_quotas (period_id,lecturer_id,slots) VALUES (?,?,?) ON DUPLICATE KEY UPDATE slots=VALUES(slots)', [$period, $lecturer, $slots]);
                 return;
             }
             $id = $this->integer('topic_id');

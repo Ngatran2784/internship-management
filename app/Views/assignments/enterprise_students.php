@@ -84,6 +84,7 @@ $statusBadges = [
                         <th>Đợt thực tập</th>
                         <th>GV phụ trách</th>
                         <th>Trạng thái</th>
+                        <th>Đánh giá thực tập</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -131,11 +132,17 @@ $statusBadges = [
                                     <?= $escape($statusLabels[$status] ?? $status) ?>
                                 </span>
                             </td>
+                            <td>
+                                <?php $evalStatus = $student['enterprise_eval_status'] ?? null; ?>
+                                <a class="btn btn-sm <?= $evalStatus ? 'btn-outline-primary' : 'btn-primary' ?>" href="<?= $escape($baseUrl) ?>/rubrics/enterprise?assignment_id=<?= (int)$student['id'] ?>">
+                                    <?= $escape(['draft' => 'Tiếp tục (nháp)', 'submitted' => 'Đã hoàn thành', 'locked' => 'Đã khóa', 'published' => 'Đã công bố'][$evalStatus] ?? 'Đánh giá') ?>
+                                </a>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     <?php if ($visibleCount === 0): ?>
                         <tr>
-                            <td colspan="7" class="text-center text-secondary py-4">
+                            <td colspan="8" class="text-center text-secondary py-4">
                                 <?= $students
                                     ? 'Không có sinh viên phù hợp bộ lọc.'
                                     : 'Hiện chưa có sinh viên nào được phân công vào đề tài thực tập của doanh nghiệp trong đợt này.' ?>

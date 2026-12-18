@@ -126,6 +126,11 @@ $selectedStatus = (string)($old['status'] ?? $period['status'] ?? 'draft');
                         <textarea class="form-control" id="description" name="description"
                                   rows="4"><?= $escape($old['description'] ?? $period['description'] ?? '') ?></textarea>
                     </div>
+                    <?php
+                    $rulesValues = $old['eligibility_rules'] ?? \App\Services\EligibilityEvaluator::rulesFromJson($period['eligibility_rules'] ?? null);
+                    $scheduleValues = $old['schedule'] ?? (json_decode((string)($period['schedule'] ?? ''), true) ?: []);
+                    require __DIR__ . '/_rules_fields.php';
+                    ?>
                 </div>
 
                 <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">

@@ -240,12 +240,12 @@ class Topic
                 && ($topic['period_status'] ?? null) === InternshipPeriod::STATUS_ACTIVE;
         }
 
-        if (in_array('enterprise', $userRoles, true) && !array_intersect(['lecturer', 'student'], $userRoles)
-            && (($topic['type'] ?? null) !== self::TYPE_INTERNSHIP || (int)$topic['proposer_id'] !== $userId)) {
+        // Đại diện doanh nghiệp không có quyền xem danh mục/đề xuất đề tài.
+        if (!array_intersect(['lecturer', 'student'], $userRoles)) {
             return false;
         }
 
-        if (array_intersect(['lecturer', 'enterprise'], $userRoles)) {
+        if (in_array('lecturer', $userRoles, true)) {
             return $topic['status'] === self::STATUS_APPROVED || (int)$topic['proposer_id'] === $userId;
         }
 
@@ -607,10 +607,8 @@ class Topic
      */
     public static function canEdit(array $topic, int $userId, array $userRoles): bool
     {
-        $isProposer = in_array('lecturer', $userRoles, true)
-            || (in_array('enterprise', $userRoles, true) && ($topic['type'] ?? null) === self::TYPE_INTERNSHIP);
-
-        return $isProposer && (int)$topic['proposer_id'] === $userId
+        // Chỉ giảng viên được đề xuất/sửa/gửi duyệt đề tài; đại diện doanh nghiệp không có quyền này.
+        return in_array('lecturer', $userRoles, true) && (int)$topic['proposer_id'] === $userId
             && in_array($topic['status'], [self::STATUS_DRAFT, self::STATUS_REJECTED], true);
     }
 

@@ -63,6 +63,8 @@ try {
     ")->execute([$testTopicId, $testPeriodId, $testStudentId]);
 
     // 2. Chuỗi kiểm thử theo đúng yêu cầu
+    $pdo->prepare("INSERT IGNORE INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE name='student'")->execute([$testStudentId]);
+    $pdo->prepare('INSERT IGNORE INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$testPeriodId,$testStudentId]);
     $requiredTestString = "Tôi muốn đăng ký đề tài về trí tuệ nhân tạo và xử lý ngôn ngữ tiếng Việt.";
 
     // Lưu bằng TopicWish::saveWishes

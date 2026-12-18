@@ -186,6 +186,23 @@ $formatScore = static function (mixed $score): string {
                     </div>
                 </div>
             </div>
+            <?php if (($publishedResult['enterprise_score'] ?? null) !== null): ?>
+            <div class="col-12" data-enterprise-result>
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header py-3">
+                        <h3 class="card-title h4 mb-0">Đánh giá của doanh nghiệp tiếp nhận: <?= $escape($formatScore($publishedResult['enterprise_score'])) ?></h3>
+                    </div>
+                    <div class="card-body">
+                        <?php if (!empty($publishedResult['enterprise_comment'])): ?>
+                            <div style="white-space: pre-line;"><?= $escape($publishedResult['enterprise_comment']) ?></div>
+                        <?php else: ?>
+                            <span class="text-secondary">Không có nhận xét chung.</span>
+                        <?php endif; ?>
+                        <div class="small text-secondary mt-2">Điểm doanh nghiệp được công bố cùng kết quả, dùng để tham khảo; điểm tổng hợp vẫn theo quy định 50% GVHD + 50% GVPB.</div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     <?php endif; ?>
 </div>

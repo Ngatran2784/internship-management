@@ -238,6 +238,7 @@ try {
 
     // 4. Sinh viên đăng ký nguyện vọng
     $sv1 = User::findByUsernameOrEmail('sv001');
+    $pdo->prepare('INSERT IGNORE INTO project_eligible_students(period_id,student_id) VALUES(?,?)')->execute([$periodId,(int)$sv1['id']]);
     $wishesInput = [
         ['topic_id' => $topic1Id, 'priority' => 1],
         ['topic_id' => $topic2Id, 'priority' => 2],
@@ -267,6 +268,10 @@ try {
 
     // 2. Phân công thủ công (Manual Assign)
     $pdtUser = User::findByUsernameOrEmail('tbm001');
+    // Quy tắc nghiệp vụ mới: phân công thủ công chỉ dành cho sinh viên trong danh sách chính thức của đợt (đã qua xét điều kiện),
+    // không còn đường thêm thủ công bỏ qua xét điều kiện. Sinh viên thử chưa có hồ sơ học vụ nên Trưởng bộ môn xác nhận
+    // ngoại lệ có lý do (đúng luồng nghiệp vụ). Kỳ vọng của bài kiểm thử giữ nguyên.
+    \App\Models\PeriodEligibility::confirmException($periodId, (int)$newUserId, 'Dữ liệu kiểm thử: ngoại lệ trước khi phân công thủ công', (int)$pdtUser['id']);
     $manualAssignId = TopicAssignment::assignManual(
         $periodId,
         $newUserId,

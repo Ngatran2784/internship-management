@@ -1,8 +1,7 @@
 <?php
 $userRoles = $_SESSION['roles'] ?? [];
-$isEnterpriseUser = in_array('enterprise', $userRoles, true) && !in_array('admin', $userRoles, true);
-$pageTitle = $isEnterpriseUser ? 'Đề xuất đề tài thực tập' : 'Đề xuất đề tài';
-$pageHeading = $isEnterpriseUser ? 'Đề xuất đề tài thực tập' : 'Tạo mới đề tài';
+$pageTitle = 'Đề xuất đề tài';
+$pageHeading = 'Tạo mới đề tài';
 $pageDescription = 'Khai báo thông tin đề tài thực tập hoặc đồ án mới';
 $activePage = 'topics';
 require dirname(__DIR__) . '/layouts/header.php';

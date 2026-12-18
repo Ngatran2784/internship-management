@@ -24,25 +24,13 @@ foreach ($s['fallbacks'] as $f) {
 uksort($rows, static fn(int $a, int $b): int => [$code('student', $a), $a] <=> [$code('student', $b), $b]);
 $decisionOf = static fn(int $student, int $topic): string => $input['preferences'][$student][$topic]['decision'] ?? 'pending';
 ?>
-<?php if ($canEdit): ?>
-    <section class="ah-card ah-actions">
-        <div class="ah-card-head"><div>
-            <h2 class="ah-card-title"><i class="ti ti-user-check" aria-hidden="true"></i>Danh sách sinh viên đủ điều kiện</h2>
-            <p class="ah-card-desc">Chỉ sinh viên trong danh sách này được đăng ký và được xét phân công đồ án của đợt.</p>
-        </div></div>
-        <form method="post" action="<?= $h($url) ?>" class="ah-form-row">
-            <?php $hidden('eligible') ?>
-            <label class="ah-field"><span>Sinh viên</span>
-                <select class="form-select" name="student_id" required>
-                    <option value="">Chọn sinh viên</option>
-                    <?php foreach ($users['student'] as $id => $student): ?>
-                        <option value="<?= (int)$id ?>"><?= $h($student['username'] . ' · ' . $student['full_name']) ?><?= in_array($id, $input['eligible'], true) ? ' (đủ điều kiện)' : '' ?></option>
-                    <?php endforeach; ?>
-                </select></label>
-            <div class="ah-form-buttons"><button class="btn btn-primary">Thêm vào danh sách</button><button class="btn btn-outline-secondary" name="remove" value="1">Bỏ khỏi danh sách</button></div>
-        </form>
-    </section>
-<?php endif; ?>
+<section class="ah-card ah-actions">
+    <div class="ah-card-head"><div>
+        <h2 class="ah-card-title"><i class="ti ti-user-check" aria-hidden="true"></i>Danh sách sinh viên đủ điều kiện</h2>
+        <p class="ah-card-desc">Hệ thống tự xét theo quy tắc của đợt (ngành, khóa, tín chỉ, GPA, tình trạng học tập). Trưởng bộ môn xác nhận danh sách hoặc xử lý ngoại lệ có lý do; chỉ sinh viên đã xác nhận được đăng ký và xét phân công.</p>
+    </div>
+    <a class="btn btn-primary" href="<?= $h($baseUrl . '/periods/eligibility?period_id=' . (int)($s['period'][0]['id'] ?? 0)) ?>">Xét và xác nhận danh sách</a></div>
+</section>
 
 <section class="ah-card" data-ah-filter-scope>
     <div class="ah-card-head">

@@ -4,18 +4,19 @@
 $groupsByRole = [
     'admin' => [
         'Tổng quan' => ['/dashboard', '/profile'],
-        'Quản lý đào tạo' => ['/users', '/periods', '/topics', '/topics/create', '/topics/pending', '/milestones'],
+        'Quản lý đào tạo' => ['/users', '/academic-records', '/periods', '/periods/eligibility', '/topics', '/topics/pending', '/milestones'],
         'Nguyện vọng & phân công' => ['/assignments', '/assignments/my-students', '/wishes', '/assignments/my-result', '/project-matching'],
-        'Thực tập doanh nghiệp' => ['/enterprises', '/positions', '/placements', '/assignments/enterprise-students'],
-        'Theo dõi & đánh giá' => ['/internship-logs', '/internship-reports', '/rubrics/reviewer-dossiers', '/rubrics/results', '/rubrics/student-result', '/statistics'],
+        'Thực tập doanh nghiệp' => ['/enterprises', '/positions', '/placements', '/applications', '/assignments/enterprise-students'],
+        'Theo dõi & đánh giá' => ['/internship-logs', '/internship-reports', '/rubrics/reviewer-dossiers', '/rubrics', '/rubrics/results', '/rubrics/student-result', '/statistics'],
         'Quản trị hệ thống' => ['/admin/audit-logs', '/admin/settings'],
     ],
     'department_head' => [
         'Tổng quan' => ['/dashboard', '/profile'],
         'Đề tài' => ['/topics', '/topics/pending'],
+        'Xét điều kiện' => ['/periods/eligibility'],
         'Nguyện vọng & phân công' => ['/assignments'],
-        'Thực tập doanh nghiệp' => ['/enterprises', '/positions', '/placements'],
-        'Theo dõi & đánh giá' => ['/milestones', '/rubrics/results', '/statistics'],
+        'Thực tập doanh nghiệp' => ['/enterprises', '/positions', '/placements', '/applications'],
+        'Theo dõi & đánh giá' => ['/milestones', '/rubrics', '/rubrics/results', '/statistics'],
     ],
     'lecturer' => [
         'Cá nhân' => ['/dashboard', '/profile'],
@@ -26,13 +27,13 @@ $groupsByRole = [
     ],
     'student' => [
         'Cá nhân' => ['/dashboard', '/profile'],
-        'Học tập' => ['/topics', '/wishes', '/project-matching', '/assignments/my-result'],
+        'Học tập' => ['/my-academic', '/topics', '/wishes', '/project-matching', '/assignments/my-result', '/applications'],
         'Thực hiện' => ['/milestones', '/internship-logs', '/internship-reports'],
         'Kết quả' => ['/rubrics/student-result'],
     ],
     'enterprise' => [
         'Tổng quan' => ['/dashboard', '/profile'],
-        'Thực tập' => ['/positions', '/placements', '/assignments/enterprise-students', '/topics', '/topics/create'],
+        'Thực tập' => ['/positions', '/applications', '/placements', '/assignments/enterprise-students'],
         'Theo dõi' => ['/milestones', '/internship-logs', '/internship-reports'],
         'Tổng hợp' => ['/statistics'],
     ],

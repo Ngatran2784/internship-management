@@ -197,8 +197,8 @@ expect($first($students)['published'] + $first($students)['draft'] + $first($stu
     === $first($students)['participants'], 'các nhóm tình trạng phân công loại trừ nhau, cộng đúng tổng');
 expect($subset($first($run('students', 'lecturer')), ['participants' => 5, 'published' => 3, 'draft' => 1, 'cancelled' => 1, 'unassigned' => null, 'placed' => 2]),
     'giảng viên: chỉ 5 sinh viên mình hướng dẫn, chưa phân công để trống (không phải 0)');
-expect($subset($first($run('students', 'enterprise')), ['participants' => 4, 'published' => 4, 'placed' => 2]),
-    'doanh nghiệp: sinh viên tiếp nhận (kể cả đã hoàn thành) và đề tài mình đề xuất');
+expect($subset($first($run('students', 'enterprise')), ['participants' => 3, 'published' => 3, 'placed' => 2]),
+    'doanh nghiệp: chỉ sinh viên được tiếp nhận vào vị trí của mình (kể cả đã hoàn thành); đề tài mình từng đề xuất không còn cấp quyền');
 expect($subset($first($run('students', 'admin', ['enterprise_id' => (string)$ent])), ['participants' => 3, 'unassigned' => null, 'placed' => 2]),
     'lọc doanh nghiệp: chỉ sinh viên đang/đã thực tập tại doanh nghiệp');
 expect($run('students', 'enterprise2')['rows'] === [] && $run('students', 'enterprise2')['state'] === 'empty',
@@ -209,8 +209,8 @@ expect($subset($first($run('topics', 'admin')), ['topics_total' => 5, 'approved'
     'approved_capacity' => 10, 'assigned' => 5, 'remaining' => 5]), 'admin: đề tài theo trạng thái, chỉ tiêu 10, đã phân công 5 (không tính hủy)');
 expect($subset($first($run('topics', 'lecturer')), ['topics_total' => 2, 'approved' => 1, 'pending' => 1, 'approved_capacity' => 5, 'assigned' => 3, 'remaining' => 2]),
     'giảng viên: chỉ đề tài mình đề xuất');
-expect($subset($first($run('topics', 'enterprise')), ['topics_total' => 2, 'approved_capacity' => 5, 'assigned' => 2, 'remaining' => 3]),
-    'doanh nghiệp: đề tài mình đề xuất và đề tài gắn vị trí của mình');
+expect($subset($first($run('topics', 'enterprise')), ['topics_total' => 1, 'approved_capacity' => 2, 'assigned' => 1, 'remaining' => 1]),
+    'doanh nghiệp: chỉ đề tài gắn vị trí của mình (không còn theo người đề xuất)');
 
 // ---------------- Vị trí ----------------
 expect($subset($first($run('positions', 'admin')), ['positions_total' => 3, 'open' => 1, 'closed' => 1, 'draft_inactive' => 1,
@@ -377,7 +377,7 @@ if (preg_match('/^internship_roles_[a-z0-9_]+$/D', $legacyDb)) {
 
 @mkdir(dirname(__DIR__) . '/tmp', 0777, true);
 file_put_contents(dirname(__DIR__) . '/tmp/statistics_fixture.json', json_encode([
-    'period_id' => $period, 'empty_period_id' => $emptyPeriod, 'enterprise_id' => $ent, 'other_enterprise_id' => $ent2,
+    'database' => getenv('INTERNSHIP_TEST_DB'), 'period_id' => $period, 'empty_period_id' => $emptyPeriod, 'enterprise_id' => $ent, 'other_enterprise_id' => $ent2,
     'enterprise_user' => "dnstat_$key", 'enterprise_password' => 'DnStat@123', 'student_codes' => array_map(
         static fn(int $i): string => "svstat_{$key}_$i", array_keys($names)),
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));

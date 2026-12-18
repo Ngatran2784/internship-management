@@ -925,3 +925,9 @@ foreach ($logRows as [$at, $aid, $an, $ar, $act, $tt, $target, $res, $desc, $ip]
 foreach ($PER as $key => $per) { ex('UPDATE internship_periods SET status=? WHERE id=?', [$per['final'], $per['id']]); }
 file_put_contents(sys_get_temp_dir() . '/enrich_periods.json', json_encode(array_map(fn($p) => ['id' => $p['id'], 'code' => $p['code'], 'type' => $p['type']], $PER)));
 echo "Hoàn tất.\n";
+require_once __DIR__ . '/eligibility_data.php';
+$eligibilityPlan = periodEligibilityPlan($pdo);
+foreach ($eligibilityPlan['additions'] as $entry) {
+    ex('INSERT IGNORE INTO project_eligible_students(period_id,student_id) VALUES(?,?)', [$entry['period_id'],$entry['student_id']]);
+}
+echo 'Bổ sung danh sách đủ điều kiện: ' . count($eligibilityPlan['additions']) . " liên kết.\n";
